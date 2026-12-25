@@ -22,6 +22,8 @@ async function load(language: string) {
 			return [name, { name, description, version, text: stamp(text, version) }] as const;
 		})
 	);
+	// They are read when the app is built: without them, assistants would lose their methods in silence.
+	if (!skills.size) throw new Error(`No skill in ${language}: is skills/ missing from the build?`);
 	const catalog = await SkillCatalog.load(
 		memorySkillFiles(Object.fromEntries([...skills].map(([name, s]) => [`${name}/SKILL.md`, s.text]))),
 		{ strict: true }

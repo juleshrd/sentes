@@ -10,7 +10,6 @@ data
 tests
 scripts
 docs
-skills
 *.log
 .DS_Store
 coverage

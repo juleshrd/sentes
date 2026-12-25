@@ -9,16 +9,14 @@ const PAGES = 'pages';
 const known = new Set([...immutable, ...assets].map((f) => f.path as string).filter((p) => !/maplibre/.test(p)));
 /** Never kept: sign-in, machine endpoints and downloads. */
 const PRIVATE = /^\/(connexion|accueil|oauth|mcp|skills|sante|reglages|\.well-known)(\/|$)|\/gpx$/;
-/** App shell routes: precached on install so the first open on iPhone is instant, even offline. */
+/** Fetched on installation, so that the main screens open without a network even if never visited. */
 const SHELL = ['/', '/plan', '/forme', '/course'];
 
 sw.addEventListener('install', (event) => {
 	event.waitUntil(
 		caches.open(FILES)
 			.then((cache) => cache.addAll([...known]))
-			// Precache the app shell: the four main tabs, so the first launch is instant.
-			.then(() => caches.open(PAGES))
-			.then((cache) => cache.addAll(SHELL).catch(() => {}))
+			.then(() => Promise.all(SHELL.map((path) => fetch(path).then((response) => keep(path, response)).catch(() => {}))))
 			.then(() => sw.skipWaiting())
 	);
 });
@@ -63,15 +61,19 @@ async function file(request: Request): Promise<Response> {
 	return (await caches.match(request)) ?? fetch(request);
 }
 
+/** Signed out, a page answers with the sign-in screen: that one must not take its place. */
+async function keep(request: Request | string, response: Response) {
+	if (response.ok && !response.redirected) await (await caches.open(PAGES)).put(request, response.clone());
+}
+
 /** Pages: network-first with cache fallback, so fresh data wins when online. */
 async function page(request: Request, preloaded?: Promise<Response | undefined>): Promise<Response> {
-	const cache = await caches.open(PAGES);
 	try {
 		const response = (await preloaded) ?? (await fetch(request));
-		if (response.ok && !response.redirected) await cache.put(request, response.clone());
+		await keep(request, response);
 		return response;
 	} catch (error) {
-		const saved = await cache.match(request);
+		const saved = await caches.match(request, { cacheName: PAGES });
 		if (saved) return saved;
 		throw error;
 	}
