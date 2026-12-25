@@ -16,6 +16,7 @@ import { viewProposal } from './proposal-view.js';
 import { deleteRace, getRace, listRaces, raceSchema, saveRace } from './races.js';
 import { daysBetweenDates } from './recovery.js';
 import { getLine } from './routes.js';
+import { runnerDay } from './runner-day.js';
 import { activitiesBetween, getActivity, getSession, logFeedback } from './sessions.js';
 import { listSkills, skillCatalog, skillVersions } from './skills.js';
 import { fuelSchema, listGuides, saveGuide } from './transfer.js';
@@ -101,13 +102,16 @@ function build(author: string): McpServer {
 		title: t('Journée'),
 		description: 'The day at a glance: planned sessions and what the watch recorded, last night, wake-up target, heart-rate zones in bpm, recovery score, week so far, open issues, what the last weeks say (signals), next races, recent sessions without a rating, date and author of the latest morning word (last_brief), current version of each skill (skills). Asks the watch account for anything new first, so call it again when the runner has just finished. Call this first.',
 		annotations: READ,
-		input: z.object({ date: dateSchema.optional().describe('Defaults to today, in the runner\'s time zone') })
-	}, async ({ date = today() }) => {
+		input: z.object({ date: dateSchema.optional().describe('Defaults to the day the runner is living, in their time zone: past midnight it is still the day before until they sleep, 4 a.m. at the latest') })
+	}, async ({ date: asked }) => {
 		await syncNow();
+		// After the sync: it may have just brought the night that ends the day.
+		const date = asked ?? runnerDay().date;
 		const { day, days, week, races, ...o } = overview(date);
 		const { sessions: _, extra: __, ...weekTotals } = week;
 		return {
 			...o,
+			...(!asked && date !== today() && { still_up: `It is past midnight and the runner has not slept yet: "today" is still ${date}, and "tomorrow" is what comes after their sleep.` }),
 			signals: signals(date),
 			facts: listFacts().length,
 			day: day && describeDay(day),
@@ -219,13 +223,13 @@ function build(author: string): McpServer {
 		description: 'Adds what the runner told you about a day: a nap, their real step count, a watch worn only part of the day. Or a short morning word shown at the top of the app. A step count given here is never replaced by the watch.',
 		annotations: WRITE,
 		input: z.object({
-			date: dateSchema.optional(),
+			date: dateSchema.optional().describe('Defaults to the same day as get_today'),
 			nap_min: z.number().int().min(0).max(600).optional(),
 			steps: z.number().int().min(0).max(200_000).nullable().optional().describe('Real total for the day, only as the runner gave it. null goes back to the watch.'),
 			worn_part: z.boolean().optional().describe('True when the watch was worn only part of the day, so that its step count is ignored in averages'),
 			brief: z.string().trim().min(1).max(400).optional().describe('One to three sentences, in the runner\'s language')
 		})
-	}, ({ date = today(), nap_min, steps, worn_part, brief }) => {
+	}, ({ date = runnerDay().date, nap_min, steps, worn_part, brief }) => {
 		upsert('day', 'date', {
 			date,
 			...(nap_min !== undefined && { nap_min }),
@@ -244,12 +248,12 @@ function build(author: string): McpServer {
 			issue_id: z.number().int().optional(),
 			kind: z.enum(ISSUE_KINDS).optional(),
 			label: z.string().trim().min(1).max(120).optional().describe('E.g. right Achilles tendon'),
-			date: dateSchema.optional(),
+			date: dateSchema.optional().describe('Defaults to the same day as get_today'),
 			severity: score('0 is nothing, 10 is the worst. As the runner said.').optional(),
 			note: z.string().trim().min(1).max(600).optional(),
 			closed: z.boolean().optional().describe('True once it is over')
 		})
-	}, ({ issue_id, kind, label, date = today(), severity, note, closed }) => transaction(() => {
+	}, ({ issue_id, kind, label, date = runnerDay().date, severity, note, closed }) => transaction(() => {
 		let id = issue_id;
 		if (id === undefined) {
 			if (!kind || !label) throw new PlanError('Pass issue_id, or kind and label to open a new follow-up.');

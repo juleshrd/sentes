@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDays, today } from '#lib/dates.js';
 import { get, resetForTests, run } from '#lib/server/db.js';
 import { saveDay } from '#lib/server/watch/sync.js';
@@ -73,6 +73,9 @@ describe('wake-up target', () => {
 });
 
 describe('morning word', () => {
+	// Before 4 a.m., the day under way would be the one before.
+	beforeEach(() => void vi.useFakeTimers({ now: new Date('2026-12-25T09:00:00'), toFake: ['Date'] }));
+	afterEach(() => void vi.useRealTimers());
 	it('is suggested after the usual wake-up, and shows when one already arrives', async () => {
 		expect(morningTime()).toBe('08:00');
 		expect(await call('get_today')).not.toHaveProperty('last_brief');
@@ -137,4 +140,18 @@ it('exports corrections and wake-up steps, and keeps them when a file has none',
 	resetForTests();
 	importAll(exportSchema.parse(file));
 	expect(JSON.parse(JSON.stringify(exportAll()))).toEqual(file);
+});
+
+describe('past midnight', () => {
+	afterEach(() => void vi.useRealTimers());
+	it('stays on the day before until the runner sleeps, unless a date is given', async () => {
+		vi.useFakeTimers({ now: new Date('2026-12-26T00:33:00'), toFake: ['Date'] });
+		expect(await call('get_today')).toMatchObject({ date: '2026-12-25', still_up: expect.any(String) });
+		expect((await call('log_day', { steps: 9000 })).day.date).toBe('2026-12-25');
+		expect(await call('get_today', { date: '2026-12-26' })).not.toHaveProperty('still_up');
+		saveDay({ date: '2026-12-26', sleep_s: 20_000 });
+		const after = await call('get_today');
+		expect(after.date).toBe('2026-12-26');
+		expect(after).not.toHaveProperty('still_up');
+	});
 });
