@@ -82,7 +82,7 @@ For the maintainer. The last number goes up for fixes, the middle one for new fe
 1. In every file of `changelog/`, add a section such as `## 1.2.0` with one line per change a runner will notice.
 2. `npm version 1.2.0 --no-git-tag-version`, then `node scripts/release-notes.mjs v1.2.0` to check that everything agrees.
 3. Commit, push `experimental`, and wait for CI.
-4. `git tag v1.2.0 && git push --atomic origin v1.2.0 experimental:stable`. The `stable` branch moves to this version, then CI builds the image, moves its `stable` tag and publishes the release.
+4. `git tag v1.2.0 && git push --atomic origin v1.2.0 experimental:stable`. The `stable` branch moves to this version, then CI builds the image, moves its `stable` tag and publishes the release. From a browser: once the `stable` branch is up to date, publish an empty release with a new `v1.2.0` tag that targets `stable`, and CI fills it in.
 
 A published version is never changed: fix it with a new one. Images are only published from a public repository.
 
