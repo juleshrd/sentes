@@ -1,7 +1,7 @@
 import { addDays, daysBetween, today, weekStart } from '#lib/dates.js';
 import { all, get } from '#lib/server/db.js';
 import { bestRate, fuelGoal, fuelTests, nextLevel } from '#lib/server/nutrition.js';
-import { collectionOn } from '#lib/server/rewards/index.js';
+import { progressOn, weekToShare } from '#lib/server/rewards/index.js';
 import { listRaces } from '#lib/server/races.js';
 
 export const load = () => {
@@ -31,5 +31,7 @@ export const load = () => {
 			fuel: { now: best ?? 0, target: goal }
 		};
 	}
-	return { ...collectionOn(date), main, progress, best, next: nextLevel(tests, goal), others: coming.filter((r) => r !== main), past: races.filter((r) => r.in_days < 0).reverse() };
+	// At the start of a week, the last one is still the one to show.
+	const shareable = [date, addDays(date, -7)].map((d) => weekToShare(d)?.start).find(Boolean) ?? null;
+	return { ...progressOn(date), shareable, main, progress, best, next: nextLevel(tests, goal), others: coming.filter((r) => r !== main), past: races.filter((r) => r.in_days < 0).reverse() };
 };

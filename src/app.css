@@ -134,6 +134,7 @@ thead th { height: 30px; border: 0; color: var(--muted); font-size: 13px; font-w
 	display: flex;
 	align-items: center;
 	justify-content: center;
+	gap: 8px;
 	text-align: center;
 	cursor: pointer;
 }

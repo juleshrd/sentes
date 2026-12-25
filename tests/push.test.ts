@@ -145,7 +145,7 @@ it('opens the planned session, with one message for all its recordings', async (
 	for (const a of ['one', 'two']) announce(activity({ id: a, date: today() }));
 	later(1);
 	await sendNotices();
-	expect(received.map((r) => r.message)).toMatchObject([{ title: 'Activité chargée, viens poser ta pierre\u00a0!', navigate: `https://sentes.example/seance/${id}?fin` }]);
+	expect(received.map((r) => r.message)).toMatchObject([{ title: 'Activité chargée, viens voir tes paliers\u00a0!', navigate: `https://sentes.example/seance/${id}?fin` }]);
 	expect(all('select * from notice')).toEqual([]);
 });
 

@@ -39,12 +39,12 @@
 				{#if latest.path}<svg viewBox="0 0 160 110" aria-hidden="true"><path d={latest.path} /></svg>{/if}
 			</div>
 			{#if figures.length}<div class="figures"><Stats items={figures} /></div>{/if}
-			{#if reward}<button type="button" class="btn" onclick={() => open(reward)}>{reward.raceReplay ? t('Revivre ma course') : reward.stone ? t('Poser ma pierre') : t('Découvrir mon bilan')}</button>
+			{#if reward}<button type="button" class="btn" onclick={() => open(reward)}>{reward.raceReplay ? t('Revivre ma course') : reward.skills.some((s) => s.levels.some((l) => l.fresh)) ? t('Découvrir mes paliers') : t('Découvrir mon bilan')}</button>
 			{:else}<a class="btn" href={latest.sessionId ? `/seance/${latest.sessionId}` : `/activite/${latest.activityId}`}>{t('Voir la séance')}</a>{/if}
 		</section>
 		{@render tell()}
 		{#if coach}<a class="card coach" href="/seance/{coach.id}"><h2>{t('Le mot du coach')}</h2><p>{coach.coach}</p></a>{/if}
-		{#each left as session (session.id)}<Planned label={t('Encore au programme')} {session} quiet={reward !== null} />{/each}
+		{#each left as session (session.id)}<Planned label={t('Encore au programme')} {session} quiet={reward !== null} stake={data.stakes[session.id]} />{/each}
 		{#if others.length || extra.length}
 			<section class="card" style="--o: 3">
 				<h2>{t('Aussi aujourd’hui')}</h2>

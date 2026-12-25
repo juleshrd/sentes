@@ -28,8 +28,8 @@
 				<p class="legend small">{#each stages as s, i (i)}<span><i class="s{i}"></i>{s.label} {duration(s.seconds)}</span>{/each}</p>
 			{/if}
 		</a>
-		{#if session}<Planned label={t('Au programme')} {session} />{/if}
-		{#each others as other (other.id)}<Planned label={t('Aussi aujourd’hui')} session={other} quiet />{/each}
+		{#if session}<Planned label={t('Au programme')} {session} stake={session.done ? undefined : data.stakes[session.id]} />{/if}
+		{#each others as other (other.id)}<Planned label={t('Aussi aujourd’hui')} session={other} quiet stake={other.done ? undefined : data.stakes[other.id]} />{/each}
 	</div>
 	<div class="col">
 		{#if data.recovery || figures.length || day.brief}

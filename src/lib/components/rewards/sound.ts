@@ -45,7 +45,7 @@ function tone(freq: number, at: number, duration: number, gain: number, type: Os
 	osc.stop(at + duration + 0.02);
 }
 
-/** Two stones knocking: a short crack of noise, two dry resonances and a low thud. */
+/** Something falling into place: a short crack of noise, two dry resonances and a low thud. */
 export function knock(size = 0.5) {
 	if (!ctx || !soundEnabled()) return;
 	const now = ctx.currentTime;

@@ -1,17 +1,19 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDays } from '#lib/dates.js';
 import { resetForTests } from '#lib/server/db.js';
 import { openIssue } from '#lib/server/issues.js';
 import { saveFuel } from '#lib/server/nutrition.js';
-import { addSession, saveWeek } from '#lib/server/plan.js';
+import { addSession } from '#lib/server/plan.js';
 import { saveRace } from '#lib/server/races.js';
-import { collectionOn, markSeen, rewardFor, rewardsOn } from '#lib/server/rewards/index.js';
-import { computeCairn } from '#lib/server/rewards/cairn.js';
+import { markSeen, progressOn, rewardFor, rewardsOn, weekToShare } from '#lib/server/rewards/index.js';
 import type { Entry } from '#lib/server/rewards/entry.js';
 import { pickFacts, pickTip, summitPassed } from '#lib/server/rewards/facts.js';
+import { computeSkills, goalsOf } from '#lib/server/rewards/skills.js';
 import { computeStreak } from '#lib/server/rewards/streak.js';
+import { countWeek } from '#lib/server/rewards/week.js';
+import { levelsInView, upcoming } from '#lib/rewards.js';
 import { fillFromActivities, getSession, logFeedback } from '#lib/server/sessions.js';
-import type { SessionType } from '#lib/types.js';
+import type { Block, SessionType } from '#lib/types.js';
 import { activity } from './helpers.js';
 
 const MONDAY = '2027-01-04';
@@ -21,7 +23,7 @@ const WEEK: SessionType[] = ['Repos', 'EF', 'Renfo', 'EF', 'Repos', 'Sortie long
 const entry = (date: string, type: SessionType | null, over: Partial<Entry> = {}): Entry => ({
 	key: `s${date}${type}`, date, at: `${date} 08:00`, type, strength: type === 'Renfo', planned_min: type && type !== 'Repos' ? 40 : null,
 	done: type !== 'Repos', minutes: type === 'Repos' ? null : 40, km: type === 'Renfo' || type === 'Repos' ? null : 6, gain_m: null, hr: null,
-	easy_share: null, indoor: false, fuel: null, ...over
+	easy_share: null, indoor: false, fuel: null, goals: [], ...over
 });
 /** Every session done, except on the given days. */
 const season = (weeks: number, missed: number[] = []) =>
@@ -57,19 +59,74 @@ describe('streak', () => {
 	});
 });
 
-describe('cairn', () => {
-	it('takes one stone per session, strength work included', () => {
-		expect(computeCairn(season(1), [], MONDAY, on(6))).toMatchObject({ target: 5, complete: true });
+describe('week', () => {
+	it('counts one per session, strength work included', () => {
+		expect(countWeek(season(1), [], MONDAY, on(6))).toMatchObject({ done: 5, target: 5, complete: true });
 	});
 	it('excuses what an illness made impossible, not what is still ahead', () => {
 		const pauses = [{ start: on(3), end: null }];
-		expect(computeCairn(season(1, [3, 5, 6]), pauses, MONDAY, on(4))).toMatchObject({ target: 4, complete: false });
-		expect(computeCairn(season(1, [3, 5, 6]), pauses, MONDAY, on(7))).toMatchObject({ target: 2, complete: true });
+		expect(countWeek(season(1, [3, 5, 6]), pauses, MONDAY, on(4))).toMatchObject({ target: 4, complete: false });
+		expect(countWeek(season(1, [3, 5, 6]), pauses, MONDAY, on(7))).toMatchObject({ target: 2, complete: true });
 	});
-	it('gives no bigger stone for running longer than planned', () => {
-		const size = (minutes: number) => computeCairn([entry(MONDAY, 'EF', { minutes })], [], MONDAY, MONDAY).stones[0].size;
-		expect(size(90)).toBe(size(40));
-		expect(size(20)).toBeLessThan(size(40));
+});
+
+describe('levels', () => {
+	const session = (type: SessionType, planned_min: number, actual_min: number | null = null, blocks: Block[] = []) => ({ type, planned_min, actual_min, blocks });
+	/** A long run of the plan, done in `actual` minutes, or still to do. */
+	const long = (day: number, planned: number, actual?: number) =>
+		entry(on(day), 'Sortie longue', { done: actual !== undefined, minutes: actual ?? null, goals: goalsOf(session('Sortie longue', planned, actual ?? null), null) });
+	const endurance = (entries: Entry[], date: string, pauses: Parameters<typeof computeSkills>[1] = []) => computeSkills(entries, pauses, date)[0];
+
+	it('come from the plan: only a session asking for more than before adds one', () => {
+		const skill = endurance([long(0, 60, 62), long(7, 80), long(14, 70), long(21, 100)], on(1));
+		expect(skill.levels.map((l) => [l.label, l.passed])).toEqual([['1\u00a0h\u00a000', true], ['1\u00a0h\u00a020', false], ['1\u00a0h\u00a040', false]]);
+	});
+	it('are never skipped by doing more than planned', () => {
+		expect(endurance([long(0, 60, 180), long(7, 80), long(14, 100)], on(1)).passed).toBe(1);
+	});
+	it('accept a slightly shorter session, not one cut in half', () => {
+		expect(endurance([long(0, 60, 55), long(7, 80)], on(1)).passed).toBe(1);
+		expect(endurance([long(0, 60, 30), long(7, 80)], on(1)).passed).toBe(0);
+	});
+	it('missed, wait for the next session that reaches them, or go away', () => {
+		const missed = endurance([long(0, 60, 60), long(7, 80), long(14, 90)], on(8));
+		expect(missed.levels[1]).toMatchObject({ passed: false, date: on(14) });
+		expect(endurance([long(0, 60, 60), long(7, 80)], on(8)).levels).toHaveLength(1);
+	});
+	it('never go down, and fill up with every session on the way', () => {
+		const plan = (done: number) => [long(0, 60, 60), ...[1, 2, 3].map((i) => entry(on(i), 'Renfo', { done: i <= done })), long(5, 80)];
+		expect(endurance(plan(0), on(1)).fill).toBe(0);
+		expect(endurance(plan(3), on(3))).toMatchObject({ passed: 1, fill: 0.75 });
+	});
+	it('do not hold an illness against the runner', () => {
+		const plan = [long(0, 60, 60), entry(on(1), 'EF'), entry(on(2), 'EF', { done: false }), long(5, 80)];
+		expect(endurance(plan, on(3)).fill).toBeCloseTo(1 / 3);
+		expect(endurance(plan, on(3), [{ start: on(2), end: on(2) }]).fill).toBe(0.5);
+	});
+	it('for fuel, need the gut to agree', () => {
+		const fuel = { planned_gh: 40, gh: 38, gut: 8, symptoms: [] as string[] };
+		const reached = (over = {}) => goalsOf(session('Course', 90, 90), { ...fuel, ...over })[0].reached;
+		expect(reached()).toBe(40);
+		expect(reached({ gh: 30 })).toBe(0);
+		expect(reached({ gut: 5 })).toBe(0);
+		expect(reached({ symptoms: ['nausée'] })).toBe(0);
+	});
+	it('read climbs, intervals and strength rounds from the blocks', () => {
+		const stairs = goalsOf(session('Escaliers', 55, null, [{ kind: 'climbs', label: '', reps: 4 }, { kind: 'climbs', label: '', reps: 6 }]), null);
+		expect(stairs).toMatchObject([{ skill: 'climb', level: 10, reached: 10 }]);
+		const fast = goalsOf(session('Qualité', 60, null, [{ kind: 'interval', label: '', reps: 5, minutes: 4, done_reps: 3 }]), null);
+		expect(fast).toMatchObject([{ skill: 'pace', level: 20, reached: 12, label: '5\u00a0× 4\u00a0min' }]);
+		// A free fartlek has no repetitions to compare.
+		expect(goalsOf(session('Qualité', 40, null, [{ kind: 'interval', label: '', minutes: 30 }]), null)).toEqual([]);
+		const core = (circuit: string, reps: number, done_reps?: number) => goalsOf(session('Renfo', 25, null, [{ kind: 'strength', label: '', circuit, reps, done_reps }]), null);
+		const plan = [core('A', 2), core('A', 3, 2), core('B', 3)].map((goals, i) => entry(on(i), 'Renfo', { goals }));
+		expect(computeSkills(plan, [], on(1))[0].levels.map((l) => [l.label, l.unit, l.passed])).toEqual([['A', '2 tours', true], ['B', '3 tours', false]]);
+	});
+	it('show the one just passed and what comes next', () => {
+		const levels = Array.from({ length: 9 }, (_, i) => ({ id: `${i}`, label: `${i}`, unit: '', passed: i < 6, date: on(i), session: `s${i}` }));
+		const skill = { key: 'endurance' as const, levels, passed: 6, fill: 0 };
+		expect(levelsInView(skill)).toMatchObject({ above: 0, levels: [{ id: '4' }, { id: '5' }, { id: '6' }, { id: '7' }, { id: '8' }] });
+		expect(upcoming([skill])).toMatchObject([{ skill: 'endurance', id: '6' }]);
 	});
 });
 
@@ -129,10 +186,11 @@ describe('rewards from the log', () => {
 		const ids = plan();
 		activity({ id: '1', date: on(1) });
 		fillFromActivities(on(1));
-		const { reward, cairn } = rewardsOn(on(1));
-		expect(reward).toMatchObject({ key: `s${ids[1]}`, type: 'EF', km: 8, completed: false, rated: false });
-		expect(reward!.stone).not.toBeNull();
-		expect(cairn).toMatchObject({ target: 5 });
+		const { reward, count, skills } = rewardsOn(on(1));
+		expect(reward).toMatchObject({ key: `s${ids[1]}`, type: 'EF', km: 8, rated: false, week: { done: 1, target: 5 } });
+		expect(reward!.skills[0].levels[0]).toMatchObject({ passed: true, fresh: true });
+		expect(skills[0].passed).toBe(1);
+		expect(count).toMatchObject({ done: 1, target: 5 });
 		markSeen(reward!.key, ['count']);
 		expect(rewardsOn(on(1)).reward).toBeNull();
 		expect(rewardFor(reward!.key, on(1))).not.toBeNull();
@@ -149,16 +207,15 @@ describe('rewards from the log', () => {
 		activity({ id: '2', date: MONDAY, start: `${MONDAY} 12:00`, sport: 'strength_training', distance_m: null, duration_s: 1200 });
 		fillFromActivities(MONDAY);
 		const first = rewardsOn(MONDAY).reward!;
-		expect(first).toMatchObject({ type: 'EF', completed: false });
-		expect(first.cairn.stones).toHaveLength(1);
+		expect(first).toMatchObject({ type: 'EF', week: { done: 1, complete: false } });
 		markSeen(first.key, []);
-		expect(rewardsOn(MONDAY).reward).toMatchObject({ type: 'Renfo', completed: true });
+		expect(rewardsOn(MONDAY).reward).toMatchObject({ type: 'Renfo', week: { complete: true } });
 	});
-	it('gives an unplanned run its facts, but no stone', () => {
+	it('gives an unplanned run its facts, but no level', () => {
 		plan();
 		activity({ id: '1', date: MONDAY });
 		const { reward } = rewardsOn(MONDAY);
-		expect(reward).toMatchObject({ key: 'a1', type: null, stone: null, completed: false });
+		expect(reward).toMatchObject({ key: 'a1', type: null, skills: [], before: {} });
 		expect(reward!.facts.length).toBeGreaterThan(0);
 	});
 	it('reads pauses from pain and illness, and fuel from the test', () => {
@@ -185,24 +242,36 @@ describe('rewards from the log', () => {
 		expect(rewardsOn(on(6)).reward).toBeNull();
 	});
 	it('is quiet on an empty log', () => {
-		expect(rewardsOn(MONDAY)).toMatchObject({ reward: null, streak: null, cairn: { target: 0 } });
+		expect(rewardsOn(MONDAY)).toMatchObject({ reward: null, streak: null, skills: [], count: { target: 0 } });
 	});
 });
 
-describe('weekly collection', () => {
+describe('levels from the log', () => {
 	beforeEach(resetForTests);
-	it('keeps the original stones, accounts for pauses and never unlocks a future week', () => {
-		const id = addSession({ date: on(0), title: 'Gainage', type: 'Renfo', planned_min: 20 });
-		addSession({ date: on(1), title: 'Footing', type: 'EF', planned_min: 30 });
-		addSession({ date: on(7), title: 'Objectif', type: 'Course', planned_min: 60 });
-		saveWeek({ start: MONDAY, phase: 'Base', goal: 'Retrouver le rythme' });
-		saveRace({ date: on(7), name: 'Le tour du lac', main: true });
+	const long = (day: number, minutes: number) => addSession({ date: on(day), type: 'Sortie longue', title: 'Longue', planned_min: minutes });
+
+	it('mark what a session passed, once, even seen again later', () => {
+		const ids = [long(0, 60), long(7, 80), long(14, 100)];
+		for (const id of ids.slice(0, 2)) logFeedback(getSession(id)!, { rating: 7 }, 'Claude');
+		const fresh = (id: number, day: number) => rewardFor(`s${id}`, on(day))!.skills[0].levels.map((l) => [l.passed, l.fresh]);
+		expect(fresh(ids[0], 0)).toEqual([[true, true], [false, false], [false, false]]);
+		expect(fresh(ids[1], 7)).toEqual([[true, false], [true, true], [false, false]]);
+	});
+	it('stop at the main race, and start again after it', () => {
+		const id = long(0, 60);
+		saveRace({ date: on(6), name: 'Le tour du lac', main: true });
+		long(14, 40);
 		logFeedback(getSession(id)!, { rating: 7 }, 'Claude');
-		expect(collectionOn(on(0)).cairns).toEqual([]);
-		openIssue('illness', 'Grippe', on(1), on(3));
-		expect(collectionOn(on(5))).toMatchObject({
-			cairns: [{ phase: 'Base', race: 'Le tour du lac', cairn: { start: MONDAY, stones: [{ type: 'Renfo' }] } }],
-			finishes: []
-		});
+		expect(progressOn(on(1)).skills[0].levels.map((l) => l.date)).toEqual([on(0)]);
+		expect(progressOn(on(8)).skills[0]).toMatchObject({ passed: 0, levels: [{ date: on(14) }] });
+	});
+	it('can be shared by week, once a session is done', () => {
+		vi.useFakeTimers({ now: new Date(`${on(3)}T12:00:00Z`), toFake: ['Date'] });
+		const id = long(0, 60);
+		long(7, 80);
+		expect(weekToShare(on(0))).toBeNull();
+		logFeedback(getSession(id)!, { rating: 7 }, 'Claude');
+		expect(weekToShare(on(3))).toMatchObject({ start: MONDAY, total: { sessions: 1 }, skills: [{ passed: 1, levels: [{ fresh: true }, { fresh: false }] }] });
+		vi.useRealTimers();
 	});
 });

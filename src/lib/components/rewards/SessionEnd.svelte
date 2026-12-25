@@ -1,14 +1,13 @@
 <script lang="ts">
 	import { t, tn } from '#lib/i18n/index.js';
 	import { refreshAll } from '$app/navigation';
-	import { capitalize, longDate, weekdayDay } from '#lib/dates.js';
+	import { addDays, capitalize, longDate, weekdayDay } from '#lib/dates.js';
 	import { duration, num } from '#lib/format.js';
 	import { countdown } from '#lib/labels.js';
-	import type { DayStatus, Reward } from '#lib/rewards.js';
+	import { levelText, SKILL_LABELS, upcoming, type DayStatus, type Reward } from '#lib/rewards.js';
 	import Icon from '#lib/components/Icon.svelte';
-	import Cairn from './Cairn.svelte';
 	import Counter from './Counter.svelte';
-	import RacePath from './RacePath.svelte';
+	import Levels from './Levels.svelte';
 	import { chime, fanfare, knock, setSoundEnabled, soundEnabled, unlock } from './sound.js';
 
 	let { reward, onclose }: { reward: Reward; onclose: () => void } = $props();
@@ -17,9 +16,17 @@
 	let sound = $state(soundEnabled());
 	let replay = $state(0);
 	let reduced = $state(false);
-	let landed = $state(false);
+	/** The levels this session passed are claimed by holding the button. */
+	let claimed = $state(false);
+	let claim = $state(0);
+	let holding = false;
+	let shown = $state(0);
 	const streak = $derived(reward.streak);
 	const race = $derived(reward.raceReplay);
+	const won = $derived(reward.skills.flatMap((s) => s.levels.filter((l) => l.fresh)));
+	/** What the coming week can bring: the reason to go out again. */
+	const ahead = $derived(upcoming(reward.skills).filter((l) => l.date <= addDays(reward.date, 7)));
+	const waiting = $derived(progress && won.length > 0 && !claimed);
 	const highlights = $derived(race?.highlights.length ? race.highlights :
 		reward.facts.map(f => ({ label: f.title, value: f.value, detail: f.detail })));
 	const profile = $derived.by(() => {
@@ -49,9 +56,16 @@
 	});
 
 	$effect(() => {
-		if (!progress || (reward.stone && !landed) || !(reward.completed || streak?.milestone)) return;
-		const timer = setTimeout(fanfare, 400);
+		if (!progress || waiting || !(won.length || reward.week.complete || streak?.milestone)) return;
+		const timer = setTimeout(fanfare, 250);
 		return () => clearTimeout(timer);
+	});
+
+	// Then the levels of the week ahead light up, one after the other.
+	$effect(() => {
+		if (!progress || waiting || !ahead.length) return;
+		const timers = ahead.map((_, i) => setTimeout(() => { shown = i + 1; chime(i); }, reduced ? 0 : (won.length ? 1500 : 1000) + i * 420));
+		return () => timers.forEach(clearTimeout);
 	});
 
 	function close() {
@@ -63,16 +77,39 @@
 	}
 
 	function advance() {
-		if (progress || !streak && !reward.stone) return close();
+		if (progress || !streak && !reward.skills.length) return close();
 		progress = true;
 		dialog.scrollTop = 0;
 	}
 
-	function land() {
-		landed = true;
-		knock(reward.stone?.size);
+	const HOLD_MS = 900;
+	function hold() {
+		if (holding || !waiting) return;
+		holding = true;
+		let last = performance.now();
+		let ticks = 0;
+		const step = (now: number) => {
+			// Released too early, it goes back down.
+			claim = Math.max(0, claim + ((now - last) / HOLD_MS) * (holding ? 1 : -2));
+			last = now;
+			if (holding && ++ticks % 9 === 0) chime(Math.floor(claim * 5));
+			if (claim >= 1) return pass();
+			if (holding || claim > 0) requestAnimationFrame(step);
+		};
+		requestAnimationFrame(step);
+	}
+	function pass() {
+		holding = false;
+		if (claimed) return;
+		claimed = true;
+		knock();
 		if (!reduced) navigator.vibrate?.(18);
 	}
+	const press = (event: KeyboardEvent) => {
+		if (event.key !== 'Enter' && event.key !== ' ') return;
+		event.preventDefault();
+		if (!event.repeat) pass();
+	};
 
 	function toggleSound() {
 		sound = !sound;
@@ -85,7 +122,7 @@
 	<div class="frame">
 		<header>
 			<button type="button" aria-pressed={sound} onclick={toggleSound}>{sound ? t('Son activé') : t('Son coupé')}</button>
-			{#if streak}<span>{progress ? '2' : '1'} / 2</span>{/if}
+			{#if streak || reward.skills.length}<span>{progress ? '2' : '1'} / 2</span>{/if}
 			<button type="button" onclick={close}>{t('Fermer')}</button>
 		</header>
 		<div aria-live="polite">
@@ -145,13 +182,23 @@
 				</section>
 			{:else}
 				<section class="progress">
-					{#if reward.stone}
-						<div class="pile"><Cairn cairn={reward.cairn} drop onland={land} /></div>
-						<div class={{ caption: true, landed }}>
-							<h2>{reward.completed ? t('Cairn débloqué') : t('Une pierre de plus')}</h2>
-							<p>{reward.completed ? t('Cette semaine rejoint ta collection dans Course.') : t('{done} sur {total} séances cette semaine.', { done: reward.cairn.stones.length, total: reward.cairn.target })}</p>
-							<a class="btn plain" href="/cairn/{reward.cairn.start}"><Icon name="share" size={19} />{t('Partager mon cairn')}</a>
+					{#if reward.skills.length}
+						<div class="caption" aria-live="polite">
+							<h2>{waiting ? tn(won.length, 'Palier atteint', '{n} paliers atteints') : won.length ? tn(won.length, 'Palier validé', '{n} paliers validés') : reward.week.complete ? t('Semaine complète') : t('Un pas de plus')}</h2>
+							<p>{won.length ? won.map(levelText).join(', ') : t('{done} sur {total} séances cette semaine.', { done: reward.week.done, total: reward.week.target })}{#if reward.race && reward.race.in_days > 0}<br />{reward.race.name} · {countdown(reward.race.in_days)}{/if}</p>
 						</div>
+						<div class="ladder"><Levels skills={reward.skills} before={reward.before} {claimed} {claim} lit={ahead.slice(0, shown).map((l) => l.skill)} /></div>
+						{#if ahead.length && !waiting}
+							<div class="card ahead">
+								<h3>{t('À ta portée cette semaine')}</h3>
+								<ul>
+									{#each ahead as l, i (l.skill)}
+										<li class={{ shown: i < shown }}><span>{t(SKILL_LABELS[l.skill])}</span><strong>{levelText(l)}</strong><span>{capitalize(weekdayDay(l.date))}</span></li>
+									{/each}
+								</ul>
+							</div>
+						{/if}
+						{#if won.length && !waiting}<a class="btn plain" href="/paliers/{reward.week.start}"><Icon name="share" size={19} />{t('Partager mes paliers')}</a>{/if}
 					{/if}
 					{#if streak}
 						<div class="card">
@@ -164,20 +211,22 @@
 							<p>{streak.milestone ? `${t('Cap franchi !')} ` : ''}{t('Prochain cap à {n} jours. Le repos prévu compte aussi.', { n: streak.next })}</p>
 							{#if streak.jokers}<p>{tn(streak.jokers, '{n} joker ce mois-ci.', '{n} jokers ce mois-ci.')}</p>{/if}
 						</div>
-						{#if reward.path.race && reward.path.weeks.length && reward.path.race.in_days > 0}
-							<div class="card">
-								<div class="head"><h3>{reward.path.race.name}</h3><span>{countdown(reward.path.race.in_days)}</span></div>
-								<RacePath path={reward.path} />
-							</div>
-						{/if}
 					{/if}
 				</section>
 			{/if}
 		</div>
 		<footer>
-			<button type="button" class="btn" onclick={advance}>
-				{progress ? t('Terminer') : reward.stone ? t('Poser ma pierre') : streak ? t('Voir ma série') : t('Terminer')}
-			</button>
+			{#if waiting}
+				<button type="button" class="btn hold" style:--claim={claim} onpointerdown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); hold(); }}
+					onpointerup={() => (holding = false)} onpointercancel={() => (holding = false)} onkeydown={press}
+					onclick={(e) => { if (e.detail === 0 || reduced) pass(); }} oncontextmenu={(e) => e.preventDefault()}>
+					<span>{reduced ? t('Valider') : t('Maintiens pour valider')}</span>
+				</button>
+			{:else}
+				<button type="button" class="btn" onclick={advance}>
+					{progress ? t('Terminer') : won.length ? tn(won.length, 'Valider mon palier', 'Valider mes paliers') : reward.skills.length ? t('Voir mes paliers') : streak ? t('Voir ma série') : t('Terminer')}
+				</button>
+			{/if}
 		</footer>
 	</div>
 </dialog>
@@ -228,18 +277,23 @@
 	ul li:first-child strong { font-size: 30px; }
 	li p, .progress p { color: var(--muted); font-size: 14px; }
 	@media (min-width: 380px) {
-		ul li:not(:first-child) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr); }
+		ul.card li:not(:first-child) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr); }
 	}
 	.progress { text-align: center; }
-	.pile { height: clamp(130px, 24dvh, 244px); }
-	.caption { margin: 0 0 6px; opacity: 0; transform: translateY(6px); transition: opacity 240ms, transform 240ms; }
-	.caption.landed { opacity: 1; transform: none; }
+	.caption { margin-top: 6px; }
 	.caption p { margin-top: 4px; }
-	.caption .btn { margin-top: 12px; }
+	.ladder { height: clamp(290px, 44dvh, 380px); }
+	.ahead ul { padding: 0; }
+	.ahead li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 58px; align-items: baseline; gap: 10px; padding-block: 9px; text-align: left; font-size: 15px; opacity: 0; transform: translateX(-10px); transition: opacity 260ms, transform 260ms; animation: none; }
+	.ahead li.shown { opacity: 1; transform: none; }
+	.ahead li span { color: var(--muted); }
+	.ahead li span:last-child { text-align: right; }
+	.ahead li strong, .ahead li:first-child strong { font-size: 17px; letter-spacing: -0.025em; color: var(--effort); }
+	.hold { position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+	.hold::before { content: ''; position: absolute; inset: 0; background: var(--rec); transform: scaleX(var(--claim)); transform-origin: left; }
+	.hold span { position: relative; }
 	.progress .card { gap: 8px; }
 	.progress strong { font-size: 30px; color: var(--effort); letter-spacing: -0.045em; }
-	.progress .head { text-align: left; }
-	.head span { white-space: nowrap; }
 	ol { padding: 0; display: flex; justify-content: space-evenly; gap: 4px; margin-bottom: 4px; }
 	ol li { display: grid; justify-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
 	ol span { width: 25px; height: 25px; border-radius: 50%; border: 2px solid var(--line); }
@@ -248,12 +302,12 @@
 	.paused { border-style: dashed; }
 	.joker { border-color: var(--ink); background: radial-gradient(circle, var(--ink) 0 4px, transparent 5px); }
 	footer { position: sticky; box-shadow: 0 -12px 10px -6px var(--bg); bottom: 0; margin-top: auto; padding: 10px 0 max(env(safe-area-inset-bottom), 16px); background: var(--bg); }
-	.btn { width: 100%; gap: 8px; }
+	.btn { width: 100%; }
 	@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 	@keyframes draw { from { stroke-dashoffset: 1; } }
 	@media (prefers-reduced-motion: reduce) {
 		.ink, ul li, .route .summit, .route circle { animation: none; }
 		.route span { display: none; }
-		.caption { transition: none; }
+		.ahead li { transition: none; }
 	}
 </style>

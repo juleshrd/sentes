@@ -79,7 +79,7 @@
 </script>
 
 <Fold id="notifications" title={t('Notifications')} note={status === 'on' ? t('activées ici') : ''}>
-	<p class="muted">{t('Un message dès qu’une activité arrive de ta montre, pour poser ta pierre et la raconter à chaud. Sentes regarde toutes les 5 minutes de 6 h à 22 h, toutes les heures la nuit.')}</p>
+	<p class="muted">{t('Un message dès qu’une activité arrive de ta montre, pour voir tes paliers et la raconter à chaud. Sentes regarde toutes les 5 minutes de 6 h à 22 h, toutes les heures la nuit.')}</p>
 	{#if status === 'install'}<p>{t('Sur iPhone et iPad, ouvre Sentes dans Safari, touche Partager puis « Sur l’écran d’accueil ». Ouvre l’app depuis son icône et reviens ici.')}</p>
 	{:else if status === 'unsupported'}<p>{t('Ce navigateur ne sait pas recevoir de notifications.')}</p>
 	{:else if status === 'blocked'}<p class="error">{t('Les notifications de Sentes sont bloquées. Autorise-les dans les réglages de ton appareil ou du navigateur, puis reviens ici.')}</p>
