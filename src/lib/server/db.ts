@@ -139,6 +139,15 @@ const MIGRATIONS = [
 	drop table forecast;
 	drop table outing;
 	delete from setting where key in ('home_place', 'usual_start');
+	`,
+	// Index for the queries the Today screen and the plan run on every page load.
+	`
+	create index if not exists activity_source_date on activity (source, date desc);
+	create index if not exists activity_sport on activity (sport) where distance_m > 0;
+	create index if not exists session_done_date on session (done, date desc);
+	create index if not exists issue_open on issue (end) where end is null;
+	create index if not exists route_activity on route (activity_id);
+	pragma optimize;
 	`
 ];
 
@@ -155,7 +164,14 @@ export function open(path: string, migrations: readonly string[] = MIGRATIONS): 
 	if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
 	const db = new DatabaseSync(path);
 	try {
-		db.exec('pragma journal_mode = wal; pragma synchronous = normal; pragma foreign_keys = on; pragma busy_timeout = 5000');
+		db.exec(`pragma journal_mode = wal;
+			pragma synchronous = normal;
+			pragma foreign_keys = on;
+			pragma busy_timeout = 5000;
+			pragma cache_size = -16000;
+			pragma temp_store = memory;
+			pragma mmap_size = 268435456;
+			pragma journal_size_limit = 67108864;`);
 		const { user_version } = db.prepare('pragma user_version').get() as { user_version: number };
 		if (user_version > migrations.length) {
 			throw new Error(`This database was updated by a newer version of Sentes (schema ${user_version}, this one knows ${migrations.length}). Install that version again, or put back the copy made before the update: see docs/updates.md.`);

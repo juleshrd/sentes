@@ -9,9 +9,18 @@ const PAGES = 'pages';
 const known = new Set([...immutable, ...assets].map((f) => f.path as string).filter((p) => !/maplibre/.test(p)));
 /** Never kept: sign-in, machine endpoints and downloads. */
 const PRIVATE = /^\/(connexion|accueil|oauth|mcp|skills|sante|reglages|\.well-known)(\/|$)|\/gpx$/;
+/** App shell routes: precached on install so the first open on iPhone is instant, even offline. */
+const SHELL = ['/', '/plan', '/forme', '/course'];
 
 sw.addEventListener('install', (event) => {
-	event.waitUntil(caches.open(FILES).then((cache) => cache.addAll([...known])).then(() => sw.skipWaiting()));
+	event.waitUntil(
+		caches.open(FILES)
+			.then((cache) => cache.addAll([...known]))
+			// Precache the app shell: the four main tabs, so the first launch is instant.
+			.then(() => caches.open(PAGES))
+			.then((cache) => cache.addAll(SHELL).catch(() => {}))
+			.then(() => sw.skipWaiting())
+	);
 });
 
 sw.addEventListener('activate', (event) => {
@@ -49,10 +58,12 @@ async function open(address: string) {
 	await app.navigate(address).catch(() => sw.clients.openWindow(address));
 }
 
+/** Static files: cache-first, they are versioned by the build. */
 async function file(request: Request): Promise<Response> {
 	return (await caches.match(request)) ?? fetch(request);
 }
 
+/** Pages: network-first with cache fallback, so fresh data wins when online. */
 async function page(request: Request, preloaded?: Promise<Response | undefined>): Promise<Response> {
 	const cache = await caches.open(PAGES);
 	try {

@@ -33,5 +33,11 @@ export default defineConfig({
 			csrf: { trustedOrigins: ['*'] }
 		})
 	],
+	build: {
+		// Inline small assets as base64 to save HTTP requests on slow connections.
+		assetsInlineLimit: 4096,
+		// Report compressed sizes so regressions are visible in CI logs.
+		reportCompressedSize: true
+	},
 	test: { include: ['tests/**/*.test.ts'], environment: 'node', isolate: false }
 });

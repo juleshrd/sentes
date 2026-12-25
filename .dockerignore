@@ -4,3 +4,14 @@ build
 data
 .git
 .env*
+.github
+.vscode
+.idea
+tests
+scripts
+docs
+skills
+*.log
+.DS_Store
+coverage
+.nyc_output
