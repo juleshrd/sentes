@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { clockTime, toMinutes } from '#lib/history.js';
 import { bedtime, momentOf } from '#lib/moment.js';
+import { resetForTests, run } from '#lib/server/db.js';
+import { addSession } from '#lib/server/plan.js';
+import { runnerDay } from '#lib/server/runner-day.js';
+import { saveWakeSteps } from '#lib/server/wake.js';
+import { saveDay } from '#lib/server/watch/sync.js';
+import { activity } from './helpers.js';
 
 const at = (now: string, over: Partial<{ ended: string; done: boolean; slept: boolean; wake: string | null }> = {}) => {
 	const { ended, done = !!ended, slept = true, wake = '07:15' } = over;
@@ -34,5 +40,36 @@ describe('the moment of the day', () => {
 	});
 	it('finds the bedtime on either side of midnight', () => {
 		expect([clockTime(bedtime('07:15')), clockTime(bedtime('09:00'))]).toEqual(['23:15', '01:00']);
+	});
+});
+
+describe('past midnight', () => {
+	const YESTERDAY = '2026-12-25', TODAY = '2026-12-26';
+	const day = (time: string) => runnerDay(new Date(`${TODAY}T${time}:00`));
+	beforeEach(() => resetForTests());
+
+	it('stays in the evening until the runner sleeps', () => {
+		saveDay({ date: TODAY, steps: 40 });
+		expect(day('00:33')).toEqual({ date: YESTERDAY, minutes: 24 * 60 + 33 });
+		expect(momentOf({ now: day('00:33').minutes, done: false, ended: null, slept: true, wake: '07:15' })).toBe('evening');
+		saveDay({ date: TODAY, sleep_s: 20_000 });
+		expect(day('00:33').date).toBe(TODAY);
+	});
+	it('moves on by itself when the night never arrives', () => {
+		expect([day('03:59').date, day('04:00').date, day('07:00').date]).toEqual([YESTERDAY, TODAY, TODAY]);
+	});
+	it('moves on earlier before an early start', () => {
+		saveWakeSteps([{ start: YESTERDAY, wake: '04:30' }]);
+		expect([day('02:29').date, day('02:30').date]).toEqual([YESTERDAY, TODAY]);
+	});
+	it('moves on with a session in the night, not with a walk or a day of rest', () => {
+		run('update session set done = 1 where id = ?', addSession({ date: TODAY, type: 'Repos', title: 'Repos' }));
+		activity({ id: 'walk', date: TODAY, start: `${TODAY} 00:05`, sport: 'walking' });
+		expect(day('00:33').date).toBe(YESTERDAY);
+		activity({ id: 'run', date: TODAY, start: `${TODAY} 00:10` });
+		expect(day('01:00').date).toBe(TODAY);
+	});
+	it('still celebrates a session that ended after midnight', () => {
+		expect(momentOf({ now: day('00:33').minutes, done: true, ended: 24 * 60 + 5, slept: true, wake: '07:15' })).toBe('done');
 	});
 });

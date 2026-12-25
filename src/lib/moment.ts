@@ -2,7 +2,7 @@
  * What Today puts first. The state of the day decides and the clock settles the rest: a run at
  * 6 a.m. brings the "done" view at 7, one at 7 p.m. at 8.
  */
-import { morningMinutes } from './history.js';
+import { morningMinutes, toMinutes } from './history.js';
 
 export type Moment = 'morning' | 'day' | 'done' | 'evening';
 
@@ -15,11 +15,21 @@ const EARLIEST_EVENING = 20 * 60, LATEST_EVENING = 22 * 60, USUAL_BEDTIME = 23 *
 /** A session that just ended keeps the screen this long, even late. */
 const JUST_DONE = 120;
 
+/** Without a sign of the night, the day before lasts until this hour, or ends this long before the wake-up target. */
+const LATEST_NIGHT = 4 * 60, BEFORE_WAKING = 120;
+
+/**
+ * Past midnight, whether the runner is still in the day before: not asleep yet, as far as we know.
+ * The limit is there for a watch that syncs late and for someone who does not wear one at night.
+ */
+export const stillUp = ({ now, done, slept, wake }: Pick<State, 'now' | 'done' | 'slept' | 'wake'>) =>
+	!slept && !done && now < Math.min(LATEST_NIGHT, wake ? toMinutes(wake) - BEFORE_WAKING : LATEST_NIGHT);
+
 /** When to sleep before getting up at `wake`, in minutes since the midnight before that evening. */
 export const bedtime = (wake: string) => morningMinutes(wake) - NIGHT_HOURS * 60;
 
 interface State {
-	/** Minutes since midnight, as is `ended`. */
+	/** Minutes since the midnight that began the day, as is `ended`: past 1440 for someone still up. */
 	now: number;
 	/** Something was trained today. */
 	done: boolean;

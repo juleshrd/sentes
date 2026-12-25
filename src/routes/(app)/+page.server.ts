@@ -1,5 +1,5 @@
-import { addDays, today } from '#lib/dates.js';
-import { clockTime, toMinutes } from '#lib/history.js';
+import { addDays } from '#lib/dates.js';
+import { clockTime, morningMinutes, toMinutes } from '#lib/history.js';
 import { bedtime, momentOf } from '#lib/moment.js';
 import { get } from '#lib/server/db.js';
 import { syncIfStale, syncStatus } from '#lib/server/watch/sync.js';
@@ -8,6 +8,7 @@ import { knownSteps, overview } from '#lib/server/overview.js';
 import { pendingProposals } from '#lib/server/plan.js';
 import { rewardsOn } from '#lib/server/rewards/index.js';
 import { levelText, upcoming } from '#lib/rewards.js';
+import { runnerDay } from '#lib/server/runner-day.js';
 import { shapesOf } from '#lib/server/routes.js';
 import { tn } from '#lib/i18n/index.js';
 import { hasPlan, sessionsBetween } from '#lib/server/sessions.js';
@@ -40,7 +41,7 @@ function latestOf(sessions: ReturnType<typeof overview>['sessions'], extra: Acti
 }
 
 export const load = () => {
-	const date = today();
+	const { date, minutes: now } = runnerDay();
 	syncIfStale(2);
 	const { day, week, sessions, extra, races, recovery, issues } = overview(date);
 	const coach = get<Pick<Session, 'date' | 'id' | 'title' | 'coach'>>(
@@ -48,11 +49,10 @@ export const load = () => {
 		 and date between ? and ? order by date desc, position desc, id desc limit 1`, addDays(date, -7), date
 	);
 	const latest = latestOf(sessions, extra);
-	const now = new Date();
 	const tomorrow = addDays(date, 1);
 	const wake = wakeTarget(tomorrow);
 	const moment = momentOf({
-		now: now.getHours() * 60 + now.getMinutes(), done: latest !== null, ended: latest?.ended ?? null, slept: !!day?.sleep_s, wake
+		now, done: latest !== null, ended: latest?.ended ?? null, slept: !!day?.sleep_s, wake
 	});
 	const rewards = rewardsOn(date);
 	/** The levels within reach of each session to come, by session. */
@@ -63,7 +63,13 @@ export const load = () => {
 	// Activity records and full history belong to the detail screens.
 	return {
 		date, moment, latest,
-		tonight: wake ? { wake, bed: clockTime(bedtime(wake)) } : null,
+		tonight: wake ? {
+			wake, bed: clockTime(bedtime(wake)),
+			/** Once bedtime has passed: the sleep still possible, rounded down so that it stays true for a few minutes. */
+			left_min: now > bedtime(wake) ? Math.floor((morningMinutes(wake) - now) / 5) * 5 : null
+		} : null,
+		/** Past midnight, "tomorrow" would be ambiguous. */
+		pastMidnight: now >= 1440,
 		tomorrow: sessionsBetween(tomorrow, tomorrow).map(({ id, type, title, detail, planned_min, blocks }) => ({ id, type, title, detail, planned_min, blocks })),
 		steps: day ? knownSteps(day) : null,
 		day, issues, coach, recovery,

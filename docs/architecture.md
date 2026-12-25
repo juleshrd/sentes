@@ -19,6 +19,7 @@ One SvelteKit app, one SQLite file, one container. The MCP server and its OAuth 
 | `src/lib/server/push.ts`, `notices.ts` | Web Push, and when to announce an activity |
 | `src/lib/server/version.ts` | Version, what's new, daily check for updates ([how updates work](updates.md)) |
 | `src/lib/moment.ts` | What Today puts first: the night, the session, what was just done, or bedtime |
+| `src/lib/server/runner-day.ts` | The day the runner is living: past midnight, it goes on until they sleep |
 | `src/routes` | Screens |
 | `changelog` | What each version brings, by language |
 | `skills` | Methods given to the assistant, served over MCP and downloadable in the app |

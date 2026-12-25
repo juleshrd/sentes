@@ -60,7 +60,7 @@
 		{@render attention()}
 		{#if next}
 			<section class="card" style="--o: 3">
-				<h2>{t('Demain')}</h2>
+				<h2>{data.pastMidnight ? t('Au réveil') : t('Demain')}</h2>
 				<div class="rows lines"><LinkRow href="/seance/{next.id}" title={next.title} sub={next.type === 'Repos' ? undefined : typeLabel(next.type)} value={next.planned_min ? duration(next.planned_min * 60) : undefined} /></div>
 			</section>
 		{/if}

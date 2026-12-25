@@ -17,7 +17,11 @@
 <div class="cols">
 	<div class="col">
 		<section class="hero landscape dusk">
-			{#if data.tonight}
+			{#if data.tonight && data.tonight.left_min !== null}
+				<p>{t('Si tu t’endors maintenant')}</p>
+				<p class="huge">{duration(data.tonight.left_min * 60)}</p>
+				<p>{t('de sommeil avant ton lever de {time}.', { time: data.tonight.wake })}</p>
+			{:else if data.tonight}
 				<p>{t('Extinction des feux')}</p>
 				<p class="huge">{data.tonight.bed}</p>
 				<p>{t('Pour dormir {n} h avant ton lever de {time}.', { n: NIGHT_HOURS, time: data.tonight.wake })}</p>
@@ -25,7 +29,7 @@
 				<h2>{t('Bonne nuit')}</h2>
 			{/if}
 		</section>
-		{#each tomorrow as session (session.id)}<Planned label={t('Demain')} {session} quiet stake={data.stakes[session.id]} />{/each}
+		{#each tomorrow as session (session.id)}<Planned label={data.pastMidnight ? t('Au réveil') : t('Demain')} {session} quiet stake={data.stakes[session.id]} />{/each}
 	</div>
 	<div class="col">
 		{#if training.length || data.extra.length || streak || data.steps}
