@@ -129,66 +129,74 @@
 		<div aria-live="polite">
 			{#if !progress}
 				<section class="recap">
-					<div class="hero">
-						<p>{capitalize(longDate(reward.date))}{!reward.type ? ` · ${t('Hors plan')}` : ''}</p>
-						<h2>{reward.title}</h2>
-						{#if race?.path}
-							<button type="button" class="route" disabled={reduced} aria-label={t(reduced ? 'Tracé de {name}' : 'Rejouer le tracé de {name}', { name: reward.title })} onclick={() => replay++}>
-								{#key replay}
-									<svg viewBox="0 0 160 110" aria-hidden="true">
-										<path d={race.path} opacity=".18" />
-										<path d={race.path} class="ink" pathLength="1" />
-										{#if race.summit}
-											<path class="summit" transform="translate({race.summit[0]} {race.summit[1]})" d="M-4 0 0-7 4 0Z" />
-										{/if}
-										{#if race.finish}<circle cx={race.finish[0]} cy={race.finish[1]} r="3" />{/if}
-									</svg>
-								{/key}
-								<span>{t('Rejouer')}</span>
-							</button>
-						{/if}
-						<dl>
-							{#if reward.km}<div><dt>{t('Distance')}</dt><dd><Counter value={reward.km} decimals={reward.km < 10 ? 2 : 1} duration={700} /> <small>km</small></dd></div>{/if}
-							{#if reward.minutes}<div><dt>{t('Durée')}</dt><dd>{duration(reward.minutes * 60)}</dd></div>{/if}
-							{#if reward.gain_m}<div><dt>{t('Dénivelé')}</dt><dd>+{num(reward.gain_m)} <small>m</small></dd></div>
-							{:else if reward.hr}<div><dt>{t('FC moyenne')}</dt><dd>{num(reward.hr)} <small>bpm</small></dd></div>{/if}
-						</dl>
-						{#if profile && !race?.path}
-							<svg class="profile" viewBox="0 0 400 94" preserveAspectRatio="none" role="img" aria-label={t('Profil de dénivelé')}>
-								<path d="M0 94L{profile}L400 94Z" fill="#436d73" />
-								<path class="ink" d="M{profile}" pathLength="1" />
-							</svg>
+					<div class="half">
+						<div class="hero">
+							<p>{capitalize(longDate(reward.date))}{!reward.type ? ` · ${t('Hors plan')}` : ''}</p>
+							<h2>{reward.title}</h2>
+							{#if race?.path}
+								<button type="button" class="route" disabled={reduced} aria-label={t(reduced ? 'Tracé de {name}' : 'Rejouer le tracé de {name}', { name: reward.title })} onclick={() => replay++}>
+									{#key replay}
+										<svg viewBox="0 0 160 110" aria-hidden="true">
+											<path d={race.path} opacity=".18" />
+											<path d={race.path} class="ink" pathLength="1" />
+											{#if race.summit}
+												<path class="summit" transform="translate({race.summit[0]} {race.summit[1]})" d="M-4 0 0-7 4 0Z" />
+											{/if}
+											{#if race.finish}<circle cx={race.finish[0]} cy={race.finish[1]} r="3" />{/if}
+										</svg>
+									{/key}
+									<span>{t('Rejouer')}</span>
+								</button>
+							{/if}
+							<dl>
+								{#if reward.km}<div><dt>{t('Distance')}</dt><dd><Counter value={reward.km} decimals={reward.km < 10 ? 2 : 1} duration={700} /> <small>km</small></dd></div>{/if}
+								{#if reward.minutes}<div><dt>{t('Durée')}</dt><dd>{duration(reward.minutes * 60)}</dd></div>{/if}
+								{#if reward.gain_m}<div><dt>{t('Dénivelé')}</dt><dd>+{num(reward.gain_m)} <small>m</small></dd></div>
+								{:else if reward.hr}<div><dt>{t('FC moyenne')}</dt><dd>{num(reward.hr)} <small>bpm</small></dd></div>{/if}
+							</dl>
+							{#if profile && !race?.path}
+								<svg class="profile" viewBox="0 0 400 94" preserveAspectRatio="none" role="img" aria-label={t('Profil de dénivelé')}>
+									<path d="M0 94L{profile}L400 94Z" fill="#436d73" />
+									<path class="ink" d="M{profile}" pathLength="1" />
+								</svg>
+							{/if}
+						</div>
+						{#if reward.activityId}<a class="btn plain" href="/activite/{reward.activityId}/partage"><Icon name="share" size={19} />{t('Partager en story')}</a>{/if}
+						{#if reward.coach}
+							<aside><h3>{t('Le mot du coach')}</h3><p>{reward.coach}</p></aside>
 						{/if}
 					</div>
-					{#if reward.activityId}<a class="btn plain" href="/activite/{reward.activityId}/partage"><Icon name="share" size={19} />{t('Partager en story')}</a>{/if}
-					{#if reward.coach}
-						<aside><h3>{t('Le mot du coach')}</h3><p>{reward.coach}</p></aside>
-					{/if}
-					<h3>{race?.highlights.length ? t('Les moments forts') : t('Ce que tu as accompli')}</h3>
-					<ul class="card">
-						{#each highlights as fact, i (i)}
-							<li style:--i={i}>
-								<strong>{fact.value}</strong>
-								<div><h4>{fact.label}</h4><p>{fact.detail}</p></div>
-							</li>
-						{/each}
-					</ul>
-					{#if reward.tip}<p class="muted">{reward.tip}</p>{/if}
-					{#if !reward.coach && !reward.rated}
-						<aside>
-							<h3>{t('Avec ton assistant')}</h3>
-							<p>{race ? t('Raconte-lui le passage qui t’a marqué et comment tu as vécu l’arrivée.') : t('Dis-lui comment tu t’es senti et quelle note tu donnerais à cette séance.')} {t('Son débrief apparaîtra ici.')}</p>
-						</aside>
-					{/if}
+					<div class="half">
+						<h3>{race?.highlights.length ? t('Les moments forts') : t('Ce que tu as accompli')}</h3>
+						<ul class="card">
+							{#each highlights as fact, i (i)}
+								<li style:--i={i}>
+									<strong>{fact.value}</strong>
+									<div><h4>{fact.label}</h4><p>{fact.detail}</p></div>
+								</li>
+							{/each}
+						</ul>
+						{#if reward.tip}<p class="muted">{reward.tip}</p>{/if}
+						{#if !reward.coach && !reward.rated}
+							<aside>
+								<h3>{t('Avec ton assistant')}</h3>
+								<p>{race ? t('Raconte-lui le passage qui t’a marqué et comment tu as vécu l’arrivée.') : t('Dis-lui comment tu t’es senti et quelle note tu donnerais à cette séance.')} {t('Son débrief apparaîtra ici.')}</p>
+							</aside>
+						{/if}
+					</div>
 				</section>
 			{:else}
-				<section class="progress">
+				<section class={['progress', { split: reward.skills.length && (streak || ahead.length) }]}>
 					{#if reward.skills.length}
-						<div class="caption" aria-live="polite">
-							<h2>{waiting ? tn(won.length, 'Palier atteint', '{n} paliers atteints') : won.length ? tn(won.length, 'Palier validé', '{n} paliers validés') : reward.week.complete ? t('Semaine complète') : t('Un pas de plus')}</h2>
-							<p>{won.length ? won.map(levelText).join(', ') : t('{done} sur {total} séances cette semaine.', { done: reward.week.done, total: reward.week.target })}{#if reward.race && reward.race.in_days > 0}<br />{reward.race.name} · {countdown(reward.race.in_days)}{/if}</p>
+						<div class="half">
+							<div class="caption" aria-live="polite">
+								<h2>{waiting ? tn(won.length, 'Palier atteint', '{n} paliers atteints') : won.length ? tn(won.length, 'Palier validé', '{n} paliers validés') : reward.week.complete ? t('Semaine complète') : t('Un pas de plus')}</h2>
+								<p>{won.length ? won.map(levelText).join(', ') : t('{done} sur {total} séances cette semaine.', { done: reward.week.done, total: reward.week.target })}{#if reward.race && reward.race.in_days > 0}<br />{reward.race.name} · {countdown(reward.race.in_days)}{/if}</p>
+							</div>
+							<div class="ladder"><Levels skills={reward.skills} before={reward.before} {claimed} {claim} lit={ahead.slice(0, shown).map((l) => l.skill)} /></div>
 						</div>
-						<div class="ladder"><Levels skills={reward.skills} before={reward.before} {claimed} {claim} lit={ahead.slice(0, shown).map((l) => l.skill)} /></div>
+					{/if}
+					<div class="half">
 						{#if ahead.length && !waiting}
 							<div class="card ahead">
 								<h3>{t('À ta portée cette semaine')}</h3>
@@ -200,19 +208,19 @@
 							</div>
 						{/if}
 						{#if won.length && !waiting}<a class="btn plain" href="/paliers/{reward.week.start}"><Icon name="share" size={19} />{t('Partager mes paliers')}</a>{/if}
-					{/if}
-					{#if streak}
-						<div class="card">
-							<h3><strong><Counter value={streak.count} duration={420} /></strong> {tn(streak.count, 'jour de série', 'jours de série')}</h3>
-							<ol>
-								{#each streak.days as { date, status } (date)}
-									<li>{capitalize(weekdayDay(date).slice(0, 3))}<span class={status} role="img" aria-label={LABELS[status]}></span></li>
-								{/each}
-							</ol>
-							<p>{streak.milestone ? `${t('Cap franchi !')} ` : ''}{t('Prochain cap à {n} jours. Le repos prévu compte aussi.', { n: streak.next })}</p>
-							{#if streak.jokers}<p>{tn(streak.jokers, '{n} joker ce mois-ci.', '{n} jokers ce mois-ci.')}</p>{/if}
-						</div>
-					{/if}
+						{#if streak}
+							<div class="card">
+								<h3><strong><Counter value={streak.count} duration={420} /></strong> {tn(streak.count, 'jour de série', 'jours de série')}</h3>
+								<ol>
+									{#each streak.days as { date, status } (date)}
+										<li>{capitalize(weekdayDay(date).slice(0, 3))}<span class={status} role="img" aria-label={LABELS[status]}></span></li>
+									{/each}
+								</ol>
+								<p>{streak.milestone ? `${t('Cap franchi !')} ` : ''}{t('Prochain cap à {n} jours. Le repos prévu compte aussi.', { n: streak.next })}</p>
+								{#if streak.jokers}<p>{tn(streak.jokers, '{n} joker ce mois-ci.', '{n} jokers ce mois-ci.')}</p>{/if}
+							</div>
+						{/if}
+					</div>
 				</section>
 			{/if}
 		</div>
@@ -243,15 +251,29 @@
 		dialog { max-height: 92dvh; border-radius: 22px; }
 		.frame { min-height: min(680px, 92dvh); padding-inline: 24px; }
 	}
+	/* On a phone the halves melt into one column. */
+	.half { display: contents; }
+	@media (min-width: 1000px) and (min-height: 500px) {
+		dialog { max-width: 960px; }
+		.frame { min-height: min(620px, 92dvh); padding-inline: 32px; }
+		.recap, .split { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; align-items: start; }
+		.half { display: grid; gap: 14px; }
+		/* Room for the week ahead, so that claiming a level moves nothing. */
+		.split { min-height: 570px; }
+		.progress:not(.split) { max-width: 460px; margin-inline: auto; }
+		footer .btn { max-width: 420px; margin-inline: auto; }
+	}
 	header { display: flex; align-items: center; justify-content: space-between; margin: 4px -10px; font-size: 13px; color: var(--muted); }
 	header button { cursor: pointer; border: 0; min-height: 44px; padding: 0 10px; background: none; font: inherit; color: var(--ink); }
 	section { display: grid; gap: 14px; padding-bottom: 12px; }
 	.hero { color: #fff; background: #193644; padding: 20px; border-radius: 16px; overflow: hidden; }
+	/* The heroes of the app leave room for the ridges, not this one. */
+	.hero > * { max-width: none; }
 	.hero p { color: #c3d6df; font-size: 13px; margin-bottom: 4px; }
 	h2 { font-size: 26px; line-height: 1.18; font-weight: 630; letter-spacing: -0.035em; }
 	h3, h4 { margin: 0; font-size: 17px; font-weight: 620; letter-spacing: -0.025em; }
 	h4 { font-size: 15px; }
-	.recap > h3 { margin-top: 6px; }
+	.recap h3 { margin-top: 6px; }
 	.route { position: relative; display: block; cursor: pointer; margin: 12px auto; padding: 0; width: 100%; height: clamp(110px, 20dvh, 204px); background: transparent; color: #fff; border: 0; }
 	.route:disabled { cursor: default; }
 	.route svg { width: 100%; height: 100%; }
@@ -261,14 +283,14 @@
 	@keyframes appear { from { opacity: 0; } }
 	.route path, .ink { fill: none; stroke: #ffa46e; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 	.ink { stroke-dasharray: 1; animation: draw 1.45s ease-out; }
-	.profile { width: calc(100% + 40px); height: 74px; margin: 16px -20px -20px; }
+	.profile { width: calc(100% + 40px); max-width: none; height: 74px; margin: 16px -20px -20px; }
 	.profile .ink { stroke: #b6efda; vector-effect: non-scaling-stroke; }
 	dl { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 20px; }
 	dl div { display: flex; flex-direction: column-reverse; }
 	dt { color: #c3d6df; font-size: 12px; }
 	dd { font-size: clamp(18px, 5vw, 23px); font-weight: 620; letter-spacing: -0.035em; white-space: nowrap; }
 	small { font-size: 14px; }
-	aside, .recap > p { padding: 4px; font-size: 14px; }
+	aside, .recap .half > p { padding: 4px; font-size: 14px; }
 	aside p { margin-top: 5px; }
 	ul, ol { list-style: none; }
 	ul.card { gap: 0; padding: 0 clamp(16px, 4.6vw, 20px); }
