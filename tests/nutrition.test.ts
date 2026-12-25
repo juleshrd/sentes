@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetForTests } from '#lib/server/db.js';
-import { bestRate, fuelTests, listProducts, nextLevel, productRecords, saveFuel, saveProduct } from '#lib/server/nutrition.js';
+import { bestRate, fuelsBetween, fuelTests, listProducts, nextLevel, productRecords, saveFuel, saveProduct } from '#lib/server/nutrition.js';
 import { addSession } from '#lib/server/plan.js';
 import { getSession, logFeedback } from '#lib/server/sessions.js';
 
@@ -19,6 +19,15 @@ describe('next level', () => {
 
 it('counts only well-tolerated tests in the best rate', () => {
 	expect(bestRate([test(40, 40, 8), test(60, 60, 4), test(50, 50, 7, ['nausée'])])).toBe(40);
+});
+
+it('reads nutrition in one map for only the requested period', () => {
+	const inside = addSession({ date: '2030-01-12', type: 'EF', title: 'Inside', planned_gh: 40 });
+	const outside = addSession({ date: '2030-02-12', type: 'EF', title: 'Outside', planned_gh: 60 });
+	const fuels = fuelsBetween('2030-01-01', '2030-01-31');
+	expect([...fuels.keys()]).toEqual([inside]);
+	expect(fuels.get(inside)).toMatchObject({ planned_gh: 40 });
+	expect(fuels.has(outside)).toBe(false);
 });
 
 describe('products', () => {

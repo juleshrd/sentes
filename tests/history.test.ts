@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { addDays } from '#lib/dates.js';
 import { bucketsOf, clockTime, eveningMinutes, gridFor, spanOf, stepDate } from '#lib/history.js';
 import { resetForTests, run } from '#lib/server/db.js';
 import { saveDay } from '#lib/server/watch/sync.js';
-import { movementHistory, ratingsByNight, sleepHistory } from '#lib/server/history.js';
+import { measureHistory, movementHistory, ratingsByNight, sleepHistory } from '#lib/server/history.js';
+import { recoveryOn } from '#lib/server/recovery.js';
 import { addSession } from '#lib/server/plan.js';
 import { saveWakeSteps } from '#lib/server/wake.js';
 
@@ -85,5 +87,14 @@ describe('history', () => {
 			run('update session set done = 1, rating = ? where id = ?', i < 4 ? 9 : 7, addSession({ date, type: 'EF', title: 'x' }));
 		}
 		expect(ratingsByNight()).toEqual([{ key: 'good', sessions: 3, rating: 9 }, { key: 'fair', sessions: 0, rating: null }, { key: 'poor', sessions: 2, rating: 7 }]);
+	});
+	it('keeps recovery scores identical at the edge of the 30-day window', () => {
+		for (let i = 0; i < 45; i++) {
+			day(addDays('2026-12-25', -i), { hrv: 40 + (i % 7), rhr: 45 + (i % 5), sleep_score: 60 + (i % 6), sleep_s: 25_000 });
+		}
+		const { bars } = measureHistory(query('semaine'), 'recovery');
+		for (const date of ['2026-12-21', '2026-12-25']) {
+			expect(bars.find((b) => b.from === date)?.value).toBe(recoveryOn(date)?.score);
+		}
 	});
 });

@@ -139,6 +139,16 @@ describe('proposals', () => {
 	it('refuses an unknown session at once', () => {
 		expect(() => propose('x', [{ op: 'delete', session_id: 99 }], 'Claude')).toThrow(PlanError);
 	});
+
+	it('does not reuse a position after a deletion', () => {
+		const date = '2030-01-07';
+		const first = run(date);
+		const removed = run(date);
+		const third = run(date);
+		decide(propose('x', [{ op: 'delete', session_id: removed }], 'Claude').id, true);
+		const fourth = run(date);
+		expect(viewSessions(date, date).sessions.map((s) => [s.id, s.position])).toEqual([[first, 0], [third, 2], [fourth, 3]]);
+	});
 });
 
 it('exports and imports without loss', () => {

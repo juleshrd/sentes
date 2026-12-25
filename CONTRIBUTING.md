@@ -35,9 +35,10 @@ Open <http://localhost:5173> and sign in with `demo-sentes`. The database is `da
 npm run check   # types, no warnings allowed
 npm test
 npm run build
+npm run weight  # initial download budgets
 ```
 
-CI runs the same three commands. `npx vitest run tests/plan.test.ts` runs a single file.
+CI runs the same four commands. `npx vitest run tests/plan.test.ts` runs a single file.
 
 - Add a test when you fix a bug or change a calculation, the plan, the sync or an MCP tool. Tests run on an in-memory database and never touch the network.
 - For a screen, attach screenshots with demo data at 390 × 844 and 1440 × 900, in light and dark. A computer gets a real layout, not a phone column in the middle.

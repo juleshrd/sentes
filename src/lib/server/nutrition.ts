@@ -25,6 +25,13 @@ export function getFuel(sessionId: number): Fuel | null {
 	return row ? parse(row) : null;
 }
 
+export function fuelsBetween(from: string, to: string): Map<number, Fuel> {
+	const rows = all<Row>(
+		'select f.* from fuel f join session s on s.id = f.session_id where s.date between ? and ?', from, to
+	);
+	return new Map(rows.map((row) => [row.session_id, parse(row)] as const));
+}
+
 export type FuelInput = Partial<Omit<Fuel, 'session_id'>>;
 
 /** Carbohydrates from the items, when each one's content is known. */

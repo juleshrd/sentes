@@ -9,7 +9,7 @@
 	import Header from '#lib/components/Header.svelte';
 	import Recording from '#lib/components/Recording.svelte';
 	import SessionEnd from '#lib/components/rewards/SessionEnd.svelte';
-	import { unlock } from '#lib/components/rewards/sound.js';
+	import { unlock } from '#lib/components/rewards/audio.js';
 	import Stats from '#lib/components/Stats.svelte';
 	import Zones from '#lib/components/Zones.svelte';
 

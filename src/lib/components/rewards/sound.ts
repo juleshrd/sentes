@@ -1,9 +1,9 @@
+import { audioContext } from './audio.js';
+
 /**
  * Synthesised sounds: nothing to download, and they work offline. iOS only lets a page make
  * sound after a tap, so call `unlock` from the handler that opens the screen.
  */
-let ctx: AudioContext | null = null;
-
 const STORAGE_KEY = 'sentes:sound';
 
 export function soundEnabled(): boolean {
@@ -22,16 +22,8 @@ export function setSoundEnabled(on: boolean) {
 	}
 }
 
-export function unlock() {
-	try {
-		ctx ??= new AudioContext();
-		void ctx.resume();
-	} catch {
-		ctx = null;
-	}
-}
-
 function tone(freq: number, at: number, duration: number, gain: number, type: OscillatorType = 'sine') {
+	const ctx = audioContext();
 	if (!ctx) return;
 	const osc = ctx.createOscillator();
 	const vol = ctx.createGain();
@@ -47,6 +39,7 @@ function tone(freq: number, at: number, duration: number, gain: number, type: Os
 
 /** Something falling into place: a short crack of noise, two dry resonances and a low thud. */
 export function knock(size = 0.5) {
+	const ctx = audioContext();
 	if (!ctx || !soundEnabled()) return;
 	const now = ctx.currentTime;
 	const buffer = ctx.createBuffer(1, ctx.sampleRate * 0.05, ctx.sampleRate);
@@ -71,6 +64,7 @@ const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
 
 /** A soft note, one step higher each time. */
 export function chime(step: number) {
+	const ctx = audioContext();
 	if (!ctx || !soundEnabled()) return;
 	const freq = SCALE[Math.min(step, SCALE.length - 1)];
 	tone(freq, ctx.currentTime, 0.5, 0.12);
@@ -78,9 +72,10 @@ export function chime(step: number) {
 }
 
 export function fanfare() {
+	const ctx = audioContext();
 	if (!ctx || !soundEnabled()) return;
 	[0, 2, 3, 5].forEach((step, i) => {
-		tone(SCALE[step], ctx!.currentTime + i * 0.09, 0.8, 0.12);
-		tone(SCALE[step] / 2, ctx!.currentTime + i * 0.09, 0.8, 0.07, 'triangle');
+		tone(SCALE[step], ctx.currentTime + i * 0.09, 0.8, 0.12);
+		tone(SCALE[step] / 2, ctx.currentTime + i * 0.09, 0.8, 0.07, 'triangle');
 	});
 }

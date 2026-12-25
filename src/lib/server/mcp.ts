@@ -8,7 +8,7 @@ import { circuitSchema, deleteCircuit, listCircuits, saveCircuit } from './circu
 import { setSetting, transaction, upsert } from './db.js';
 import { syncNow, syncStatus } from './watch/sync.js';
 import { closeIssue, listIssues, logIssue, openIssue, reopenIssue } from './issues.js';
-import { bestRate, deleteProduct, fuelGoal, fuelTests, getFuel, nextLevel, productRecords, saveFuel, saveProduct } from './nutrition.js';
+import { bestRate, deleteProduct, fuelGoal, fuelsBetween, fuelTests, getFuel, nextLevel, productRecords, saveFuel, saveProduct } from './nutrition.js';
 import { overview, viewSessions, wasWorn, weekSummary } from './overview.js';
 import { addSession, changeSchema, dateSchema, decide, getProposal, pendingProposals, PlanError, propose, refill, sessionSchema, timeSchema } from './plan.js';
 import { constraints, forget, listFacts, remember, signals } from './profile.js';
@@ -136,7 +136,8 @@ function build(author: string): McpServer {
 			weeks.push(w);
 		}
 		const view = viewSessions(input.from, input.to);
-		return { weeks, sessions: view.sessions.map((s) => ({ ...s, fuel: getFuel(s.id) })), unplanned_activities: view.extra };
+		const fuels = fuelsBetween(input.from, input.to);
+		return { weeks, sessions: view.sessions.map((s) => ({ ...s, fuel: fuels.get(s.id) ?? null })), unplanned_activities: view.extra };
 	});
 
 	tool('get_days', {

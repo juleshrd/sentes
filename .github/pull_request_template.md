@@ -9,7 +9,7 @@
 ## Checklist
 
 - [ ] This targets `experimental`
-- [ ] `npm run check`, `npm test` and `npm run build` pass
+- [ ] `npm run check`, `npm test`, `npm run build` and `npm run weight` pass
 - [ ] No personal data or key in the code, tests or screenshots
 - [ ] Database: a new migration at the end of the list, none edited (or no database change)
 - [ ] MCP tools: `skills/` still matches, in every language (or no tool change)

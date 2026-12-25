@@ -8,7 +8,8 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Counter from './Counter.svelte';
 	import Levels from './Levels.svelte';
-	import { chime, fanfare, knock, setSoundEnabled, soundEnabled, unlock } from './sound.js';
+	import { unlock } from './audio.js';
+	import { chime, fanfare, knock, setSoundEnabled, soundEnabled } from './sound.js';
 
 	let { reward, onclose }: { reward: Reward; onclose: () => void } = $props();
 	let dialog: HTMLDialogElement;
