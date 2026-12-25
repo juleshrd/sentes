@@ -5,6 +5,7 @@ import { addDays, daysBetween, today } from '#lib/dates.js';
 import { all, get, getSetting, resetForTests } from '#lib/server/db.js';
 import { saveKey } from '#lib/server/garmin/client.js';
 import { readFit, readZip } from '#lib/server/watch/fit.js';
+import { FileLimitError, MAX_ARCHIVE_BYTES, MAX_FIT_BYTES } from '#lib/server/watch/limits.js';
 import { getLine, listOutings, toGpx } from '#lib/server/routes.js';
 import { heartZones } from '#lib/server/zones.js';
 import { sync, syncStatus } from '#lib/server/watch/sync.js';
@@ -40,6 +41,11 @@ it('reads a FIT file', () => {
 it('refuses what is not a FIT file', () => {
 	expect(() => readFit(strToU8('certainly not a recording'))).toThrow();
 	expect(readZip(zipSync({ 'readme.txt': strToU8('x') })).samples).toEqual([]);
+});
+
+it('refuses oversized archives and recordings before parsing them', () => {
+	expect(() => readZip(new Uint8Array(MAX_ARCHIVE_BYTES + 1))).toThrow(FileLimitError);
+	expect(() => readFit(new Uint8Array(MAX_FIT_BYTES + 1))).toThrow(FileLimitError);
 });
 
 const jwt = `x.${Buffer.from(JSON.stringify({ exp: Date.now() / 1000 + 86_400 })).toString('base64url')}.x`;

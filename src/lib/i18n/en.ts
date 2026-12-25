@@ -636,6 +636,7 @@ export default {
 	'Importer': 'Import',
 	'Clé enregistrée. L’import commence.': 'Key saved. The import is starting.',
 	'Choisis un fichier Sentes.': 'Choose a Sentes file.',
+	'Le fichier dépasse la limite de 4 Mo.': 'The file exceeds the 4 MB limit.',
 	'Coche la case pour confirmer le remplacement.': 'Tick the box to confirm the replacement.',
 	'Ce fichier n’est pas un export Sentes.': 'This file is not a Sentes export.',
 	'Fichier refusé, à « {path} » : {problem}': 'File refused, at “{path}”: {problem}',

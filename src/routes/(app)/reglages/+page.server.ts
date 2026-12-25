@@ -9,7 +9,7 @@ import { switchLocale } from '#lib/server/locale.js';
 import { connectedClients, disconnect } from '#lib/server/oauth.js';
 import { publicKey } from '#lib/server/push.js';
 import { forget, listFacts } from '#lib/server/profile.js';
-import { exportSchema, importAll, isEmpty } from '#lib/server/transfer.js';
+import { exportSchema, importAll, isEmpty, MAX_IMPORT_BYTES } from '#lib/server/transfer.js';
 import { setChecking, versionStatus } from '#lib/server/version.js';
 
 export const load = ({ url }) => ({
@@ -50,6 +50,7 @@ export const actions = {
 		const file = form.get('file');
 		const problem = (message: string) => fail(400, { section: 'import', message });
 		if (!(file instanceof File) || !file.size) return problem(t('Choisis un fichier Sentes.'));
+		if (file.size > MAX_IMPORT_BYTES) return problem(t('Le fichier dépasse la limite de 4 Mo.'));
 		if (!isEmpty() && form.get('replace') !== 'on') return problem(t('Coche la case pour confirmer le remplacement.'));
 		let json: unknown;
 		try {

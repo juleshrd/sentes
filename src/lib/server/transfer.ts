@@ -11,6 +11,8 @@ import { listRaces, raceSchema } from './races.js';
 import { sessionsBetween } from './sessions.js';
 import { listWakeSteps, saveWakeSteps } from './wake.js';
 
+export const MAX_IMPORT_BYTES = 4 * 1024 * 1024;
+
 const num = z.number().nullish();
 const str = z.string().max(4000).nullish();
 const without = <T extends object>(row: T) =>
@@ -28,7 +30,7 @@ export const fuelSchema = z.object({
 const savedSession = sessionSchema.omit({ planned_gh: true, fuel_plan: true }).extend({
 	blocks: z.array(blockSchema.extend({
 		done_reps: z.number().optional(), done_minutes: z.number().optional(), done_note: z.string().optional()
-	})).optional(),
+	})).max(30).optional(),
 	original: z.object({ date: dateSchema, type: z.string(), title: z.string(), planned_min: z.number().nullable() }).nullish(),
 	reason: str,
 	done: z.union([z.literal(0), z.literal(1)]).optional(),
@@ -42,24 +44,24 @@ export const exportSchema = z.object({
 	sentes: z.literal(1),
 	profile: z.string().max(8000).nullish(),
 	fuel_goal: z.number().nullish(),
-	wake_steps: z.array(z.object({ start: dateSchema, wake: timeSchema.nullish(), weekend: timeSchema.nullish() })).optional(),
+	wake_steps: z.array(z.object({ start: dateSchema, wake: timeSchema.nullish(), weekend: timeSchema.nullish() })).max(60).optional(),
 	days: z.array(z.object({
 		date: dateSchema, nap_min: z.number().int().nullish(), steps_manual: z.number().int().nullish(), worn_part: z.union([z.literal(0), z.literal(1)]).nullish()
-	})).optional(),
-	facts: z.array(z.object({ kind: z.enum(FACT_KINDS), text: z.string().min(1).max(500), since: z.string().max(40).nullish() })).default([]),
-	weeks: z.array(weekSchema).default([]),
-	sessions: z.array(savedSession).default([]),
-	races: z.array(raceSchema).default([]),
+	})).max(3660).optional(),
+	facts: z.array(z.object({ kind: z.enum(FACT_KINDS), text: z.string().min(1).max(500), since: z.string().max(40).nullish() })).max(1000).default([]),
+	weeks: z.array(weekSchema).max(520).default([]),
+	sessions: z.array(savedSession).max(10_000).default([]),
+	races: z.array(raceSchema).max(500).default([]),
 	products: z.array(z.object({
 		name: z.string().min(1).max(120), brand: str, kind: z.enum(PRODUCT_KINDS), serving: str,
 		carbs_g: num, ratio: str, sodium_mg: num, caffeine_mg: num, stock: num, note: str
-	})).default([]),
-	circuits: z.array(circuitSchema.extend({ note: str })).default([]),
+	})).max(1000).default([]),
+	circuits: z.array(circuitSchema.extend({ note: str })).max(200).default([]),
 	issues: z.array(z.object({
 		kind: z.enum(ISSUE_KINDS), label: z.string().min(1).max(200), start: dateSchema, end: dateSchema.nullish(),
-		log: z.array(z.object({ date: dateSchema, severity: num, note: str })).default([])
-	})).default([]),
-	guides: z.array(z.object({ title: z.string().min(1).max(120), body: z.string().min(1).max(8000) })).default([])
+		log: z.array(z.object({ date: dateSchema, severity: num, note: str })).max(3660).default([])
+	})).max(1000).default([]),
+	guides: z.array(z.object({ title: z.string().min(1).max(120), body: z.string().min(1).max(8000) })).max(200).default([])
 });
 export type Export = z.infer<typeof exportSchema>;
 

@@ -2,6 +2,7 @@
 import { decrypt, encrypt } from '../crypto.js';
 import { deleteSetting, getSetting, setSetting } from '../db.js';
 import { WatchError } from '../watch/source.js';
+import { FileLimitError, MAX_ARCHIVE_BYTES, MAX_JSON_BYTES, readLimited, readLimitedText } from '../watch/limits.js';
 
 const BASE = process.env.GARMIN_API_URL ?? 'https://personal.connectapi.garmin.com';
 const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
@@ -28,6 +29,7 @@ async function exchangeKey(key: string) {
 	const response = await fetch(BASE + TOKEN_PATH, {
 		method: 'POST',
 		headers: { Accept: '*/*', Authorization: `ApiKey ${key}` },
+		redirect: 'error',
 		signal: AbortSignal.timeout(TIMEOUT_MS)
 	});
 	if (!response.ok) throw new GarminError(response.status, `Garmin refused the key (HTTP ${response.status})`);
@@ -63,6 +65,7 @@ async function request(path: string, accept: string, retry = true): Promise<Resp
 	const token = await getBearer();
 	const response = await fetch(BASE + path, {
 		headers: { Accept: accept, Authorization: `Bearer ${token}` },
+		redirect: 'error',
 		signal: AbortSignal.timeout(TIMEOUT_MS)
 	});
 	if (response.status === 401 && retry) {
@@ -75,13 +78,23 @@ async function request(path: string, accept: string, retry = true): Promise<Resp
 
 /** Returns null when Garmin has nothing, which it says with an empty body. */
 export async function getJson(path: string): Promise<unknown> {
-	const text = await (await request(path, 'application/json')).text();
-	return text ? JSON.parse(text) : null;
+	try {
+		const text = await readLimitedText(await request(path, 'application/json'), MAX_JSON_BYTES);
+		return text ? JSON.parse(text) : null;
+	} catch (error) {
+		if (error instanceof FileLimitError) throw new GarminError(413, error.message);
+		throw error;
+	}
 }
 
 /** The original recording, as the zip Garmin serves. */
 export async function getOriginalFile(activityId: string): Promise<Uint8Array> {
 	// Garmin answers 406 when its own name for a zip, x-zip-compressed, is not accepted.
-	const response = await request(`/download-service/files/activity/${activityId}`, 'application/zip, application/x-zip-compressed, application/octet-stream, */*;q=0.1');
-	return new Uint8Array(await response.arrayBuffer());
+	const response = await request(`/download-service/files/activity/${encodeURIComponent(activityId)}`, 'application/zip, application/x-zip-compressed, application/octet-stream, */*;q=0.1');
+	try {
+		return await readLimited(response, MAX_ARCHIVE_BYTES);
+	} catch (error) {
+		if (error instanceof FileLimitError) throw new GarminError(413, error.message);
+		throw error;
+	}
 }
