@@ -223,13 +223,18 @@ a.card:active, .btn:not(:disabled):active, .icon-btn:active { transform: scale(0
 
 /* What the screen is about, over the ridges: beside them on a wide card, above them on a narrow one. */
 .hero { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 20px 20px 116px; border-radius: 18px; box-shadow: var(--surface); --edge: 0%; --clear: 0%; }
-.hero.landscape { background: linear-gradient(var(--sky-wash) calc(100% - 118px), transparent calc(100% - 40px)), url('/cretes.svg') right bottom / 100% 124px no-repeat, var(--sky-wash); }
+.hero.landscape { background: linear-gradient(var(--sky-wash) calc(100% - 118px), transparent calc(100% - 40px)), var(--ridge, url('/cretes.svg')) right bottom / 100% 124px no-repeat, var(--sky-wash); }
 .hero h1, .hero h2 { font-size: 30px; line-height: 1.12; font-weight: 660; letter-spacing: -0.045em; }
 .hero .muted { color: inherit; opacity: 0.8; }
 .hero .btn { margin-top: 8px; }
+.hero .huge { font-size: 44px; line-height: 1.05; font-weight: 680; letter-spacing: -0.05em; }
+/* The same ridges at other hours. */
+.landscape.dawn { --sky-wash: light-dark(#f1eefb, #29264a); --fade: light-dark(#f1eefb00, #29264a40); --ridge: url('/cretes-matin.svg'); }
+.landscape.dusk { --sky-wash: #171d42; --fade: #171d4200; --ridge: url('/cretes-soir.svg'); color: #f1f2ff; }
 @media (min-width: 760px) and (min-height: 500px) {
 	.hero { padding: 30px; }
-	.hero.landscape { background: linear-gradient(90deg, var(--sky-wash) 46%, var(--fade) 78%), url('/cretes.svg') right bottom / 62% 100% no-repeat, var(--sky-wash); }
+	.hero:is(.dawn, .dusk) { min-height: 250px; justify-content: center; }
+	.hero.landscape { background: linear-gradient(90deg, var(--sky-wash) 46%, var(--fade) 78%), var(--ridge, url('/cretes.svg')) right bottom / 62% 100% no-repeat, var(--sky-wash); }
 	.hero > * { max-width: 58%; }
 	.hero .btn { align-self: flex-start; min-width: 240px; }
 }

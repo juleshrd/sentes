@@ -46,7 +46,7 @@ export const eveningMinutes = (time: string) => {
 };
 /** The same clock for getting up, always on the day after. */
 export const morningMinutes = (time: string) => toMinutes(time) + 24 * 60;
-const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+export const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 export function clockTime(minutes: number): string {
 	const m = ((Math.round(minutes) % 1440) + 1440) % 1440;
 	return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;

@@ -1,14 +1,41 @@
 import { addDays, today } from '#lib/dates.js';
+import { clockTime, toMinutes } from '#lib/history.js';
+import { bedtime, momentOf } from '#lib/moment.js';
 import { get } from '#lib/server/db.js';
 import { syncIfStale, syncStatus } from '#lib/server/watch/sync.js';
 import { connectedClients } from '#lib/server/oauth.js';
-import { overview } from '#lib/server/overview.js';
+import { knownSteps, overview } from '#lib/server/overview.js';
 import { pendingProposals } from '#lib/server/plan.js';
 import { rewardsOn } from '#lib/server/rewards/index.js';
-import { hasPlan } from '#lib/server/sessions.js';
+import { shapesOf } from '#lib/server/routes.js';
+import { hasPlan, sessionsBetween } from '#lib/server/sessions.js';
 import { versionNews } from '#lib/server/version.js';
+import { wakeTarget } from '#lib/server/wake.js';
 import { withoutBrokenRests } from '#lib/rest.js';
-import type { Session } from '#lib/types.js';
+import type { Activity, Session } from '#lib/types.js';
+
+const endOf = (a: Activity) => toMinutes(a.start.slice(11)) + Math.round(a.duration_s / 60);
+const lastEnd = (activities: Activity[]) => (activities.length ? Math.max(...activities.map(endOf)) : null);
+
+/** The last thing trained today, planned or not. A walk does not count. */
+function latestOf(sessions: ReturnType<typeof overview>['sessions'], extra: Activity[]) {
+	const finished = [
+		...sessions.filter((s) => s.done && s.type !== 'Repos').map((s) => ({
+			sessionId: s.id as number | null, title: s.title, type: s.type as Session['type'] | null, km: s.km, minutes: s.actual_min, gain_m: s.gain_m, activities: s.activities
+		})),
+		...extra.filter((a) => !/walking/.test(a.sport)).map((a) => ({
+			sessionId: null, title: a.name, type: null, km: a.distance_m && a.distance_m / 1000, minutes: Math.round(a.duration_s / 60), gain_m: a.gain_m, activities: [a]
+		}))
+	].map((f) => ({ ...f, ended: lastEnd(f.activities) }));
+	const last = finished.sort((a, b) => (a.ended ?? 0) - (b.ended ?? 0)).at(-1);
+	if (!last) return null;
+	const { activities, ...rest } = last;
+	const shapes = shapesOf(activities);
+	return {
+		...rest, activityId: activities[0]?.id ?? null, hr: activities[0]?.hr ?? null,
+		path: activities.map((a) => shapes.get(a.id)?.path).find(Boolean) ?? null
+	};
+}
 
 export const load = () => {
 	const date = today();
@@ -18,9 +45,20 @@ export const load = () => {
 		`select date, id, title, coach from session where done and coach is not null
 		 and date between ? and ? order by date desc, position desc, id desc limit 1`, addDays(date, -7), date
 	);
+	const latest = latestOf(sessions, extra);
+	const now = new Date();
+	const tomorrow = addDays(date, 1);
+	const wake = wakeTarget(tomorrow);
+	const moment = momentOf({
+		now: now.getHours() * 60 + now.getMinutes(), done: latest !== null, ended: latest?.ended ?? null, slept: !!day?.sleep_s, wake
+	});
 	// Activity records and full history belong to the detail screens.
 	return {
-		date, day, issues, coach, recovery,
+		date, moment, latest,
+		tonight: wake ? { wake, bed: clockTime(bedtime(wake)) } : null,
+		tomorrow: sessionsBetween(tomorrow, tomorrow).map(({ id, type, title, detail, planned_min, blocks }) => ({ id, type, title, detail, planned_min, blocks })),
+		steps: day ? knownSteps(day) : null,
+		day, issues, coach, recovery,
 		week: {
 			start: week.start, goal: week.goal, phase: week.phase, km: week.km, gain_m: week.gain_m,
 			done_min: week.done_min, planned_min: week.planned_min,

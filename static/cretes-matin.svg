@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 640 240" preserveAspectRatio="xMaxYMax slice">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#d9d5f3"/><stop offset=".5" stop-color="#ffdcd2"/><stop offset="1" stop-color="#ffc79f"/></linearGradient>
+    <linearGradient id="mist" x2="0" y2="1">
+      <stop stop-color="#7a8bad"/><stop offset="1" stop-color="#d3d5ec"/>
+    </linearGradient>
+    <linearGradient id="wood" x2=".15" y2="1">
+      <stop stop-color="#446272"/><stop offset="1" stop-color="#273e52"/>
+    </linearGradient>
+    <path id="fir" d="M0 0-3 10-1 9-5 17-2 16-6 24-3 23-8 32-1 30-1 35H1V30L8 32 3 23 6 24 2 16 5 17 1 9 3 10Z"/>
+    <g id="stand">
+      <use xlink:href="#fir" transform="translate(0 11) scale(.7)"/><use xlink:href="#fir" x="7"/>
+      <use xlink:href="#fir" transform="translate(14 6) scale(.8)"/><use xlink:href="#fir" transform="translate(21 15) scale(.6)"/>
+      <use xlink:href="#fir" transform="translate(27 4) scale(.9)"/>
+    </g>
+    <g id="forest">
+      <use xlink:href="#stand"/><use xlink:href="#stand" transform="translate(31 9) scale(.73)"/>
+      <use xlink:href="#stand" transform="translate(52 -4) scale(1.13)"/><use xlink:href="#stand" x="86"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H640V240H0Z"/>
+  <circle cx="406" cy="104" r="34" fill="#ff8f6b"/>
+  <path fill="#eee2fd" opacity=".58" d="M240 65q34-4 56-3 18-11 38 0l44 3M383 88q48-4 67-3 18-9 33 0l51 3M511 35q23-4 37-3 13-9 33-1l38 4"/>
+  <path fill="#bdbad4" d="m0 135 162-4 61-32 19 4 25-14 17 5 48-27 21 17 11-2 29 18 42-7 14 9 58-26 133 30v134H0Z"/>
+  <path fill="url(#mist)" d="M0 154 236 126 319 102 338 104 371 89 409 108 458 64 470 67 495 36 512 54 519 51 547 81 577 64 590 68 621 47 640 53V240H0Z"/>
+  <path fill="#e4daf0" d="m409 108 49-44 12 3 25-31-21 45 4-13-9 9-11-3-7 8-2-4zm86-72 17 18 7-3 28 30-25-20 1 7-16-12 8 15zm82 28 13 4 31-21-19 20 1-4-10 11z"/>
+  <path fill="#687d9d" d="m495 36 11 25-3 2 12 15-2 4 28 20-25-8 6 9-34-21 9 1-7-10zM621 47l-4 25 23-7V53z"/>
+  <path fill="#7b8fa7" d="M150 161 267 119 304 123 344 110 403 132 443 109 456 110 486 92 520 117 554 105 585 86 613 82 640 67V240H150Z"/>
+  <path fill="#5e7a8d" d="M0 170 271 142 300 130 338 138 392 152 431 146 506 124 551 132 605 116 640 97V240H0Z"/>
+  <g fill="#456275">
+    <path d="M0 165 228 154 345 176 440 160 520 153 640 120V240H0Z"/>
+    <use xlink:href="#forest" transform="translate(450 148) rotate(-5) scale(.5)"/>
+    <use xlink:href="#forest" transform="translate(503 140) rotate(-12) scale(.52)"/>
+    <use xlink:href="#forest" transform="translate(556 128) rotate(-17) scale(.83)"/>
+  </g>
+  <path fill="#899b9c" d="M0 195Q224 201 326 166T512 178L640 208V240H0Z"/>
+  <path fill="#617f86" d="M160 240Q325 150 458 175T640 178V240Z"/>
+  <path fill="#ebd6d6" d="M405 154c66 6 69 14 29 18s-76 10 5 20 88 23-2 48h-54c135-24 110-33 42-42s-71-25 4-29c37-2 39-8-24-15Z"/>
+  <g fill="url(#wood)">
+    <path d="M0 177 231 179Q318 188 384 240H0ZM447 240Q517 207 551 194L640 166V240Z"/>
+    <use xlink:href="#forest" transform="translate(514 187) rotate(-17) scale(1.15)"/>
+    <use xlink:href="#stand" transform="translate(593 121) scale(1.7)"/>
+    <use xlink:href="#fir" transform="translate(628 83) scale(3.1)"/>
+  </g>
+  <g fill="#263f50"><use xlink:href="#fir" transform="translate(568 143) scale(2.4)"/><use xlink:href="#stand" transform="translate(582 155) scale(2.5)"/></g>
+  <path d="m351 46 5 3 6-4m-34 7 4 2 4-3m11-14 4 2 4-3" stroke="#445670" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+</svg>

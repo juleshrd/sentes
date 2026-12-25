@@ -11,6 +11,9 @@
 	import Cairn from '#lib/components/rewards/Cairn.svelte';
 	import VersionLine from '#lib/components/VersionLine.svelte';
 	import { unlock } from '#lib/components/rewards/sound.js';
+	import Done from './Done.svelte';
+	import Evening from './Evening.svelte';
+	import Morning from './Morning.svelte';
 	import type { Reward } from '#lib/rewards.js';
 	import type SessionEnd from '#lib/components/rewards/SessionEnd.svelte';
 
@@ -35,11 +38,15 @@
 	const lastSync = $derived(data.sync.at ? new Date(data.sync.at).toLocaleTimeString(region(), { hour: '2-digit', minute: '2-digit' }) : null);
 	const status = $derived(streak?.days.find(d => d.date === data.date)?.status);
 	const percent = $derived(week.planned_min ? Math.round((week.done_min / week.planned_min) * 100) : null);
-	/** The session still to do comes first, then the one just done. */
+	/** The session still to do comes first. */
 	const training = $derived(data.sessions.filter((s) => s.type !== 'Repos'));
 	const hero = $derived(training.find((s) => !s.done) ?? training[0] ?? data.sessions[0]);
 	const others = $derived(data.sessions.filter((s) => s !== hero));
-	const recap = $derived(data.reward && hero?.done && data.reward.sessionId === hero.id ? data.reward : null);
+	const recap = $derived.by(() => {
+		const { reward, latest } = data;
+		if (!reward || !latest || data.moment !== 'done') return null;
+		return (latest.sessionId ? reward.sessionId === latest.sessionId : reward.activityId === latest.activityId) ? reward : null;
+	});
 	const waiting = $derived(data.reward && !recap ? data.reward : null);
 	const unrated = $derived(training.find((s) => s.done && s.rating === null));
 	const open = async (reward: Reward) => {
@@ -101,104 +108,119 @@
 {#if data.version}<VersionLine news={data.version} />{/if}
 {#if celebrating && End}<End reward={celebrating} onclose={() => (celebrating = null)} />{/if}
 
-<div class="cols">
-	<div class="col">
-		{#if hero}
-			{const s = $derived(hero)}
-			<section class="hero landscape session">
-				<p>{[s.done ? t('Séance terminée') : t('Au programme'), s.type === 'Repos' ? '' : typeLabel(s.type), s.done ? (s.km ? `${num(s.km, 1)} km` : s.actual_min ? duration(s.actual_min * 60) : '') : s.planned_min ? duration(s.planned_min * 60) : ''].filter(Boolean).join(' · ')}</p>
-				<h2>{s.title}</h2>
-				{#if !s.done && s.blocks.length > 1}
-					<ul>
-						{#each s.blocks.slice(0, 4) as b, i (i)}<li><span>{b.label}</span><span>{blockFigures(b)}</span></li>{/each}
-						{#if s.blocks.length > 4}<li class="muted">{tn(s.blocks.length - 4, 'et {n} autre bloc', 'et {n} autres blocs')}</li>{/if}
-					</ul>
-				{:else if !s.done && s.detail}<p class="detail">{s.detail}</p>{/if}
-				{#if !s.done && s.planned_gh}<p>{t('{n} g/h de glucides', { n: s.planned_gh })}</p>{/if}
-				{#if recap}
-					{const r = $derived(recap)}
-					<button type="button" class="btn" onclick={() => open(r)}>{r.raceReplay ? t('Revivre ma course') : t('Découvrir mon bilan')}</button>
-				{:else if s.done || s.type !== 'Repos'}<a class="btn" href="/seance/{s.id}">{s.done ? t('Voir la séance') : t('Préparer ma séance')}</a>{/if}
-			</section>
-		{:else if data.hasPlan}
-			<section class="hero landscape"><h2>{t('Rien de prévu aujourd’hui')}</h2><a class="btn" href="/plan">{t('Consulter le plan')}</a></section>
-		{:else}
-			<section class="hero landscape">
-				<h2>{t('Ton plan commence par un message')}</h2>
-				<p>{t('Parle de tes objectifs à ton assistant. Il te proposera un plan dans Sentes.')}</p>
-				<a class="btn" href="/accueil?etape={data.assistants ? 3 : 2}">{data.assistants ? t('Voir le message') : t('Connecter un assistant')}</a>
-			</section>
-		{/if}
-		{#if unrated}<Ask label={t('Raconte ta séance')} text={t('J’ai fini ma séance « {title} ». Pose-moi tes questions, puis note mon ressenti dans Sentes.', { title: unrated.title })} />{/if}
-		{#if others.length || data.extra.length}
-			<section class="card">
-				<h2>{t('Aussi aujourd’hui')}</h2>
-				<div class="rows lines">
-					{#each others as s (s.id)}<LinkRow href="/seance/{s.id}" title={s.title} sub={[typeLabel(s.type), s.done ? t('terminé') : ''].filter(Boolean).join(' · ')} value={s.done && s.km ? `${num(s.km, 1)} km` : s.planned_min ? duration(s.planned_min * 60) : undefined} />{/each}
-					{#each data.extra as a (a.id)}<LinkRow href="/activite/{a.id}" title={a.name} sub={t('hors plan')} value={duration(a.duration_s)} />{/each}
-				</div>
-			</section>
-		{/if}
-		{#if day || data.recovery || week.planned_min}
-			<section class="card metrics" style="--o: 1">
-				<div class="rings">
-					<a href="/forme/recuperation"><Ring value={data.recovery?.score ?? null} label={t('Récup.')} sub={data.recovery?.label ?? t('En attente')} tone="rec" /></a>
-					<a href="/forme/sommeil"><Ring value={day?.sleep_score ?? null} label={t('Sommeil')} sub={day?.sleep_s ? duration(day.sleep_s) : t('En attente')} tone="sleep" /></a>
-					<a href="/plan"><Ring value={percent} unit={withPercent('')} label={t('Semaine')} sub={percent === null ? t('Sans cible') : `${duration(week.done_min * 60)} / ${duration(week.planned_min * 60)}`} tone="effort" /></a>
-				</div>
-				{#if summary}<p class="summary">{summary}</p>{/if}
-			</section>
-		{/if}
-		{#if data.coach}
-			<a class="card coach" style="--o: 3" href="/seance/{data.coach.id}">
-				<div class="head"><h2>{t('Le mot du coach')}</h2><span>{shortDate(data.coach.date)} · {data.coach.title}</span></div>
-				<p>{data.coach.coach}</p>
+{#snippet attention()}
+	{#if data.proposals || waiting || data.issues.length}
+		<section class="card" style="--o: {data.moment === 'day' ? 0 : 2}">
+			<h2>{t('À voir')}</h2>
+			<div class="rows lines">
+				{#if data.proposals}<LinkRow href="/plan" icon="plan" tone="effort" title={t('Ton assistant propose de modifier le plan')} sub={t('À accepter ou à refuser')} />{/if}
+				{#if waiting}
+					{const r = $derived(waiting)}
+					<LinkRow onclick={() => open(r)} icon={r.raceReplay ? 'flag' : 'layers'} tone="rec" title={r.raceReplay ? t('Revivre ma course') : t('Découvrir mon bilan')} sub="{shortDate(r.date)} · {r.title}{r.km ? ` · ${num(r.km, 1)} km` : ''}" />
+				{/if}
+				{#each data.issues as issue (issue.id)}
+					{const last = $derived(issue.log.at(-1))}
+					<LinkRow href="/forme#suivi" icon="form" tone="effort" title={issue.label} value={last?.severity != null ? `${exact(last.severity)}/10` : undefined}
+						sub={[t('{kind}, jour {n}', { kind: t(ISSUE_LABELS[issue.kind]), n: daysBetween(issue.start, data.date) + 1 }), last?.note].filter(Boolean).join('. ')} />
+				{/each}
+			</div>
+		</section>
+	{/if}
+{/snippet}
+{#snippet weekCard()}
+	{#if streak || week.sessions.length || week.km}
+		<section class="card week" style="--o: 2">
+			<a class="streak" href="/course#cairns">
+				{#if data.cairn.target}<span class="cairn"><Cairn cairn={data.cairn} /></span>{/if}
+				<span>
+					<strong>{streak ? tn(streak.count, '{n} jour de série', '{n} jours de série') : t('Cette semaine')}</strong>
+					{#if streak}<span class="small muted">{status === 'paused' ? t('Série en pause') : status === 'rest' ? t('Le repos compte aussi') : t('Prochain cap à {n} jours', { n: streak.next })}</span>{/if}
+					{#if data.cairn.target}<span class="small muted">{data.cairn.complete ? t('Cairn terminé') : t('Cairn : {done} pierres sur {total}', { done: data.cairn.stones.length, total: data.cairn.target })}</span>{/if}
+				</span>
+				<Icon name="next" size={19} />
 			</a>
-		{/if}
-	</div>
-	<div class="col">
-		{#if data.proposals || waiting || data.issues.length}
-			<section class="card">
-				<h2>{t('À voir')}</h2>
-				<div class="rows lines">
-					{#if data.proposals}<LinkRow href="/plan" icon="plan" tone="effort" title={t('Ton assistant propose de modifier le plan')} sub={t('À accepter ou à refuser')} />{/if}
-					{#if waiting}
-						{const r = $derived(waiting)}
-						<LinkRow onclick={() => open(r)} icon={r.raceReplay ? 'flag' : 'layers'} tone="rec" title={r.raceReplay ? t('Revivre ma course') : t('Découvrir mon bilan')} sub="{shortDate(r.date)} · {r.title}{r.km ? ` · ${num(r.km, 1)} km` : ''}" />
-					{/if}
-					{#each data.issues as issue (issue.id)}
-						{const last = $derived(issue.log.at(-1))}
-						<LinkRow href="/forme#suivi" icon="form" tone="effort" title={issue.label} value={last?.severity != null ? `${exact(last.severity)}/10` : undefined}
-							sub={[t('{kind}, jour {n}', { kind: t(ISSUE_LABELS[issue.kind]), n: daysBetween(issue.start, data.date) + 1 }), last?.note].filter(Boolean).join('. ')} />
-					{/each}
-				</div>
-			</section>
-		{/if}
-		{#if streak || week.sessions.length || week.km}
-			<section class="card week" style="--o: 2">
-				<a class="streak" href="/course#cairns">
-					{#if data.cairn.target}<span class="cairn"><Cairn cairn={data.cairn} /></span>{/if}
-					<span>
-						<strong>{streak ? tn(streak.count, '{n} jour de série', '{n} jours de série') : t('Cette semaine')}</strong>
-						{#if streak}<span class="small muted">{status === 'paused' ? t('Série en pause') : status === 'rest' ? t('Le repos compte aussi') : t('Prochain cap à {n} jours', { n: streak.next })}</span>{/if}
-						{#if data.cairn.target}<span class="small muted">{data.cairn.complete ? t('Cairn terminé') : t('Cairn : {done} pierres sur {total}', { done: data.cairn.stones.length, total: data.cairn.target })}</span>{/if}
-					</span>
-					<Icon name="next" size={19} />
+			<div class="weekdays">
+				{#each strip as d (d.date)}
+					<a href={d.href} title={d.label} aria-current={d.date === data.date ? 'date' : undefined}
+						aria-label="{longDate(d.date)}, {d.label}{d.done ? `, ${t('terminé')}` : ''}" class={{ done: d.done, planned: d.planned }}>
+						{capitalize(weekdayDay(d.date).slice(0, 3))}
+						<span>{#if d.done}<Icon name="check" size={18} />{:else}{Number(d.date.slice(-2))}{/if}</span>
+					</a>
+				{/each}
+			</div>
+			{#if week.km}<p class="small muted total">{t('Cette semaine')} · {num(week.km, 1)} km · {t('{n} m D+', { n: num(week.gain_m) })}</p>{/if}
+		</section>
+	{/if}
+{/snippet}
+{#snippet tell()}
+	{#if unrated}<Ask label={t('Raconte ta séance')} text={t('J’ai fini ma séance « {title} ». Pose-moi tes questions, puis note mon ressenti dans Sentes.', { title: unrated.title })} />{/if}
+{/snippet}
+
+{#if data.moment === 'morning' && data.hasPlan}
+	<Morning {data} session={hero} {attention} />
+{:else if data.moment === 'done' && data.latest}
+	<Done {data} latest={data.latest} reward={recap} {open} {tell} {weekCard} {attention} />
+{:else if data.moment === 'evening' && data.hasPlan}
+	<Evening {data} {tell} {attention} />
+{:else}
+	<div class="cols">
+		<div class="col">
+			{#if hero}
+				{const s = $derived(hero)}
+				<section class="hero landscape session">
+					<p>{[t('Au programme'), s.type === 'Repos' ? '' : typeLabel(s.type), s.planned_min ? duration(s.planned_min * 60) : ''].filter(Boolean).join(' · ')}</p>
+					<h2>{s.title}</h2>
+					{#if s.blocks.length > 1}
+						<ul>
+							{#each s.blocks.slice(0, 4) as b, i (i)}<li><span>{b.label}</span><span>{blockFigures(b)}</span></li>{/each}
+							{#if s.blocks.length > 4}<li class="muted">{tn(s.blocks.length - 4, 'et {n} autre bloc', 'et {n} autres blocs')}</li>{/if}
+						</ul>
+					{:else if s.detail}<p class="detail">{s.detail}</p>{/if}
+					{#if s.planned_gh}<p>{t('{n} g/h de glucides', { n: s.planned_gh })}</p>{/if}
+					{#if s.type !== 'Repos'}<a class="btn" href="/seance/{s.id}">{t('Préparer ma séance')}</a>{/if}
+				</section>
+			{:else if data.hasPlan}
+				<section class="hero landscape"><h2>{t('Rien de prévu aujourd’hui')}</h2><a class="btn" href="/plan">{t('Consulter le plan')}</a></section>
+			{:else}
+				<section class="hero landscape">
+					<h2>{t('Ton plan commence par un message')}</h2>
+					<p>{t('Parle de tes objectifs à ton assistant. Il te proposera un plan dans Sentes.')}</p>
+					<a class="btn" href="/accueil?etape={data.assistants ? 3 : 2}">{data.assistants ? t('Voir le message') : t('Connecter un assistant')}</a>
+				</section>
+			{/if}
+			{@render tell()}
+			{#if others.length || data.extra.length}
+				<section class="card">
+					<h2>{t('Aussi aujourd’hui')}</h2>
+					<div class="rows lines">
+						{#each others as s (s.id)}<LinkRow href="/seance/{s.id}" title={s.title} sub={[typeLabel(s.type), s.done ? t('terminé') : ''].filter(Boolean).join(' · ')} value={s.done && s.km ? `${num(s.km, 1)} km` : s.planned_min ? duration(s.planned_min * 60) : undefined} />{/each}
+						{#each data.extra as a (a.id)}<LinkRow href="/activite/{a.id}" title={a.name} sub={t('hors plan')} value={duration(a.duration_s)} />{/each}
+					</div>
+				</section>
+			{/if}
+			{#if day || data.recovery || week.planned_min}
+				<section class="card metrics" style="--o: 1">
+					<div class="rings">
+						<a href="/forme/recuperation"><Ring value={data.recovery?.score ?? null} label={t('Récup.')} sub={data.recovery?.label ?? t('En attente')} tone="rec" /></a>
+						<a href="/forme/sommeil"><Ring value={day?.sleep_score ?? null} label={t('Sommeil')} sub={day?.sleep_s ? duration(day.sleep_s) : t('En attente')} tone="sleep" /></a>
+						<a href="/plan"><Ring value={percent} unit={withPercent('')} label={t('Semaine')} sub={percent === null ? t('Sans cible') : `${duration(week.done_min * 60)} / ${duration(week.planned_min * 60)}`} tone="effort" /></a>
+					</div>
+					{#if summary}<p class="summary">{summary}</p>{/if}
+				</section>
+			{/if}
+			{#if data.coach}
+				<a class="card coach" style="--o: 3" href="/seance/{data.coach.id}">
+					<div class="head"><h2>{t('Le mot du coach')}</h2><span>{shortDate(data.coach.date)} · {data.coach.title}</span></div>
+					<p>{data.coach.coach}</p>
 				</a>
-				<div class="weekdays">
-					{#each strip as d (d.date)}
-						<a href={d.href} title={d.label} aria-current={d.date === data.date ? 'date' : undefined}
-							aria-label="{longDate(d.date)}, {d.label}{d.done ? `, ${t('terminé')}` : ''}" class={{ done: d.done, planned: d.planned }}>
-							{capitalize(weekdayDay(d.date).slice(0, 3))}
-							<span>{#if d.done}<Icon name="check" size={18} />{:else}{Number(d.date.slice(-2))}{/if}</span>
-						</a>
-					{/each}
-				</div>
-				{#if week.km}<p class="small muted total">{t('Cette semaine')} · {num(week.km, 1)} km · {t('{n} m D+', { n: num(week.gain_m) })}</p>{/if}
-			</section>
-		{/if}
+			{/if}
+		</div>
+		<div class="col">
+			{@render attention()}
+			{@render weekCard()}
+		</div>
 	</div>
-</div>
+{/if}
 
 <style>
 	a { text-decoration: none; }
