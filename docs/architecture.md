@@ -51,6 +51,8 @@ The key that identifies the instance to push services is made on first use and s
 
 The browser only talks to the app and the map providers. Any new one must be added to the content security policy in `vite.config.ts`.
 
+The service worker caches only versioned static assets. Personal pages, exports and machine endpoints are never written to Cache Storage; activating a new worker removes older page caches.
+
 ## Demo data
 
 `DEMO=1` fills an empty database with made-up data, in the language set by `LOCALE` (`en` or `fr`). Take screenshots from it, never from a real instance.

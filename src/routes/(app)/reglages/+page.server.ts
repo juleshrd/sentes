@@ -11,12 +11,13 @@ import { publicKey } from '#lib/server/push.js';
 import { forget, listFacts } from '#lib/server/profile.js';
 import { exportSchema, importAll, isEmpty, MAX_IMPORT_BYTES } from '#lib/server/transfer.js';
 import { setChecking, versionStatus } from '#lib/server/version.js';
+import { isSecureOrigin, publicOrigin } from '#lib/server/origin.js';
 
 export const load = ({ url }) => ({
 	sync: syncStatus(),
 	corosFailed: url.searchParams.has('echec'),
 	assistants: connectedClients(),
-	mcp: `${url.origin}/mcp`,
+	mcp: `${publicOrigin(url)}/mcp`,
 	facts: listFacts(),
 	empty: isEmpty(),
 	pushKey: publicKey(),
@@ -29,7 +30,7 @@ export const actions = {
 		const error = await connectWatch(String((await request.formData()).get('key') ?? ''));
 		return error ? fail(400, { section: 'key', brand: 'garmin', message: error }) : { section: 'key', ok: true, message: t('Clé enregistrée. L’import commence.') };
 	},
-	coros: async ({ request, url }) => fail(502, { section: 'key', brand: 'coros', message: await connectCoros(await request.formData(), url.origin, 'reglages') }),
+	coros: async ({ request, url }) => fail(502, { section: 'key', brand: 'coros', message: await connectCoros(await request.formData(), publicOrigin(url), 'reglages') }),
 	watch_forget: () => {
 		forgetWatch();
 	},
@@ -80,7 +81,7 @@ export const actions = {
 		if ((await checkPassword(String(form.get('current') ?? ''), getClientAddress())) !== 'ok') return fail(400, { section: 'password', message: t('Mot de passe actuel incorrect.') });
 		await setPassword(next);
 		run('delete from login');
-		logIn(cookies, url.protocol === 'https:');
+		logIn(cookies, isSecureOrigin(url));
 		return { section: 'password', ok: true, message: t('Mot de passe changé. Tes autres appareils sont déconnectés.') };
 	},
 	logout: ({ cookies, setHeaders }) => {

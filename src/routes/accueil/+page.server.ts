@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { claimPassword, hasPassword, isSetupCode, logIn, MAX_PASSWORD_LENGTH } from '#lib/server/auth.js';
 import { clearRateLimit, isRateLimited } from '#lib/server/rate-limit.js';
+import { isSecureOrigin, publicOrigin } from '#lib/server/origin.js';
 import { locale, t } from '#lib/i18n/index.js';
 import { setSetting } from '#lib/server/db.js';
 import { connectCoros } from '#lib/server/coros/connect.js';
@@ -17,7 +18,7 @@ export const load = ({ url }) => {
 	if (!hasPassword()) return { step: 0, codeOk: isSetupCode(code), code };
 	return {
 		step: Math.min(5, Math.max(1, Number(url.searchParams.get('etape')) || 1)),
-		mcp: `${url.origin}/mcp`,
+		mcp: `${publicOrigin(url)}/mcp`,
 		sync: syncStatus(),
 		corosFailed: url.searchParams.has('echec'),
 		assistants: connectedClients().map((c) => c.name),
@@ -42,7 +43,7 @@ export const actions = {
 		if (!await claimPassword(password)) return fail(403, { message: t('Code d’installation incorrect.') });
 		clearRateLimit(bucket);
 		setSetting('locale', locale());
-		logIn(cookies, url.protocol === 'https:');
+		logIn(cookies, isSecureOrigin(url));
 		redirect(303, '/accueil?etape=1');
 	},
 	key: async ({ request, locals }) => {
@@ -53,6 +54,6 @@ export const actions = {
 	},
 	coros: async ({ request, locals, url }) => {
 		if (!locals.loggedIn) return fail(403, { message: t('Connecte-toi d’abord.') });
-		return fail(502, { brand: 'coros', message: await connectCoros(await request.formData(), url.origin, 'accueil') });
+		return fail(502, { brand: 'coros', message: await connectCoros(await request.formData(), publicOrigin(url), 'accueil') });
 	}
 };

@@ -23,6 +23,7 @@ import { VERSION } from './version.js';
 import { lastBrief, listWakeSteps, saveWakeSteps, wakeTarget } from './wake.js';
 import { heartZones, zoneBounds } from './zones.js';
 import { SCOPES, type Scope } from './oauth.js';
+import { configuredOrigin } from './origin.js';
 
 const instructions = () => `Sentes is the training log of one runner: watch data, training plan, races, sports nutrition. You are their coach. Answer in the runner's language, briefly.
 
@@ -172,7 +173,8 @@ function build(author: string, scopes: Scope[]): McpServer {
 		const found = getActivity(id);
 		if (!found) throw new PlanError(`No activity ${id}.`);
 		const { track, ...activity } = found;
-		const map = getLine(id) && process.env.ORIGIN ? { map: `${process.env.ORIGIN}/activite/${id}/carte` } : {};
+		const origin = configuredOrigin();
+		const map = getLine(id) && origin ? { map: `${origin}/activite/${encodeURIComponent(id)}/carte` } : {};
 		return { ...activity, ...map, climbs: track ? (JSON.parse(track) as Track).climbs : 'No elevation profile for this activity' };
 	});
 

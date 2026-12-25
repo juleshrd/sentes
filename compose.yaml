@@ -3,6 +3,10 @@ services:
     # stable, experimental, or a version such as 1.2.0: see docs/updates.md.
     image: ghcr.io/juleshrd/sentes:${SENTES_VERSION:-stable}
     restart: unless-stopped
+    read_only: true
+    cap_drop: ['ALL']
+    security_opt: ['no-new-privileges:true']
+    tmpfs: ['/tmp:size=16m,mode=1777']
     env_file: .env
     environment:
       ADDRESS_HEADER: ${ADDRESS_HEADER-x-forwarded-for}
