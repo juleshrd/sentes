@@ -29,7 +29,8 @@ Range chaque information à sa place :
 | --- | --- |
 | Note sur 10 | `rating` |
 | Jambes, souffle, moral | `feeling` |
-| Météo, tapis, terrain, accompagnement, contrainte | `context` |
+| Météo, tapis, terrain, contrainte | `context` |
+| Avec qui il était | `companions`, une entrée par personne |
 | Répétitions, montées ou tours réellement faits | `blocks` |
 | Boisson, gels, ventre, symptômes | `fuel` |
 | Douleur ou maladie | `log_issue`, jamais dans `feeling` |
@@ -37,6 +38,7 @@ Range chaque information à sa place :
 
 - Ne recopie pas l'allure, la fréquence cardiaque ou les zones : la montre les fournit.
 - L'outil garde ce que le coureur avait déjà saisi et te le signale dans `kept`. Ne passe `overwrite` à vrai que s'il te demande de corriger.
+- Avec qui : garde ses mots, prénom ou « ma sœur », pour que cela se lise bien après « avec ». Quelqu'un figure déjà dans `companions` de `get_today` ? Reprends exactement ce nom, même s'il l'appelle autrement cette fois (« ma copine » pour « ma conjointe »), sauf si tu as un doute. Ne demande pas avec qui il était, et n'enregistre rien s'il n'en parle pas. Pour ajouter ou retirer quelqu'un, renvoie la liste entière avec `overwrite`.
 - Une douleur déjà suivie : ajoute une entrée à son suivi avec son `issue_id`. Finie : `closed`.
 
 ## 4. Faire le feedback

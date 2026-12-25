@@ -24,10 +24,10 @@ const lastEnd = (activities: Activity[]) => (activities.length ? Math.max(...act
 function latestOf(sessions: ReturnType<typeof overview>['sessions'], extra: Activity[]) {
 	const finished = [
 		...sessions.filter((s) => s.done && s.type !== 'Repos').map((s) => ({
-			sessionId: s.id as number | null, title: s.title, type: s.type as Session['type'] | null, km: s.km, minutes: s.actual_min, gain_m: s.gain_m, activities: s.activities
+			sessionId: s.id as number | null, title: s.title, type: s.type as Session['type'] | null, km: s.km, minutes: s.actual_min, gain_m: s.gain_m, companions: s.companions, activities: s.activities
 		})),
 		...extra.filter((a) => !/walking/.test(a.sport)).map((a) => ({
-			sessionId: null, title: a.name, type: null, km: a.distance_m && a.distance_m / 1000, minutes: Math.round(a.duration_s / 60), gain_m: a.gain_m, activities: [a]
+			sessionId: null, title: a.name, type: null, km: a.distance_m && a.distance_m / 1000, minutes: Math.round(a.duration_s / 60), gain_m: a.gain_m, companions: [] as string[], activities: [a]
 		}))
 	].map((f) => ({ ...f, ended: lastEnd(f.activities) }));
 	const last = finished.sort((a, b) => (a.ended ?? 0) - (b.ended ?? 0)).at(-1);

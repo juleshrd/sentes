@@ -9,6 +9,9 @@ export const num = (value: number, digits = 0) =>
 /** A figure as it was entered: `8.5` → `8,5` in French. */
 export const exact = (value: number) => (locale() === 'fr' ? String(value).replace('.', ',') : String(value));
 
+/** `Léa, Tom et Zoé` */
+export const list = (names: string[]) => new Intl.ListFormat(region()).format(names);
+
 export const percent = (value: number | string) => (locale() === 'fr' ? `${value}${NBSP}%` : `${value}%`);
 
 /** 6720 → `1 h 52`, or `1h52` in English. 1500 → `25 min`. */

@@ -34,7 +34,7 @@ const savedSession = sessionSchema.omit({ planned_gh: true, fuel_plan: true }).e
 	done: z.union([z.literal(0), z.literal(1)]).optional(),
 	auto: z.union([z.literal(0), z.literal(1)]).optional(),
 	actual_min: num, km: num, gain_m: num, rating: num,
-	feeling: str, context: str, coach: str, logged_by: str,
+	feeling: str, context: str, companions: z.array(z.string().min(1).max(60)).max(20).optional(), coach: str, logged_by: str,
 	fuel: fuelSchema.nullish()
 });
 
@@ -106,13 +106,13 @@ export function importAll(data: Export) {
 		}
 		data.days?.forEach((d) => upsert('day', 'date', without(d) as Record<string, string | number>));
 		data.weeks.forEach(saveWeek);
-		for (const { fuel, original, reason, done, auto, actual_min, km, gain_m, rating, feeling, context, coach, logged_by, ...planned } of data.sessions) {
+		for (const { fuel, original, reason, done, auto, actual_min, km, gain_m, rating, feeling, context, companions, coach, logged_by, ...planned } of data.sessions) {
 			const id = addSession(planned);
 			run(
 				`update session set original = ?, reason = ?, done = ?, auto = ?, actual_min = ?, km = ?, gain_m = ?, rating = ?,
-				 feeling = ?, context = ?, coach = ?, logged_by = ? where id = ?`,
+				 feeling = ?, context = ?, companions = ?, coach = ?, logged_by = ? where id = ?`,
 				original ? JSON.stringify(original) : null, reason ?? null, done ?? 0, auto ?? 1, actual_min ?? null, km ?? null,
-				gain_m ?? null, rating ?? null, feeling ?? null, context ?? null, coach ?? null, logged_by ?? null, id
+				gain_m ?? null, rating ?? null, feeling ?? null, context ?? null, JSON.stringify(companions ?? []), coach ?? null, logged_by ?? null, id
 			);
 			if (fuel) saveFuel(id, without(fuel));
 		}

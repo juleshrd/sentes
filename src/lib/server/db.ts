@@ -148,6 +148,10 @@ const MIGRATIONS = [
 	create index if not exists issue_open on issue (end) where end is null;
 	create index if not exists route_activity on route (activity_id);
 	pragma optimize;
+	`,
+	// Who the runner trained with, as a JSON list of names.
+	`
+	alter table session add column companions text not null default '[]';
 	`
 ];
 

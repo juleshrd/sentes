@@ -459,6 +459,7 @@ export default {
 	'Partager en story': 'Share as a story',
 	'Les moments forts': 'Highlights',
 	'Ce que tu as accompli': 'What you achieved',
+	'Avec {names}': 'With {names}',
 	'Avec ton assistant': 'With your assistant',
 	'Raconte-lui le passage qui t’a marqué et comment tu as vécu l’arrivée.': 'Tell it about the moment that stayed with you, and how the finish felt.',
 	'Dis-lui comment tu t’es senti et quelle note tu donnerais à cette séance.': 'Tell it how you felt and what score you would give this session.',

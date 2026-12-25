@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t, tn } from '#lib/i18n/index.js';
+	import { region, t, tn } from '#lib/i18n/index.js';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { capitalize, longDate, shortDate } from '#lib/dates.js';
@@ -25,6 +25,12 @@
 	const target = $derived(fuel?.planned_gh && s.planned_min ? Math.round((fuel.planned_gh * s.planned_min) / 60) : null);
 	const fuelMinutes = $derived(fuel?.minutes ?? s.actual_min);
 	const rate = $derived(fuel?.carbs_g != null && fuelMinutes ? Math.round((fuel.carbs_g / fuelMinutes) * 60) : null);
+	/** "With Léa and Tom", where each name opens what was done together. */
+	const together = $derived.by((): { value: string; href?: string }[] => {
+		const [before, after] = t('Avec {names}', { names: '|' }).split('|');
+		const names = new Intl.ListFormat(region()).formatToParts(s.companions);
+		return [{ value: before }, ...names.map(({ type, value }) => ({ value, href: type === 'element' ? `/seances?avec=${encodeURIComponent(value)}` : undefined })), { value: after }];
+	});
 	/** Nothing is described yet: what to take along is then the main thing to read. */
 	const bare = $derived(!s.done && !s.blocks.length && !s.detail && !data.circuits.length);
 	const eaten = $derived(fuel !== null && (fuel.carbs_g !== null || fuel.gut !== null || fuel.items.length > 0));
@@ -115,6 +121,9 @@
 						{#if s.feeling}<p>{s.feeling}</p>{/if}
 					</div>
 				{:else}<Ask label={t('Raconte ta séance')} text={t('J’ai fini ma séance « {title} ». Pose-moi tes questions, puis note mon ressenti dans Sentes.', { title: `${s.title}, ${longDate(s.date)}` })} />{/if}
+				{#if s.companions.length}
+					<p class="company">{#each together as { value, href }, i (i)}{#if href}<a {href}>{value}</a>{:else}{value}{/if}{/each}</p>
+				{/if}
 				{#if s.context}<p class="muted">{s.context}</p>{/if}
 				{#if s.coach}<div class="adapted"><strong class="small">{t('Le mot du coach')}</strong><span>{s.coach}</span></div>{/if}
 			</section>
@@ -146,6 +155,8 @@
 	.done { color: var(--rec); font-weight: 550; }
 	.adapted { display: flex; flex-direction: column; gap: 3px; background: var(--soft); border-radius: 14px; padding: 12px 14px; }
 	.felt { display: flex; align-items: center; gap: 16px; }
+	.company { font-weight: 550; }
+	.company a { padding-block: 12px; text-underline-offset: 3px; }
 	.score { flex: none; font-size: 44px; line-height: 1; font-weight: 700; letter-spacing: -0.04em; }
 	.score small { font-size: 17px; color: var(--muted); letter-spacing: 0; }
 	ul { padding-left: 18px; }

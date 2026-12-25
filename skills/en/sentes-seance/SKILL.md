@@ -29,7 +29,8 @@ Put each piece of information in its place:
 | --- | --- |
 | Rating out of 10 | `rating` |
 | Legs, breathing, mood | `feeling` |
-| Weather, treadmill, terrain, company, constraints | `context` |
+| Weather, treadmill, terrain, constraints | `context` |
+| Who they were with | `companions`, one entry per person |
 | Reps, climbs or rounds actually done | `blocks` |
 | Drink, gels, gut, symptoms | `fuel` |
 | Pain or illness | `log_issue`, never in `feeling` |
@@ -37,6 +38,7 @@ Put each piece of information in its place:
 
 - Do not copy pace, heart rate or zones: the watch provides them.
 - The tool keeps what the runner had already entered and lists it in `kept`. Set `overwrite` to true only if they ask you to correct it.
+- Who came along: keep their words, a first name or “my sister”, so that it reads well after “with”. Is the person already in `companions` in `get_today`? Reuse that exact name, even if the runner calls them something else this time (“my girlfriend” for “my partner”), unless you are unsure. Do not ask who they were with, and save nothing if they do not mention it. To add or remove someone, send the whole list again with `overwrite`.
 - A pain already being followed: add an entry with its `issue_id`. Over: `closed`.
 
 ## 4. Give the debrief

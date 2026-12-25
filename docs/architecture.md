@@ -9,6 +9,7 @@ One SvelteKit app, one SQLite file, one container. The MCP server and its OAuth 
 | `src/lib/server/coros` | Client for COROS's MCP server: sign-in, and reading of its texts |
 | `src/lib/server/mcp.ts`, `oauth.ts` | Tools for assistants, and their access |
 | `src/lib/server/plan.ts`, `sessions.ts` | Plan, proposals, session feedback |
+| `src/lib/server/companions.ts` | Who the runner trains with. Never in shared images or notifications |
 | `src/lib/server/nutrition.ts`, `recovery.ts` | Carb steps, recovery score |
 | `src/lib/server/history.ts` | Steps, distance and sleep by week, month, 6 months and year |
 | `src/lib/server/zones.ts`, `wake.ts` | Heart-rate zones from the watch, wake-up target |

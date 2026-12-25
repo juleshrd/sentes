@@ -143,6 +143,8 @@ export interface Session {
 	rating: number | null;
 	feeling: string | null;
 	context: string | null;
+	/** Who came along, in the runner's words. */
+	companions: string[];
 	coach: string | null;
 	logged_by: string | null;
 }

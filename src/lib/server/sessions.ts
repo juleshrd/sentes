@@ -1,10 +1,12 @@
 import type { Activity, Session, Week } from '../types.js';
+import { tidyCompanions } from './companions.js';
 import { all, get, run } from './db.js';
 
-type Row = Omit<Session, 'blocks' | 'original'> & { blocks: string; original: string | null };
+type Row = Omit<Session, 'blocks' | 'companions' | 'original'> & { blocks: string; companions: string; original: string | null };
 const parse = (row: Row): Session => ({
 	...row,
 	blocks: JSON.parse(row.blocks),
+	companions: JSON.parse(row.companions),
 	original: row.original && JSON.parse(row.original)
 });
 
@@ -74,6 +76,8 @@ export interface Feedback {
 	rating?: number;
 	feeling?: string;
 	context?: string;
+	/** Everyone who came along. Empty when the runner was alone after all. */
+	companions?: string[];
 	coach?: string;
 	actual_min?: number;
 	km?: number;
@@ -96,6 +100,12 @@ export function logFeedback(session: Session, feedback: Feedback, author: string
 		const fromWatch = session.auto === 1 && FIGURES.includes(field as (typeof FIGURES)[number]);
 		if (session[field] !== null && session[field] !== value && !overwrite && !fromWatch) kept.push(field);
 		else values[field] = value;
+	}
+	if (feedback.companions) {
+		const companions = JSON.stringify(tidyCompanions(feedback.companions, overwrite));
+		const before = JSON.stringify(session.companions);
+		if (session.companions.length && companions !== before && !overwrite) kept.push('companions');
+		else values.companions = companions;
 	}
 	const blocks = structuredClone(session.blocks);
 	for (const { index, ...done } of feedback.blocks ?? []) {

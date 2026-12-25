@@ -2,7 +2,7 @@
 	/** After training: enjoy it, tell it, then see what is next. */
 	import type { Snippet } from 'svelte';
 	import { t } from '#lib/i18n/index.js';
-	import { duration, num } from '#lib/format.js';
+	import { duration, list, num } from '#lib/format.js';
 	import { typeLabel } from '#lib/labels.js';
 	import type { Reward } from '#lib/rewards.js';
 	import LinkRow from '#lib/components/LinkRow.svelte';
@@ -38,6 +38,7 @@
 				<h2>{latest.title}</h2>
 				{#if latest.path}<svg viewBox="0 0 160 110" aria-hidden="true"><path d={latest.path} /></svg>{/if}
 			</div>
+			{#if latest.companions.length}<p>{t('Avec {names}', { names: list(latest.companions) })}</p>{/if}
 			{#if figures.length}<div class="figures"><Stats items={figures} /></div>{/if}
 			{#if reward}<button type="button" class="btn" onclick={() => open(reward)}>{reward.raceReplay ? t('Revivre ma course') : reward.skills.some((s) => s.levels.some((l) => l.fresh)) ? t('Découvrir mes paliers') : t('Découvrir mon bilan')}</button>
 			{:else}<a class="btn" href={latest.sessionId ? `/seance/${latest.sessionId}` : `/activite/${latest.activityId}`}>{t('Voir la séance')}</a>{/if}

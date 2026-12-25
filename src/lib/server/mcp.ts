@@ -4,6 +4,7 @@ import * as z from 'zod';
 import { addDays, daysBetween, today } from '../dates.js';
 import { EXERCISES } from '../exercises.js';
 import { FACT_KINDS, ISSUE_KINDS, PRODUCT_KINDS, type Day, type Track } from '../types.js';
+import { listCompanions } from './companions.js';
 import { circuitSchema, deleteCircuit, listCircuits, saveCircuit } from './circuits.js';
 import { setSetting, transaction, upsert } from './db.js';
 import { syncNow, syncStatus } from './watch/sync.js';
@@ -100,7 +101,7 @@ function build(author: string): McpServer {
 
 	tool('get_today', {
 		title: t('Journée'),
-		description: 'The day at a glance: planned sessions and what the watch recorded, last night, wake-up target, heart-rate zones in bpm, recovery score, week so far, open issues, what the last weeks say (signals), next races, recent sessions without a rating, date and author of the latest morning word (last_brief), current version of each skill (skills). Asks the watch account for anything new first, so call it again when the runner has just finished. Call this first.',
+		description: 'The day at a glance: planned sessions and what the watch recorded, last night, wake-up target, heart-rate zones in bpm, recovery score, week so far, open issues, what the last weeks say (signals), next races, recent sessions without a rating, who the runner trains with and how often (companions), date and author of the latest morning word (last_brief), current version of each skill (skills). Asks the watch account for anything new first, so call it again when the runner has just finished. Call this first.',
 		annotations: READ,
 		input: z.object({ date: dateSchema.optional().describe('Defaults to the day the runner is living, in their time zone: past midnight it is still the day before until they sleep, 4 a.m. at the latest') })
 	}, async ({ date: asked }) => {
@@ -122,6 +123,7 @@ function build(author: string): McpServer {
 			tomorrow: viewSessions(addDays(date, 1), addDays(date, 1)).sessions,
 			races: races.slice(0, 3),
 			pending_proposals: pendingProposals().map(({ id, summary, changes }) => ({ id, summary, changes: changes.length })),
+			companions: listCompanions().slice(0, 15),
 			last_brief: lastBrief(),
 			skills: skillVersions(),
 			watch: syncStatus()
@@ -185,7 +187,8 @@ function build(author: string): McpServer {
 			done: z.boolean().optional().describe('Pass false to unmark the session'),
 			rating: score('How good the session felt, given by the runner: 10 is a great session, 0 an awful one. This is not effort (RPE). Half points allowed.').optional(),
 			feeling: z.string().trim().min(1).max(1500).optional().describe('How it felt: legs, breath, mood'),
-			context: z.string().trim().min(1).max(800).optional().describe('Weather, terrain, treadmill, company, constraints'),
+			context: z.string().trim().min(1).max(800).optional().describe('Weather, terrain, treadmill, constraints. Not who came along: see companions.'),
+			companions: z.array(z.string().trim().min(1).max(60)).max(20).optional().describe('Everyone they trained with, one entry each, as the runner calls them and so that it reads well after "with": a first name, or "my sister". For someone listed in get_today, reuse that exact name. To add or remove someone later, send the whole list with overwrite; [] means nobody.'),
 			coach: z.string().trim().min(1).max(1200).optional().describe('Your feedback, in one or two sentences'),
 			actual_min: z.number().int().min(0).max(2880).optional().describe('Only when the runner corrects the watch, or did not wear it'),
 			km: z.number().min(0).max(1000).optional(),

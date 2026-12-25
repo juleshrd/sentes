@@ -5,6 +5,8 @@ import { saveDay } from '#lib/server/watch/sync.js';
 import { mcp } from '#lib/server/mcp.js';
 import { knownSteps } from '#lib/server/overview.js';
 import { addSession, propose } from '#lib/server/plan.js';
+import { listCompanions } from '#lib/server/companions.js';
+import { journal } from '#lib/server/journal.js';
 import { exportAll, exportSchema, importAll } from '#lib/server/transfer.js';
 import { morningTime, saveWakeSteps, wakeTarget } from '#lib/server/wake.js';
 import { readZones, saveZones } from '#lib/server/zones.js';
@@ -140,6 +142,37 @@ it('exports corrections and wake-up steps, and keeps them when a file has none',
 	resetForTests();
 	importAll(exportSchema.parse(file));
 	expect(JSON.parse(JSON.stringify(exportAll()))).toEqual(file);
+});
+
+describe('who the runner trained with', () => {
+	const day = (n: number) => `2030-01-0${n}`;
+	const log = (n: number, companions: string[], more = {}) =>
+		call('log_session', { unplanned: { date: day(n), type: 'EF', title: 'Footing' }, companions, ...more });
+
+	it('keeps one name per person, and tells how often they came', async () => {
+		await log(1, ['Zoé', 'ma sœur']);
+		expect((await log(2, ['zoe', 'ZOÉ', 'Max'])).session.companions).toEqual(['Zoé', 'Max']);
+		expect((await call('get_today', { date: day(3) })).companions).toEqual([
+			{ name: 'Zoé', sessions: 2, last: day(2) }, { name: 'Max', sessions: 1, last: day(2) }, { name: 'ma sœur', sessions: 1, last: day(1) }
+		]);
+		expect(journal(10, null, 'zoe').matching).toBe(2);
+		expect(journal(10, null, 'Max').months[0].entries).toHaveLength(1);
+	});
+	it('changes the list only for a correction', async () => {
+		const { session: { id: session_id } } = await log(1, ['Zoe']);
+		const later = await call('log_session', { session_id, companions: ['Max'], rating: 8 });
+		expect(later).toMatchObject({ kept: ['companions'], session: { companions: ['Zoe'], rating: 8 } });
+		expect((await call('log_session', { session_id, companions: ['Zoé', 'Max'], overwrite: true })).session.companions).toEqual(['Zoé', 'Max']);
+		expect((await call('log_session', { session_id, feeling: 'Facile' })).session.companions).toEqual(['Zoé', 'Max']);
+		expect((await call('log_session', { session_id, companions: [], overwrite: true })).session).not.toHaveProperty('companions');
+	});
+	it('survives an export', async () => {
+		await log(1, ['Zoé']);
+		const file = JSON.parse(JSON.stringify(exportAll()));
+		resetForTests();
+		importAll(exportSchema.parse(file));
+		expect(listCompanions()).toEqual([{ name: 'Zoé', sessions: 1, last: day(1) }]);
+	});
 });
 
 describe('past midnight', () => {

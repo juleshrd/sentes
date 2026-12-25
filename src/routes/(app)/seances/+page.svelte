@@ -10,8 +10,8 @@
 	import JournalCard from '#lib/components/JournalCard.svelte';
 	let { data } = $props();
 	const waiting = $derived(data.months.some((m) => m.entries.some((e) => e.waiting)));
-	const address = (filter: Filter | null, pages?: number) => {
-		const query = new URLSearchParams({ ...(filter && { type: filter }), ...(pages && { pages: String(pages) }) }).toString();
+	const address = (filter: Filter | null, pages?: number, companion?: string | null) => {
+		const query = new URLSearchParams({ ...(filter && { type: filter }), ...(companion && { avec: companion }), ...(pages && { pages: String(pages) }) }).toString();
 		return `/seances${query && `?${query}`}`;
 	};
 	const summary = ({ sessions, seconds, run_m, other_m }: JournalMonth['total']) => [
@@ -36,8 +36,9 @@
 	});
 </script>
 
-{#snippet chip(filter: Filter | null, label: string, count: number)}
-	<a href={address(filter)} aria-current={data.filter === filter ? 'true' : undefined} data-sveltekit-noscroll data-sveltekit-replacestate data-sveltekit-keepfocus {@attach reveal(data.filter === filter)}>
+{#snippet chip(filter: Filter | null, label: string, count: number, companion: string | null = null)}
+	{const chosen = $derived(data.filter === filter && data.companion === companion)}
+	<a href={address(filter, undefined, companion)} aria-current={chosen ? 'true' : undefined} data-sveltekit-noscroll data-sveltekit-replacestate data-sveltekit-keepfocus {@attach reveal(chosen)}>
 		{label}<span>{num(count)}</span>
 	</a>
 {/snippet}
@@ -48,6 +49,7 @@
 {#if data.total}
 	<nav class="filters" aria-label={t('Filtrer les séances')}>
 		{@render chip(null, t('Toutes'), data.total)}
+		{#if data.companion}{@render chip(null, t('Avec {names}', { names: data.companion }), data.matching, data.companion)}{/if}
 		{#each data.counts as { id, count } (id)}{@render chip(id, t(FILTERS[id]), count)}{/each}
 	</nav>
 {/if}
@@ -78,7 +80,7 @@
 		</div>
 	{/each}
 </div>
-{#if data.next}<a class="btn plain" href={address(data.filter, data.next)} data-sveltekit-noscroll data-sveltekit-replacestate>{t('Voir plus')}</a>{/if}
+{#if data.next}<a class="btn plain" href={address(data.filter, data.next, data.companion)} data-sveltekit-noscroll data-sveltekit-replacestate>{t('Voir plus')}</a>{/if}
 
 <style>
 	.note { background: var(--cs); }
