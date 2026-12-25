@@ -34,7 +34,7 @@ Garmin Connect is a maze: menus inside menus, and hundreds of numbers that never
 
 ## What’s inside
 
-![Today, plan, recovery and race screens on a phone](docs/images/screens.webp)
+![Today, calendar, fitness and race screens on a phone](docs/images/screens.webp)
 
 - **Today**: recovery, sleep, the day’s session
 - **Plan**: week by week up to race day, with strength circuits to follow on screen
