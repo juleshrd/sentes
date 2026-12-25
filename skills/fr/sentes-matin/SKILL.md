@@ -11,7 +11,7 @@ But : au réveil, le coureur sait en vingt secondes comment il va et ce qu'il fa
 
 ### 1. Lire
 
-- `get_today` d'abord : il demande les nouveautés à la montre et donne la date.
+- `get_today` d'abord : avec la permission d'écriture, il demande les nouveautés à la montre ; en lecture seule, il utilise les données déjà synchronisées. Il donne la date.
 - `get_profile` : objectifs, antécédents, zones, contraintes. C'est de là que vient le ton du conseil, jamais d'un coureur type.
 - `get_days` et `list_activities` sur les 7 derniers jours, `get_plan` de 7 jours avant à 3 jours après.
 
@@ -49,7 +49,7 @@ VFC sous la plage, fréquence au repos nettement au-dessus de ses jours habituel
 1. **Vérifie qu'elle n'existe pas déjà.** Regarde les tâches planifiées si tu y as accès, et `last_brief` dans `get_today` : un mot récent peut venir d'une tâche en place. Dans le doute, demande. S'il y en a une, propose de l'ajuster, n'en crée jamais une seconde.
 2. **Choisis l'heure avec lui** : tous les jours, dans son fuseau, un peu après son lever habituel, pour que la montre ait eu le temps d'envoyer la nuit.
 3. **Montre le nom, l'heure et la consigne**, et attends son accord. La consigne : « Fais mon point du matin. Lis la méthode sentes-matin avec l'outil read_skill de Sentes et suis-la. Personne ne répondra pendant l'exécution. Ta seule écriture est le mot du matin, avec log_day. Ne change pas mon plan et n'invente aucun ressenti. »
-4. **Autorisations** : la tâche tourne sans lui. Dis-lui d'autoriser d'avance les outils de lecture de Sentes et `log_day`, et de garder la validation pour les autres.
+4. **Autorisations** : la tâche tourne sans lui. Dis-lui d'autoriser d'avance la lecture et l'écriture dans Sentes, sans la suppression. La consigne interdit toujours toute écriture autre que `log_day`.
 5. **Propose un essai tout de suite**, pour vérifier que le mot arrive dans l'app.
 
 Si tu ne peux pas créer de tâche planifiée, dis-le franchement. Il lui suffit alors d'écrire « Fais mon point du matin » au réveil.

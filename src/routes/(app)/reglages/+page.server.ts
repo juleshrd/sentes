@@ -1,12 +1,12 @@
 import { t } from '#lib/i18n/index.js';
 import { fail, redirect } from '@sveltejs/kit';
-import { checkPassword, logIn, logOut, setPassword } from '#lib/server/auth.js';
+import { checkPassword, logIn, logOut, MAX_PASSWORD_LENGTH, setPassword } from '#lib/server/auth.js';
 import { run } from '#lib/server/db.js';
 import { connectWatch } from '#lib/server/garmin/connect.js';
 import { connectCoros } from '#lib/server/coros/connect.js';
 import { forgetWatch, sync, syncStatus } from '#lib/server/watch/sync.js';
 import { switchLocale } from '#lib/server/locale.js';
-import { connectedClients, disconnect } from '#lib/server/oauth.js';
+import { connectedClients, disconnect, setClientScopes } from '#lib/server/oauth.js';
 import { publicKey } from '#lib/server/push.js';
 import { forget, listFacts } from '#lib/server/profile.js';
 import { exportSchema, importAll, isEmpty, MAX_IMPORT_BYTES } from '#lib/server/transfer.js';
@@ -39,6 +39,13 @@ export const actions = {
 	disconnect: async ({ request }) => {
 		disconnect(String((await request.formData()).get('id')));
 	},
+	assistant_scope: async ({ request }) => {
+		const form = await request.formData();
+		if (!setClientScopes(String(form.get('id')), String(form.get('scope')))) {
+			return fail(400, { section: 'assistants', message: t('Permissions invalides.') });
+		}
+		return { section: 'assistants', ok: true, message: t('Permissions enregistrées.') };
+	},
 	fact: async ({ request }) => {
 		forget(Number((await request.formData()).get('id')));
 	},
@@ -66,11 +73,11 @@ export const actions = {
 		importAll(parsed.data);
 		return { section: 'import', ok: true, message: t('{sessions} séances et {races} courses importées.', { sessions: parsed.data.sessions.length, races: parsed.data.races.length }) };
 	},
-	password: async ({ request, cookies, url }) => {
+	password: async ({ request, cookies, url, getClientAddress }) => {
 		const form = await request.formData();
 		const next = String(form.get('next') ?? '');
-		if (next.length < 10) return fail(400, { section: 'password', message: t('Choisis au moins 10 caractères.') });
-		if ((await checkPassword(String(form.get('current') ?? ''))) !== 'ok') return fail(400, { section: 'password', message: t('Mot de passe actuel incorrect.') });
+		if (next.length < 10 || next.length > MAX_PASSWORD_LENGTH) return fail(400, { section: 'password', message: t('Choisis entre 10 et 256 caractères.') });
+		if ((await checkPassword(String(form.get('current') ?? ''), getClientAddress())) !== 'ok') return fail(400, { section: 'password', message: t('Mot de passe actuel incorrect.') });
 		await setPassword(next);
 		run('delete from login');
 		logIn(cookies, url.protocol === 'https:');

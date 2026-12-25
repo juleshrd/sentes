@@ -11,7 +11,7 @@ Aim: on waking, the runner knows in twenty seconds how they are doing and what i
 
 ### 1. Read
 
-- `get_today` first: it asks the watch for anything new and gives the date.
+- `get_today` first: with write permission, it asks the watch for anything new; with read-only permission, it uses data already synced. It gives the date.
 - `get_profile`: goals, injury history, zones, constraints. The tone of your advice comes from there, never from a typical runner.
 - `get_days` and `list_activities` for the last 7 days, `get_plan` from 7 days before to 3 days after.
 
@@ -49,7 +49,7 @@ HRV below its range, resting heart rate clearly above their usual days, several 
 1. **Check that it does not exist already.** Look at the scheduled tasks if you can, and at `last_brief` in `get_today`: a recent note may come from a task already in place. When in doubt, ask. If there is one, offer to adjust it, and never create a second.
 2. **Choose the time together**: every day, in their time zone, a little after they usually get up, so that the watch has had time to send the night.
 3. **Show the name, the time and the prompt**, and wait for their approval. The prompt: “Do my morning check-in. Read the sentes-matin skill with the Sentes read_skill tool and follow it. Nobody will answer while you run. The only thing you write is the morning note, with log_day. Do not change my plan and do not make up how anything felt.”
-4. **Permissions**: the task runs without them. Tell them to allow the Sentes reading tools and `log_day` in advance, and to keep approval on for the others.
+4. **Permissions**: the task runs without them. Tell them to allow Sentes read and write access without delete access in advance. The prompt still forbids every write except `log_day`.
 5. **Offer a test run right away**, to check that the note reaches the app.
 
 If you cannot create a scheduled task, say so plainly. They can simply write “Do my morning check-in” when they wake up.

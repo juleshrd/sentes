@@ -11,8 +11,8 @@ function read(url: URL) {
 }
 
 export const load = ({ url }) => {
-	const { client, redirectUri } = read(url);
-	return { name: client.name, host: new URL(redirectUri).host };
+	const { client, redirectUri, scopes } = read(url);
+	return { name: client.name, host: new URL(redirectUri).host, redirectUri, scopes };
 };
 
 export const actions = {

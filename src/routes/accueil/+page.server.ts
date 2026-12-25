@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { hasPassword, isSetupCode, logIn, setPassword } from '#lib/server/auth.js';
+import { claimPassword, hasPassword, isSetupCode, logIn, MAX_PASSWORD_LENGTH } from '#lib/server/auth.js';
+import { clearRateLimit, isRateLimited } from '#lib/server/rate-limit.js';
 import { locale, t } from '#lib/i18n/index.js';
 import { setSetting } from '#lib/server/db.js';
 import { connectCoros } from '#lib/server/coros/connect.js';
@@ -31,12 +32,15 @@ export const actions = {
 		if (hasPassword() && !event.locals.loggedIn) return fail(403, { message: t('Connecte-toi d’abord.') });
 		return switchLocale(event);
 	},
-	password: async ({ request, cookies, url }) => {
+	password: async ({ request, cookies, url, getClientAddress }) => {
+		const bucket = `setup:${getClientAddress()}`;
+		if (isRateLimited(bucket, 8, 15 * 60_000)) return fail(429, { message: t('Trop d’essais. Attends un quart d’heure.') });
 		const form = await request.formData();
 		const password = String(form.get('password') ?? '');
 		if (!isSetupCode(String(form.get('code') ?? '').trim())) return fail(403, { message: t('Code d’installation incorrect.') });
-		if (password.length < 10) return fail(400, { message: t('Choisis au moins 10 caractères.') });
-		await setPassword(password);
+		if (password.length < 10 || password.length > MAX_PASSWORD_LENGTH) return fail(400, { message: t('Choisis entre 10 et 256 caractères.') });
+		if (!await claimPassword(password)) return fail(403, { message: t('Code d’installation incorrect.') });
+		clearRateLimit(bucket);
 		setSetting('locale', locale());
 		logIn(cookies, url.protocol === 'https:');
 		redirect(303, '/accueil?etape=1');

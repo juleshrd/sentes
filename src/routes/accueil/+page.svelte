@@ -57,7 +57,7 @@
 				</details>
 			{/if}
 			<label for="password">{t('Mot de passe, 10 caractères au moins')}</label>
-			<input id="password" name="password" type="password" autocomplete="new-password" minlength="10" required />
+			<input id="password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="256" required />
 			{#if form?.message}<p class="error" role="alert">{form.message}</p>{/if}
 			<button class="btn">{t('Continuer')}</button>
 		</form>

@@ -11,8 +11,8 @@ export const load = ({ locals, url }) => {
 };
 
 export const actions = {
-	default: async ({ request, cookies, url }) => {
-		const result = await checkPassword(String((await request.formData()).get('password') ?? ''));
+	default: async ({ request, cookies, url, getClientAddress }) => {
+		const result = await checkPassword(String((await request.formData()).get('password') ?? ''), getClientAddress());
 		if (result === 'locked') return fail(429, { message: t('Trop d’essais. Attends un quart d’heure.') });
 		if (result === 'wrong') return fail(400, { message: t('Mot de passe incorrect.') });
 		logIn(cookies, url.protocol === 'https:');

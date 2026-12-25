@@ -1,23 +1,28 @@
 import type { Cookies } from '@sveltejs/kit';
-import { deleteSetting, get, getSetting, run, setSetting } from './db.js';
+import { deleteSetting, get, getSetting, run, setSetting, transaction } from './db.js';
 import { hashPassword, safeEqual, sha256, token, verifyPassword } from './crypto.js';
+import { clearRateLimit, isRateLimited } from './rate-limit.js';
 
 const COOKIE = 'sentes';
-const LIFETIME_MS = 90 * 86_400_000;
+const LIFETIME_MS = 30 * 86_400_000;
+const SETUP_MS = 15 * 60_000;
+export const MAX_PASSWORD_LENGTH = 256;
 
 export const hasPassword = () => getSetting('password') !== undefined;
 
 /**
  * The code that lets the owner claim a new instance. It comes from SETUP_CODE,
- * or is made up and printed in the server log. It stops working once a password exists.
+ * or is made up and printed in the server log. It expires after 15 minutes and stops working once a password exists.
  */
 export function setupCode(): string {
 	const fromEnv = process.env.SETUP_CODE;
 	if (fromEnv) return fromEnv;
 	let code = getSetting('setup_code');
-	if (!code) {
+	const created = Number(getSetting('setup_code_at') ?? 0);
+	if (!code || !created || Date.now() - created > SETUP_MS) {
 		code = token().slice(0, 16);
 		setSetting('setup_code', code);
+		setSetting('setup_code_at', String(Date.now()));
 		console.log(`[sentes] First launch: open /accueil?code=${code}`);
 	}
 	return code;
@@ -28,20 +33,27 @@ export const isSetupCode = (code: string | null | undefined) =>
 export async function setPassword(password: string) {
 	setSetting('password', await hashPassword(password));
 	deleteSetting('setup_code');
+	deleteSetting('setup_code_at');
 }
 
-let failures: number[] = [];
-/** A password check limited to 8 failures per 15 minutes, for the whole instance: it has one user. */
-export async function checkPassword(password: string): Promise<'ok' | 'wrong' | 'locked'> {
-	const since = Date.now() - 15 * 60_000;
-	failures = failures.filter((t) => t > since);
-	if (failures.length >= 8) return 'locked';
+export async function claimPassword(password: string): Promise<boolean> {
+	const hash = await hashPassword(password);
+	return transaction(() => {
+		if (hasPassword()) return false;
+		setSetting('password', hash);
+		deleteSetting('setup_code');
+		deleteSetting('setup_code_at');
+		return true;
+	});
+}
+
+/** Counted before the slow hash, so that parallel guesses cannot slip through. */
+export async function checkPassword(password: string, client = 'local'): Promise<'ok' | 'wrong' | 'locked'> {
+	const bucket = `password:${client}`;
+	if (isRateLimited(bucket, 8, 15 * 60_000)) return 'locked';
 	const stored = getSetting('password');
-	// Counted before the slow hash, so that parallel guesses cannot slip through.
-	const attempt = Date.now();
-	failures.push(attempt);
 	if (!stored || !(await verifyPassword(password, stored))) return 'wrong';
-	failures = [];
+	clearRateLimit(bucket);
 	return 'ok';
 }
 
