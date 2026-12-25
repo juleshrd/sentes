@@ -60,16 +60,20 @@
 
 <style>
 	.levels { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; height: 100%; min-height: 264px; text-align: center; }
-	.column { display: flex; flex-direction: column-reverse; gap: 5px; min-width: 0; }
+	.column { display: flex; flex-direction: column-reverse; gap: 5px; min-width: 0; container-type: inline-size; }
 	.name { display: grid; place-items: start center; height: 34px; padding-top: 3px; font-size: 13px; line-height: 1.15; font-weight: 600; }
 	.above { height: 16px; font-size: 13px; line-height: 16px; color: var(--muted); }
 	.level {
-		position: relative; flex: 1; display: grid; place-items: center; min-height: 40px; padding: 3px 2px; overflow: hidden;
-		border-radius: 11px; background: var(--soft); color: var(--muted); font-size: 13px; line-height: 1.12;
+		position: relative; flex: 1; display: grid; place-items: center; min-height: 40px; padding: 3px 5%; overflow: hidden;
+		border-radius: 11px; background: var(--soft); color: var(--muted); font-size: 13px; line-height: 1.12; letter-spacing: -0.015em;
+	}
+	/* A narrow phone: long labels keep off the edges. */
+	@container (max-width: 72px) {
+		.level { font-size: 12px; letter-spacing: -0.03em; }
 	}
 	.level::before { content: ''; position: absolute; inset: 0; background: var(--effort-soft); transform: scaleY(var(--fill)); transform-origin: bottom; transition: transform 900ms cubic-bezier(0.2, 0.8, 0.3, 1); }
 	.level span { position: relative; max-width: 100%; }
-	b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-weight: 640; overflow-wrap: anywhere; }
+	b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; padding-bottom: 1px; font-weight: 640; overflow-wrap: anywhere; }
 	i { display: block; font-style: normal; }
 	.now { background: var(--card); color: var(--effort); }
 	.now::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--accent); border-radius: inherit; }
