@@ -144,7 +144,7 @@ export async function seedDemo() {
 				fillFromActivities(s.date);
 				if (s.date < date) run("update session set rating = ?, feeling = ?, logged_by = 'Claude' where id = ?", wobble(8, 1), say('Bonnes jambes, souffle tranquille.', 'Good legs, easy breathing.'), id);
 				if (s.type === 'Sortie longue') {
-					saveFuel(id, { items: [{ product: say('Boisson 1:0.8 citron', 'Lemon drink 1:0.8'), quantity: 1 + w * 0.5 }], gut: w === 1 ? 5 : 8.5, symptoms: w === 1 ? [say('ballonnements', 'bloating')] : [], fluid_ml: 500 });
+					saveFuel(id, { items: [{ product: say('Boisson 1:0.8 citron', 'Lemon drink 1:0.8'), quantity: [1, 1, 1.5, 2][w] ?? 2 }], gut: w === 1 ? 5 : 8.5, symptoms: w === 1 ? [say('ballonnements', 'bloating')] : [], fluid_ml: 500 });
 				}
 			});
 		}
