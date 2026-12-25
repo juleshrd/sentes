@@ -8,7 +8,7 @@ One section per published version, newest first, and one line per change that a 
 - If you stay up past midnight, Sentes and your assistant stay on the same day until you sleep.
 - The end of a session is clearer, with two columns on a computer.
 - The app opens faster.
-- Safer sign-in: a stranger’s wrong passwords are unlikely to lock you out, and a stolen assistant access is cut off.
+- A stolen assistant access is cut off. With the new compose.yaml, a stranger’s wrong passwords no longer block your sign-in.
 
 ## 1.0.1
 - The main screens open without a network, even before you have visited them.

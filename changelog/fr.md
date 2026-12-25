@@ -8,7 +8,7 @@ Une section par version publiée, la plus récente en premier, et une ligne par 
 - Si tu veilles après minuit, Sentes et ton assistant restent sur la même journée jusqu’à ton coucher.
 - La fin de séance est plus claire, et s’affiche sur deux colonnes sur ordinateur.
 - L’app s’ouvre plus vite.
-- Connexion plus sûre : un inconnu qui se trompe de mot de passe a peu de chances de te bloquer l’accès, et un accès d’assistant volé est coupé.
+- Un accès d’assistant volé est coupé. Avec le nouveau compose.yaml, un inconnu qui se trompe de mot de passe ne bloque plus ta connexion.
 
 ## 1.0.1
 - Les écrans principaux s’ouvrent sans réseau, même si tu ne les as pas encore visités.
