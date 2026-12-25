@@ -123,7 +123,7 @@ Keep `.env` with the backup: without `SENTES_SECRET`, you will have to connect y
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) gets you set up, and [docs/architecture.md](docs/architecture.md) shows where things live. Tried it with ChatGPT or Mistral? Tell us how it went. Found a security problem? See [SECURITY.md](SECURITY.md).
+Bug reports, ideas and pull requests are welcome. Pull requests go to the `experimental` branch, not `stable`. [CONTRIBUTING.md](CONTRIBUTING.md) gets you set up, and [docs/architecture.md](docs/architecture.md) shows where things live. Tried it with ChatGPT or Mistral? Tell us how it went. Found a security problem? See [SECURITY.md](SECURITY.md).
 
 ## License
 

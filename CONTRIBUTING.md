@@ -19,7 +19,7 @@ Found a security problem? Do not open an issue, follow [SECURITY.md](SECURITY.md
 You need Node 22.17 or later. No watch and no key: the demo fills the app with made-up data.
 
 ```sh
-git clone https://github.com/juleshrd/sentes.git
+git clone --branch experimental https://github.com/juleshrd/sentes.git
 cd sentes
 npm install
 DEMO=1 SENTES_SECRET=$(openssl rand -hex 32) npm run dev
@@ -47,11 +47,11 @@ CI runs the same four commands. `npx vitest run tests/plan.test.ts` runs a singl
 
 | Branch | What it holds |
 | --- | --- |
-| `experimental` | Where work happens, and the default branch. It must always run: the `experimental` image is built from it at every push. |
-| `stable` | The latest published version, never ahead of `experimental`. Nobody works on it directly. |
+| `experimental` | Where work happens, and where pull requests go. It must always run: the `experimental` image is built from it at every push. |
+| `stable` | The latest published version, never ahead of `experimental`. GitHub shows it by default, so that visitors read about the version they install. Nobody works on it directly. |
 
-1. Fork the repository and start a short branch from `experimental`, such as `fix/sleep-score`.
-2. Keep one subject per pull request, and open it against `experimental`.
+1. Fork the repository and start a short branch from `experimental`, such as `fix/sleep-score`. When you fork, untick "Copy the `stable` branch only", then run `git switch experimental` in your clone.
+2. Keep one subject per pull request, and open it against `experimental`. GitHub suggests `stable`: change the base branch at the top of the form. On a pull request that is already open, use the Edit button next to its title.
 3. Once CI is green, @juleshrd reviews it and squashes it into one commit on `experimental`. For now, nobody else can approve or merge.
 
 The maintainer may push to `experimental` directly. Write commit messages in English or French: a short title that says what changes for the runner, then why if it is not obvious. The older history is in French.
