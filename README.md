@@ -42,7 +42,7 @@ Garmin Connect is a maze: menus inside menus, and hundreds of numbers that never
 - **Nutrition**: carbs per hour, test after test, until your stomach is ready for race day
 - **Rewards**: levels taken from your own plan (longer, steeper, better fuelled) to pass on the way to race day, and planned rest never breaks a streak
 
-It installs on your phone’s home screen and has a proper desktop layout too.
+**Best on your phone’s home screen**: [add it there](#5-put-it-on-your-phone) and it opens full screen, like any other app. It has a proper desktop layout too.
 
 ## Run it at home
 
@@ -90,6 +90,15 @@ Add `https://your-domain/mcp` as a custom connector, sign in to Sentes and accep
 ### 4. Say hello
 
 The app gives you a first message to paste. Your assistant gets to know you, then suggests a plan. From there, you just talk.
+
+### 5. Put it on your phone
+
+Sentes is at its best from your home screen: full screen, one tap away, with a notification when a session comes in. No app store involved, your browser does it:
+
+- **iPhone**: open your Sentes address in Safari, tap **Share**, then **Add to Home Screen**.
+- **Android**: open it in Chrome, tap the **⋮** menu, then **Install app** or **Add to Home screen**.
+
+Then open Sentes from its new icon and turn notifications on in the settings. On iPhone, they only work from that icon, not in a Safari tab.
 
 ### Update and back up
 
