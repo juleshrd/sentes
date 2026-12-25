@@ -1,0 +1,15 @@
+## What changes, and why
+
+<!-- Link the issue if there is one: Closes #12 -->
+
+## How you checked it
+
+<!-- For a screen: screenshots with demo data, on a phone and on a computer. -->
+
+## Checklist
+
+- [ ] This targets `experimental`
+- [ ] `npm run check`, `npm test` and `npm run build` pass
+- [ ] No personal data or key in the code, tests or screenshots
+- [ ] Database: a new migration at the end of the list, none edited (or no database change)
+- [ ] MCP tools: `skills/` still matches, in every language (or no tool change)

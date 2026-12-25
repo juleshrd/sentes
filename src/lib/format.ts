@@ -1,0 +1,40 @@
+import { locale, region, t } from './i18n/index.js';
+
+const NBSP = '\u00a0';
+
+export const num = (value: number, digits = 0) =>
+	// The narrow space French uses between thousands all but disappears on a phone.
+	value.toLocaleString(region(), { minimumFractionDigits: digits, maximumFractionDigits: digits }).replace(/\u202f/g, NBSP);
+
+/** A figure as it was entered: `8.5` → `8,5` in French. */
+export const exact = (value: number) => (locale() === 'fr' ? String(value).replace('.', ',') : String(value));
+
+export const percent = (value: number | string) => (locale() === 'fr' ? `${value}${NBSP}%` : `${value}%`);
+
+/** 6720 → `1 h 52`, or `1h52` in English. 1500 → `25 min`. */
+export function duration(seconds: number): string {
+	const minutes = Math.round(seconds / 60);
+	const h = Math.floor(minutes / 60);
+	const gap = locale() === 'fr' ? NBSP : '';
+	return h ? `${h}${gap}h${gap}${String(minutes % 60).padStart(2, '0')}` : `${minutes}${NBSP}min`;
+}
+
+/** 2842 → `47:22`, 5276 → `1:27:56`. */
+export function clock(seconds: number): string {
+	const s = Math.round(seconds);
+	const pad = (n: number) => String(n).padStart(2, '0');
+	const h = Math.floor(s / 3600);
+	const m = Math.floor((s % 3600) / 60);
+	return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+/** Metres per second to `6:44` per kilometre. */
+export const pace = (metresPerSecond: number) =>
+	metresPerSecond > 0.3 ? clock(1000 / metresPerSecond) : '–';
+
+/** 0.08 → `8 % de plus que la période précédente`. */
+export function change(share: number): string {
+	const points = Math.round(Math.abs(share) * 100);
+	if (points < 2) return t('Stable par rapport à la période précédente');
+	return share > 0 ? t('{share} de plus que la période précédente', { share: percent(points) }) : t('{share} de moins que la période précédente', { share: percent(points) });
+}

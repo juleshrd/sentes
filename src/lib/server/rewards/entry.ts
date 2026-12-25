@@ -1,0 +1,33 @@
+import type { SessionType } from '../../types.js';
+
+/** A planned session, done or not, or an outing that was not planned. */
+export interface Entry {
+	key: string;
+	date: string;
+	/** Sorts entries in the order they were done. */
+	at: string;
+	/** Null when it was not in the plan. */
+	type: SessionType | null;
+	strength: boolean;
+	planned_min: number | null;
+	done: boolean;
+	minutes: number | null;
+	km: number | null;
+	gain_m: number | null;
+	hr: number | null;
+	/** Percent of the time in zones 1 and 2. */
+	easy_share: number | null;
+	/** On a treadmill the distance is only an estimate. */
+	indoor: boolean;
+	fuel: { planned_gh: number | null; gh: number | null; gut: number | null; symptoms: string[] | null } | null;
+}
+
+/** Illness or pain. `end` is null while it lasts. */
+export interface Pause { start: string; end: string | null }
+
+/** Going out is enough: how long is the plan's business. */
+export const MIN_MINUTES = 10;
+export const isDone = (e: Entry) => e.done && e.type !== 'Repos' && (e.minutes === null || e.minutes >= MIN_MINUTES);
+export const isPlanned = (e: Entry) => e.type !== null && e.type !== 'Repos';
+export const isPaused = (date: string, pauses: Pause[]) =>
+	pauses.some((p) => p.start <= date && (p.end === null || date <= p.end));

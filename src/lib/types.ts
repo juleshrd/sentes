@@ -1,0 +1,249 @@
+export const SESSION_TYPES = [
+	'Repos', 'Récup', 'Renfo', 'EF', 'Qualité', 'Escaliers', 'Sortie longue', 'Course'
+] as const;
+export type SessionType = (typeof SESSION_TYPES)[number];
+
+export interface Day {
+	date: string;
+	steps: number | null;
+	step_goal: number | null;
+	/** Everything covered on foot, runs included. */
+	distance_m: number | null;
+	/** The part covered in recorded runs. */
+	run_m: number | null;
+	rhr: number | null;
+	stress: number | null;
+	battery_max: number | null;
+	battery_min: number | null;
+	hrv: number | null;
+	hrv_low: number | null;
+	hrv_high: number | null;
+	sleep_s: number | null;
+	sleep_score: number | null;
+	deep_s: number | null;
+	rem_s: number | null;
+	light_s: number | null;
+	awake_s: number | null;
+	sleep_stress: number | null;
+	bed: string | null;
+	wake: string | null;
+	vo2max: number | null;
+	nap_min: number | null;
+	/** What the runner says they walked. Wins over `steps`, which the watch keeps refreshing. */
+	steps_manual: number | null;
+	/** 1 when the watch was worn for part of the day only: `steps` is then too low. */
+	worn_part: 0 | 1 | null;
+	brief: string | null;
+	brief_by: string | null;
+}
+
+/** Heart-rate zones for running, in bpm. `floors` holds where each of the five starts. */
+export interface HeartZones {
+	floors: number[];
+	max: number | null;
+	resting: number | null;
+	threshold: number | null;
+	/** How the watch works them out, in Garmin's words. */
+	method: string | null;
+}
+
+/** From `start` on, the time to get up. `wake` is null for a pause, `weekend` when it is the same. */
+export interface WakeStep {
+	start: string;
+	wake: string | null;
+	weekend: string | null;
+}
+
+export interface Activity {
+	id: string;
+	source: string;
+	source_id: string;
+	date: string;
+	start: string;
+	name: string;
+	sport: string;
+	place: string | null;
+	distance_m: number | null;
+	duration_s: number;
+	moving_s: number | null;
+	gain_m: number | null;
+	loss_m: number | null;
+	hr: number | null;
+	hr_max: number | null;
+	speed: number | null;
+	gap_speed: number | null;
+	cadence: number | null;
+	power: number | null;
+	kcal: number | null;
+	te: number | null;
+	te_anaerobic: number | null;
+	z1: number | null;
+	z2: number | null;
+	z3: number | null;
+	z4: number | null;
+	z5: number | null;
+}
+
+/** [distance in metres, elevation in metres, heart rate or null, elapsed seconds] */
+export type TrackPoint = [number, number, number | null, number];
+export interface Climb {
+	from_m: number;
+	to_m: number;
+	gain_m: number;
+	grade: number;
+	hr: number | null;
+	duration_s: number;
+}
+export interface Track {
+	points: TrackPoint[];
+	climbs: Climb[];
+}
+
+/** [longitude, latitude, distance in metres]: the shape of an outing, light enough to send to a phone. */
+export type LinePoint = [number, number, number];
+
+export const BLOCK_KINDS = [
+	'warmup', 'easy', 'interval', 'climbs', 'strides', 'strength', 'cooldown', 'other'
+] as const;
+/** One part of a session. What was planned, then what was really done. */
+export interface Block {
+	kind: (typeof BLOCK_KINDS)[number];
+	label: string;
+	/** Name of the strength circuit to follow. `reps` is then the number of rounds. */
+	circuit?: string;
+	reps?: number;
+	/** Length of the part, or of one repetition when there are several. */
+	minutes?: number;
+	rest_min?: number;
+	intensity?: string;
+	note?: string;
+	done_reps?: number;
+	done_minutes?: number;
+	done_note?: string;
+}
+
+export interface Session {
+	id: number;
+	date: string;
+	position: number;
+	type: SessionType;
+	title: string;
+	detail: string | null;
+	blocks: Block[];
+	planned_min: number | null;
+	/** The first version of the session, kept when the plan is adapted. */
+	original: { date: string; type: string; title: string; planned_min: number | null } | null;
+	reason: string | null;
+	done: 0 | 1;
+	/** 1 while the figures come from the watch only, and may be refreshed by it. */
+	auto: 0 | 1;
+	actual_min: number | null;
+	km: number | null;
+	gain_m: number | null;
+	rating: number | null;
+	feeling: string | null;
+	context: string | null;
+	coach: string | null;
+	logged_by: string | null;
+}
+
+export const FACT_KINDS = ['history', 'equipment', 'terrain', 'availability', 'preference', 'level', 'health', 'life'] as const;
+/** Something lasting about the runner, that plans must respect. */
+export interface Fact {
+	id: number;
+	kind: (typeof FACT_KINDS)[number];
+	text: string;
+	/** When it dates from, as told: `2021`, `mars 2024`… */
+	since: string | null;
+	created_at: string;
+}
+
+export interface CircuitExercise {
+	name: string;
+	reps?: number;
+	seconds?: number;
+	per_side?: boolean;
+	note?: string;
+}
+export interface Circuit {
+	name: string;
+	rounds: number;
+	rest_s: number;
+	exercises: CircuitExercise[];
+	note: string | null;
+}
+
+export const PRODUCT_KINDS = ['drink', 'gel', 'bar', 'fruit', 'savoury', 'electrolytes', 'other'] as const;
+export interface Product {
+	id: number;
+	name: string;
+	brand: string | null;
+	kind: (typeof PRODUCT_KINDS)[number];
+	/** What one unit is: a gel, a 40 g scoop… The figures below are for one of these. */
+	serving: string | null;
+	carbs_g: number | null;
+	/** Glucose to fructose, e.g. `1:0.8`. */
+	ratio: string | null;
+	sodium_mg: number | null;
+	caffeine_mg: number | null;
+	/** Servings left at home, when followed. */
+	stock: number | null;
+	note: string | null;
+}
+
+export interface FuelItem {
+	product: string;
+	quantity: number;
+	carbs_g?: number;
+}
+/** The nutrition side of a session: the target, then what was taken and how it went. */
+export interface Fuel {
+	session_id: number;
+	planned_gh: number | null;
+	plan: string | null;
+	carbs_g: number | null;
+	minutes: number | null;
+	items: FuelItem[];
+	fluid_ml: number | null;
+	electrolytes: string | null;
+	every_min: number | null;
+	meal_before: string | null;
+	/** 10 is perfect. */
+	gut: number | null;
+	/** null: not said. Empty: none. */
+	symptoms: string[] | null;
+	note: string | null;
+}
+
+export const ISSUE_KINDS = ['pain', 'illness', 'fatigue', 'other'] as const;
+export interface Issue {
+	id: number;
+	kind: (typeof ISSUE_KINDS)[number];
+	label: string;
+	start: string;
+	end: string | null;
+	log: { date: string; severity: number | null; note: string | null }[];
+}
+
+export interface Week {
+	start: string;
+	phase: string | null;
+	goal: string | null;
+}
+
+export interface Race {
+	id: number;
+	name: string;
+	date: string;
+	place: string | null;
+	distance_km: number | null;
+	gain_m: number | null;
+	time_limit_min: number | null;
+	target_min: number | null;
+	goal: string | null;
+	main: 0 | 1;
+	status: string | null;
+	result: string | null;
+	note: string | null;
+	url: string | null;
+}

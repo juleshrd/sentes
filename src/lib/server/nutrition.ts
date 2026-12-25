@@ -1,0 +1,153 @@
+/**
+ * Gut training. Each test has a target in grams of carbohydrate per hour, what was
+ * really taken, and how the gut took it. The rules: climb by about 10 g/h at a time up
+ * to the goal, and hold while the gut scores under 6 out of 10.
+ */
+import { t } from '../i18n/index.js';
+import { exact } from '../format.js';
+import type { Fuel, Product } from '../types.js';
+import { all, get, getSetting, run, upsert } from './db.js';
+
+const STEP = 10;
+const FIRST_LEVEL = 30;
+const DEFAULT_GOAL = 80;
+export const GUT_OK = 6;
+
+type Row = Omit<Fuel, 'items' | 'symptoms'> & { items: string; symptoms: string | null };
+const parse = <T extends Row>(row: T) => ({
+	...row,
+	items: JSON.parse(row.items) as Fuel['items'],
+	symptoms: row.symptoms === null ? null : (JSON.parse(row.symptoms) as string[])
+});
+
+export function getFuel(sessionId: number): Fuel | null {
+	const row = get<Row>('select * from fuel where session_id = ?', sessionId);
+	return row ? parse(row) : null;
+}
+
+export type FuelInput = Partial<Omit<Fuel, 'session_id'>>;
+
+/** Carbohydrates from the items, when each one's content is known. */
+export function carbsOf(items: Fuel['items'], products: Product[]): number | null {
+	let total = 0;
+	for (const item of items) {
+		const each = products.find((p) => same(p.name, item.product))?.carbs_g;
+		const carbs = item.carbs_g ?? (each == null ? null : each * item.quantity);
+		if (carbs === null) return null;
+		total += carbs;
+	}
+	return items.length ? Math.round(total) : null;
+}
+
+/** Returns the fields that already held something else, which are kept unless `overwrite`. */
+export function saveFuel(sessionId: number, input: FuelInput, overwrite = true): string[] {
+	const before = getFuel(sessionId);
+	const kept: string[] = [];
+	const row: Record<string, string | number | null> = { session_id: sessionId };
+	const values = { ...input };
+	if (values.items && values.carbs_g === undefined) {
+		values.carbs_g = carbsOf(values.items, listProducts()) ?? undefined;
+	}
+	for (const [key, value] of Object.entries(values)) {
+		if (value === undefined) continue;
+		const next = Array.isArray(value) ? JSON.stringify(value) : (value as string | number | null);
+		const old = before?.[key as keyof Fuel] ?? null;
+		const oldText = Array.isArray(old) ? (old.length || key === 'symptoms' ? JSON.stringify(old) : null) : old;
+		if (!overwrite && oldText !== null && oldText !== next) kept.push(key);
+		else row[key] = next;
+	}
+	if (typeof row.items === 'string') useStock(before?.items ?? [], values.items!);
+	upsert('fuel', 'session_id', row);
+	return kept;
+}
+export const deleteFuel = (sessionId: number) => run('delete from fuel where session_id = ?', sessionId);
+
+export type FuelTest = Fuel & { date: string; title: string; done: 0 | 1; planned_min: number | null; actual_min: number | null; gh: number | null };
+
+export const actualRate = (fuel: Pick<Fuel, 'carbs_g' | 'minutes'>, sessionMinutes: number | null): number | null => {
+	const minutes = fuel.minutes ?? sessionMinutes;
+	return fuel.carbs_g !== null && minutes ? Math.round((fuel.carbs_g / minutes) * 60) : null;
+};
+
+export function fuelTests(): FuelTest[] {
+	return all<Row & Omit<FuelTest, keyof Fuel | 'gh'>>(
+		`select f.*, s.date, s.title, s.done, s.planned_min, s.actual_min
+		 from fuel f join session s on s.id = f.session_id order by s.date, s.position`
+	).map((row) => ({ ...parse(row), gh: actualRate(row, row.actual_min) }));
+}
+
+export const fuelGoal = () => Number(getSetting('fuel_goal') ?? DEFAULT_GOAL);
+
+export interface NextLevel { gh: number; verdict: 'start' | 'up' | 'hold' | 'goal'; why: string }
+
+/** The level the next test should aim for. `tests` are in date order; those without a gut score are ignored. */
+export function nextLevel(tests: Pick<FuelTest, 'planned_gh' | 'gh' | 'gut' | 'symptoms'>[], goal: number): NextLevel {
+	const rated = tests.filter((t) => t.gut !== null && (t.gh ?? t.planned_gh) !== null);
+	const last = rated.at(-1);
+	if (!last) return { gh: Math.min(FIRST_LEVEL, goal), verdict: 'start', why: t('Premier test : on commence bas.') };
+	// Going past the target once does not skip a level.
+	const reached = Math.min(last.gh ?? Infinity, last.planned_gh ?? Infinity);
+	const level = Math.max(STEP, Math.round(reached / STEP) * STEP);
+	if (last.gut! < GUT_OK) {
+		const twice = (rated.at(-2)?.gut ?? 10) < GUT_OK;
+		return {
+			gh: Math.min(level, goal),
+			verdict: 'hold',
+			why: twice
+				? t('Ventre sous 6 deux fois de suite : reste à ce palier.')
+				: t('Ventre sous 6 au dernier test : refais ce palier avant de monter.')
+		};
+	}
+	if (level >= goal) return { gh: goal, verdict: 'goal', why: t('Objectif atteint : répète avec les produits de ta course.') };
+	return {
+		gh: Math.min(level + STEP, goal),
+		verdict: 'up',
+		why: t('{n} g/h passés avec un ventre à {gut}/10 : tu peux monter.', { n: level, gut: exact(last.gut!) })
+	};
+}
+
+/** The highest rate the gut has taken well. */
+export const bestRate = (tests: Pick<FuelTest, 'gh' | 'gut' | 'symptoms'>[]) =>
+	tests.reduce<number | null>(
+		(best, t) => (t.gh !== null && t.gut !== null && t.gut >= GUT_OK && !t.symptoms?.length ? Math.max(best ?? 0, t.gh) : best),
+		null
+	);
+
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const quantity = (items: Fuel['items'], name: string) =>
+	items.reduce((total, i) => (same(i.product, name) ? total + i.quantity : total), 0);
+
+/** Takes what was used out of the stock, counting only what changed when a test is corrected. */
+function useStock(before: Fuel['items'], after: Fuel['items']) {
+	for (const product of listProducts()) {
+		const used = quantity(after, product.name) - quantity(before, product.name);
+		if (product.stock !== null && used) run('update product set stock = max(0, stock - ?) where id = ?', used, product.id);
+	}
+}
+
+export const listProducts = () => all<Product>('select * from product order by kind, name');
+export type ProductInput = Partial<Omit<Product, 'id'>> & { name: string; kind: string };
+export const saveProduct = (p: ProductInput) =>
+	upsert('product', 'name', Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) as Record<string, string | number | null>);
+export const deleteProduct = (name: string) => run('delete from product where name = ? collate nocase', name).changes > 0;
+
+export interface ProductRecord extends Product {
+	tests: number;
+	last: string | null;
+	gut: number | null;
+	symptoms: string[];
+}
+/** Each product with what the tests said about it. */
+export function productRecords(tests = fuelTests()): ProductRecord[] {
+	return listProducts().map((product) => {
+		const used = tests.filter((t) => quantity(t.items, product.name) > 0);
+		const guts = used.flatMap((t) => t.gut ?? []);
+		return {
+			...product,
+			tests: used.length,
+			last: used.at(-1)?.date ?? null,
+			gut: guts.length ? Math.round((guts.reduce((a, b) => a + b, 0) / guts.length) * 10) / 10 : null,
+			symptoms: [...new Set(used.flatMap((t) => t.symptoms ?? []))]
+		};
+	});
+}

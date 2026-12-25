@@ -1,0 +1,26 @@
+# The build is the same for every processor, so it runs on the machine's own.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json .npmrc ./
+RUN npm ci
+COPY . .
+RUN npm run build && npm prune --omit=dev
+
+FROM node:24-alpine
+WORKDIR /app
+ENV NODE_ENV=production PORT=3000 DATABASE_PATH=/data/sentes.db BODY_SIZE_LIMIT=8M TZ=Europe/Paris
+RUN mkdir /data && chown node:node /data
+COPY --from=build --chown=node:node /app/build ./build
+COPY --from=build --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/package.json ./
+# Reverse proxies reuse idle connections for up to 90 s. Node closes them after 5 s by default,
+# and a request sent at that moment comes back as a 502.
+ENV KEEP_ALIVE_TIMEOUT=95 HEADERS_TIMEOUT=100
+# Shown in the settings. Only published versions are built with CHANNEL=stable.
+ARG CHANNEL=experimental SOURCE_COMMIT=
+ENV CHANNEL=$CHANNEL SOURCE_COMMIT=$SOURCE_COMMIT
+USER node
+VOLUME /data
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s CMD wget -qO- http://127.0.0.1:3000/sante || exit 1
+CMD ["node", "--disable-warning=ExperimentalWarning", "build"]

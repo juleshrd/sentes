@@ -1,0 +1,304 @@
+import { addDays, today } from '../../dates.js';
+import { buildTrack } from '../climbs.js';
+import { coros } from '../coros/source.js';
+import { all, deleteSetting, get, getSetting, run, setSetting, transaction, upsert } from '../db.js';
+import { garmin } from '../garmin/source.js';
+import { announce, sendNotices } from '../notices.js';
+import { hasDevices } from '../push.js';
+import { ROUTE_FROM_M, saveRoute, TRACK_TRIES } from '../routes.js';
+import { activitiesBetween, fillFromActivities, getActivity, isRun } from '../sessions.js';
+import type { Totals } from './fit.js';
+import { BRANDS, type ActivityRow, type Brand, type DayRow, WatchError, type WatchSource } from './source.js';
+
+const HISTORY_DAYS = 120;
+const RECHECK_DAYS = 7;
+const CHUNK_DAYS = 28;
+/** Sleep and steps go back this far, a few months at a time. */
+const PAST_DAYS = 730;
+const PAST_CHUNKS_PER_SYNC = 14;
+const PAST_TRIES = 3;
+const BACKGROUND_MINUTES = 30;
+/**
+ * With notifications on, one small request looks for a new activity between two full syncs, which are then
+ * further apart: in all, the brand gets about as many requests as without notifications.
+ */
+const LOOK_MINUTES = 5;
+const LOOK_HOURS = [6, 22];
+const BACKGROUND_MINUTES_LOOKING = 60;
+const TICK_MS = 30_000;
+const TRACKS_PER_SYNC = 100;
+const REFUSALS_IN_A_ROW = 3;
+
+const SOURCES: Record<Brand, WatchSource> = { garmin, coros };
+/** One watch at a time. */
+export const watch = () => Object.values(SOURCES).find((s) => s.isConnected());
+
+/** What a sync remembers about the watch it reads. */
+const PROGRESS = ['sync_at', 'sync_day', 'sync_error', 'past_day', 'past_tries', 'track_error', 'format_error'];
+
+/** After a new watch has been connected: lets the other one go and starts the import. What it recorded stays. */
+export function useWatch(brand: Brand) {
+	for (const source of Object.values(SOURCES)) if (source.brand !== brand) source.forget();
+	// Before other brands were supported, every watch was a Garmin one.
+	if ((getSetting('watch') ?? 'garmin') !== brand) PROGRESS.forEach(deleteSetting);
+	setSetting('watch', brand);
+	pausedUntil = 0;
+	void sync();
+}
+
+export function forgetWatch() {
+	const source = watch();
+	if (!source) return;
+	source.forget();
+	deleteSetting('sync_error');
+	deleteSetting('track_error');
+	deleteSetting('format_error');
+}
+
+let running: Promise<void> | undefined;
+let pausedUntil = 0;
+export const isSyncing = () => running !== undefined;
+
+/** Starts a sync, or joins the one under way. */
+export function sync(): Promise<void> {
+	if (running) return running;
+	const source = watch();
+	if (!source) return Promise.resolve();
+	const replaced = () => watch() !== source;
+	return (running = doSync(source, replaced)
+		.then(() => {
+			if (replaced()) return;
+			deleteSetting('sync_error');
+			pausedUntil = 0;
+		})
+		.catch((error: unknown) => {
+			if (replaced()) return;
+			setSetting('sync_error', isRefusal(error) ? 'key' : 'network');
+			pauseAfter(error);
+			console.error('[sync]', error instanceof Error ? error.message : error);
+		})
+		.finally(() => {
+			running = undefined;
+			// Another watch was connected meanwhile: its turn.
+			if (replaced()) void sync();
+		}));
+}
+
+const isRefusal = (error: unknown) => error instanceof WatchError && error.isKeyRefused;
+
+/** No brand says how many requests are too many: when one says no, leave it alone for a while. */
+function pauseAfter(error: unknown) {
+	pausedUntil = Date.now() + (isRefusal(error) ? 6 * 60 : error instanceof WatchError && error.status === 429 ? 30 : 5) * 60_000;
+}
+
+const isStale = (minutes: number) =>
+	watch() !== undefined && Date.now() > pausedUntil && Date.now() - Number(getSetting('sync_at') ?? 0) > minutes * 60_000;
+
+/** Refreshes in the background when the last sync is older than `minutes`. */
+export function syncIfStale(minutes: number) {
+	if (isStale(minutes)) void sync();
+}
+
+/** For someone who has just finished a run: waits for fresh data, but not for long. */
+export async function syncNow(patienceMs = 12_000) {
+	if (!isStale(1) && !running) return;
+	let timer;
+	await Promise.race([sync(), new Promise((resolve) => (timer = setTimeout(resolve, patienceMs)))]);
+	clearTimeout(timer);
+}
+
+let timer: NodeJS.Timeout | undefined;
+export function startSchedule() {
+	timer ??= setInterval(tick, TICK_MS).unref();
+	tick();
+}
+
+function tick() {
+	syncIfStale(hasDevices() ? BACKGROUND_MINUTES_LOOKING : BACKGROUND_MINUTES);
+	void lookForActivity();
+	void sendNotices().catch((error) => console.error('[notices]', error));
+}
+
+let lookedAt = 0;
+/** Asks for the latest activities only, and syncs when one of them is new. */
+export async function lookForActivity(now = new Date()) {
+	const [from, to] = LOOK_HOURS;
+	const source = watch();
+	if (!source || running || !hasDevices() || now.getHours() < from || now.getHours() >= to) return;
+	if (!isStale(LOOK_MINUTES) || now.getTime() - lookedAt < LOOK_MINUTES * 60_000) return;
+	lookedAt = now.getTime();
+	try {
+		const latest = await source.activities(addDays(today(now), -1), today(now), 5).next();
+		if (!latest.done && latest.value.some((a) => !isKnown(a.id))) await sync();
+	} catch (error) {
+		pauseAfter(error);
+		if (isRefusal(error)) setSetting('sync_error', 'key');
+		console.error('[sync]', error instanceof Error ? error.message : error);
+	}
+}
+
+async function doSync(source: WatchSource, replaced: () => boolean) {
+	const startedAt = Date.now();
+	deleteSetting('format_error');
+	const end = today();
+	const first = getSetting('sync_day');
+	const from = first ? addDays(first < end ? first : end, -RECHECK_DAYS) : addDays(end, -HISTORY_DAYS);
+
+	for (let start = from; start <= end; start = addDays(start, CHUNK_DAYS)) {
+		const last = addDays(start, CHUNK_DAYS - 1);
+		await syncDays(source, start, last < end ? last : end);
+		if (replaced()) return;
+	}
+	// The first import is history, not news.
+	await syncActivities(source, from, end, first !== undefined);
+	const extras = await source.extras();
+	if (replaced()) return;
+	extras.forEach(saveDay);
+	setSetting('sync_day', end);
+	setSetting('sync_at', String(startedAt));
+	await syncTracks(source, replaced);
+	await syncPast(source, replaced, end);
+}
+
+async function syncDays(source: WatchSource, from: string, to: string) {
+	const rows = await source.days(from, to);
+	transaction(() => rows.forEach(saveDay));
+}
+
+/** Writes only what the watch gave, so that a gap in an answer never erases a value. */
+export function saveDay(row: DayRow) {
+	if (!row.date) return;
+	const known = Object.fromEntries(Object.entries(row).filter(([, v]) => v !== null && v !== undefined));
+	upsert('day', 'date', known as Record<string, string | number>);
+}
+
+export function saveActivity(activity: ActivityRow) {
+	const given = Object.fromEntries(Object.entries(activity).filter(([, v]) => v !== undefined));
+	upsert('activity', 'id', given as Record<string, string | number | null>);
+}
+
+const isKnown = (id: string) => get('select 1 from activity where id = ?', id) !== undefined;
+
+async function syncActivities(source: WatchSource, from: string, to: string, news: boolean) {
+	const dates = new Set<string>();
+	for await (const activities of source.activities(from, to)) {
+		transaction(() => {
+			for (const activity of activities) {
+				const isNew = news && !isKnown(activity.id);
+				saveActivity(activity);
+				if (isNew) announce(activity);
+				dates.add(activity.date);
+			}
+		});
+	}
+	transaction(() => {
+		for (const date of dates) {
+			fillFromActivities(date);
+			saveRunDistance(date, activitiesBetween(date, date));
+		}
+	});
+}
+
+function saveRunDistance(date: string, activities: Pick<ActivityRow, 'sport' | 'distance_m'>[]) {
+	const metres = activities.filter((a) => isRun(a.sport)).reduce((sum, a) => sum + (a.distance_m ?? 0), 0);
+	if (metres) saveDay({ date, run_m: Math.round(metres) });
+}
+
+/**
+ * Goes back in time for the history of days, latest first, and picks up where it stopped.
+ * Older activities only count towards the distance of their day: they are not saved.
+ */
+async function syncPast(source: WatchSource, replaced: () => boolean, end: string) {
+	const oldest = addDays(end, -PAST_DAYS);
+	for (let i = 0; i < PAST_CHUNKS_PER_SYNC; i++) {
+		const reached = getSetting('past_day');
+		if (reached && reached <= oldest) return;
+		const to = reached ? addDays(reached, -1) : end;
+		const from = addDays(to, 1 - CHUNK_DAYS);
+		try {
+			await syncDays(source, from, to);
+			const activities: ActivityRow[] = [];
+			for await (const page of source.activities(from, to)) activities.push(...page);
+			if (replaced()) return;
+			transaction(() => {
+				for (const [date, ofDay] of Map.groupBy(activities, (a) => a.date)) saveRunDistance(date, ofDay);
+				setSetting('past_day', from);
+				deleteSetting('past_tries');
+			});
+		} catch (error) {
+			console.warn(`[sync] no history from ${from}:`, error instanceof Error ? error.message : error);
+			const isAboutThisPeriod = error instanceof WatchError && error.status < 500 && error.status !== 429 && !error.isKeyRefused;
+			if (!isAboutThisPeriod) return;
+			const tries = Number(getSetting('past_tries') ?? 0) + 1;
+			if (tries < PAST_TRIES) return void setSetting('past_tries', String(tries));
+			// The brand will never give this period: leave a hole and go on.
+			setSetting('past_day', from);
+			deleteSetting('past_tries');
+		}
+	}
+}
+
+/** Elevation profiles and routes come from the original files, a few at a time, latest first. */
+async function syncTracks(source: WatchSource, replaced: () => boolean) {
+	const waiting = all<{ id: string; source_id: string; date: string }>(
+		`select id, source_id, date from activity a where source = ? and track_tries < ${TRACK_TRIES} and distance_m > ${ROUTE_FROM_M}
+		 and sport not like '%treadmill%' and sport not like '%indoor%'
+		 and not exists (select 1 from route where activity_id = a.id) order by start desc limit ?`, source.brand, Math.min(source.filesLeft(), TRACKS_PER_SYNC)
+	);
+	let refusals = 0;
+	for (const { id, source_id, date } of waiting) {
+		if (replaced()) return;
+		try {
+			const { samples, totals } = await source.file(source_id);
+			refusals = 0;
+			deleteSetting('track_error');
+			const track = buildTrack(samples);
+			transaction(() => {
+				saveRoute(id, samples);
+				// The file will not change: whatever it lacks, there is no point in asking again.
+				run('update activity set track = ?, track_tries = ? where id = ?', track && JSON.stringify(track), TRACK_TRIES, id);
+				if (totals) fillGaps(id, date, totals);
+			});
+		} catch (error) {
+			console.warn(`[sync] no track for ${id}:`, error instanceof Error ? error.message : error);
+			const isAboutThisFile = error instanceof WatchError ? error.status === 404 : !isNetworkError(error);
+			if (isAboutThisFile) {
+				run('update activity set track_tries = track_tries + 1 where id = ?', id);
+				continue;
+			}
+			// Their trouble, or ours: no outing should lose its tries over it.
+			setSetting('track_error', '1');
+			const stop = error instanceof WatchError && (error.isKeyRefused || error.status === 429);
+			if (stop || ++refusals === REFUSALS_IN_A_ROW) return;
+		}
+	}
+}
+
+/** The recording knows more than the list of activities for some brands. What the list gave wins. */
+function fillGaps(id: string, date: string, totals: Totals) {
+	const activity = getActivity(id)!;
+	const missing = Object.entries(totals).filter(([name, value]) => value !== null && activity[name as keyof Totals] === null);
+	if (!missing.length) return;
+	run(`update activity set ${missing.map(([name]) => `${name} = ?`).join(', ')} where id = ?`, ...missing.map(([, value]) => value), id);
+	fillFromActivities(date);
+}
+
+/** What fetch throws when the brand cannot be reached, or takes too long. */
+const isNetworkError = (error: unknown) =>
+	error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError' || error.message === 'fetch failed' || error.message === 'terminated');
+
+export function syncStatus() {
+	const brand = watch()?.brand;
+	return {
+		connected: brand !== undefined,
+		brand,
+		name: brand && BRANDS[brand],
+		syncing: isSyncing(),
+		at: Number(getSetting('sync_at') ?? 0) || null,
+		error: getSetting('sync_error') as 'key' | 'network' | undefined,
+		track_error: getSetting('track_error') !== undefined,
+		/** The brand changed the way it answers: some figures are missing. */
+		format_error: getSetting('format_error') !== undefined,
+		activities: get<{ n: number }>('select count(*) n from activity')!.n
+	};
+}

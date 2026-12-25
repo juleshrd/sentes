@@ -1,0 +1,122 @@
+import type { Activity, Session, Week } from '../types.js';
+import { all, get, run } from './db.js';
+
+type Row = Omit<Session, 'blocks' | 'original'> & { blocks: string; original: string | null };
+const parse = (row: Row): Session => ({
+	...row,
+	blocks: JSON.parse(row.blocks),
+	original: row.original && JSON.parse(row.original)
+});
+
+export const sessionsBetween = (from: string, to: string) =>
+	all<Row>('select * from session where date between ? and ? order by date, position, id', from, to).map(parse);
+export function getSession(id: number): Session | undefined {
+	const row = get<Row>('select * from session where id = ?', id);
+	return row && parse(row);
+}
+export const getWeek = (start: string) => get<Week>('select * from week where start = ?', start);
+export const hasPlan = () => get('select 1 from session limit 1') !== undefined;
+
+const ACTIVITY_COLUMNS = `id, source, source_id, date, start, name, sport, place, distance_m, duration_s, moving_s,
+	gain_m, loss_m, hr, hr_max, speed, gap_speed, cadence, power, kcal, te, te_anaerobic, z1, z2, z3, z4, z5`;
+export const activitiesBetween = (from: string, to: string) =>
+	all<Activity>(`select ${ACTIVITY_COLUMNS} from activity where date between ? and ? order by start`, from, to);
+export const getActivity = (id: string) =>
+	get<Activity & { track: string | null }>(`select ${ACTIVITY_COLUMNS}, track from activity where id = ?`, id);
+
+export const isRun = (sport: string) => /running|run$/.test(sport);
+export const isStrength = (sport: string) => /strength|cardio|yoga|pilates|core/.test(sport);
+export const isTraining = (sport: string) => isRun(sport) || isStrength(sport) || /cycling|biking|hiking|swimming|rowing|elliptical|stair/.test(sport);
+
+/** The activities of a day that belong to one of its sessions. Strength never goes into a run, nor a run into strength. */
+export function matchActivities(session: Session, siblings: Session[], activities: Activity[]): Activity[] {
+	const training = activities.filter((a) => isTraining(a.sport));
+	const active = siblings.filter((s) => s.type !== 'Repos');
+	if (session.type === 'Repos') return [];
+	const wantsStrength = session.type === 'Renfo';
+	const sameKind = active.filter((s) => (s.type === 'Renfo') === wantsStrength);
+	// Two runs on one day are told apart by their order.
+	const kind = training.filter((a) => isStrength(a.sport) === wantsStrength);
+	if (sameKind.length === 1) return kind;
+	const index = sameKind.findIndex((s) => s.id === session.id);
+	return index === sameKind.length - 1 ? kind.slice(index) : kind.slice(index, index + 1);
+}
+
+/** Marks the day's sessions as done from the watch. Never touches what a person entered, nor any rating. */
+export function fillFromActivities(date: string) {
+	const sessions = sessionsBetween(date, date);
+	const activities = activitiesBetween(date, date);
+	for (const session of sessions) {
+		if (!session.auto) continue;
+		const matched = matchActivities(session, sessions, activities);
+		if (!matched.length) {
+			// Ticked from recordings of the other kind alone, before the two were told apart.
+			const others = Math.round(activities.filter((a) => isTraining(a.sport)).reduce((total, a) => total + a.duration_s, 0) / 60);
+			if (session.done && others && session.actual_min === others && !isRated(session) && session.logged_by === null) {
+				run('update session set done = 0, actual_min = null, km = null, gain_m = null where id = ?', session.id);
+			}
+			continue;
+		}
+		const runs = matched.filter((a) => a.distance_m);
+		const sum = (pick: (a: Activity) => number | null) => runs.reduce((total, a) => total + (pick(a) ?? 0), 0);
+		run(
+			'update session set done = 1, actual_min = ?, km = ?, gain_m = ? where id = ?',
+			Math.round(matched.reduce((total, a) => total + a.duration_s, 0) / 60),
+			runs.length ? Math.round(sum((a) => a.distance_m) / 10) / 100 : null,
+			runs.some((a) => a.gain_m !== null) ? Math.round(sum((a) => a.gain_m)) : null,
+			session.id
+		);
+	}
+}
+
+export interface Feedback {
+	done?: boolean;
+	rating?: number;
+	feeling?: string;
+	context?: string;
+	coach?: string;
+	actual_min?: number;
+	km?: number;
+	gain_m?: number;
+	blocks?: { index: number; done_reps?: number; done_minutes?: number; done_note?: string }[];
+}
+const FIGURES = ['actual_min', 'km', 'gain_m'] as const;
+const FEEDBACK_FIELDS = ['rating', 'feeling', 'context', 'coach', ...FIGURES] as const;
+
+/**
+ * Saves what the runner said about a session. A value given earlier is kept, and
+ * reported back in `kept`, unless `overwrite` is set.
+ */
+export function logFeedback(session: Session, feedback: Feedback, author: string, overwrite = false) {
+	const kept: string[] = [];
+	const values: Record<string, string | number> = {};
+	for (const field of FEEDBACK_FIELDS) {
+		const value = feedback[field];
+		if (value === undefined) continue;
+		const fromWatch = session.auto === 1 && FIGURES.includes(field as (typeof FIGURES)[number]);
+		if (session[field] !== null && session[field] !== value && !overwrite && !fromWatch) kept.push(field);
+		else values[field] = value;
+	}
+	const blocks = structuredClone(session.blocks);
+	for (const { index, ...done } of feedback.blocks ?? []) {
+		if (blocks[index]) Object.assign(blocks[index], done);
+	}
+	const edited = FIGURES.some((f) => f in values) || feedback.done === false;
+	run(
+		`update session set ${Object.keys(values).map((c) => `${c} = ?, `).join('')}
+		 blocks = ?, done = ?, auto = ?, logged_by = ? where id = ?`,
+		...Object.values(values), JSON.stringify(blocks), feedback.done === false ? 0 : 1,
+		edited ? 0 : session.auto, author, session.id
+	);
+	return { session: getSession(session.id)!, kept };
+}
+
+/** Rounds counted by the strength screen. Says nothing of how it felt. */
+export function saveRounds(session: Session, rounds: { index: number; done_reps: number }[]) {
+	const blocks = structuredClone(session.blocks);
+	for (const { index, done_reps } of rounds) blocks[index].done_reps = done_reps;
+	const done = session.done || rounds.some((r) => r.done_reps > 0) ? 1 : 0;
+	run('update session set blocks = ?, done = ? where id = ?', JSON.stringify(blocks), done, session.id);
+}
+
+export const isRated = (s: Session) => s.rating !== null || s.feeling !== null;

@@ -1,0 +1,55 @@
+# Architecture
+
+One SvelteKit app, one SQLite file, one container. The MCP server and its OAuth 2.1 authorization server are part of the app.
+
+| Folder | Role |
+| --- | --- |
+| `src/lib/server/watch` | Sync, the same for every brand: schedule, saving, routes. FIT file reading |
+| `src/lib/server/garmin` | Client for Garmin's personal API |
+| `src/lib/server/coros` | Client for COROS's MCP server: sign-in, and reading of its texts |
+| `src/lib/server/mcp.ts`, `oauth.ts` | Tools for assistants, and their access |
+| `src/lib/server/plan.ts`, `sessions.ts` | Plan, proposals, session feedback |
+| `src/lib/server/nutrition.ts`, `recovery.ts` | Carb steps, recovery score |
+| `src/lib/server/history.ts` | Steps, distance and sleep by week, month, 6 months and year |
+| `src/lib/server/zones.ts`, `wake.ts` | Heart-rate zones from the watch, wake-up target |
+| `src/lib/server/circuits.ts`, `src/lib/exercises.ts` | Strength circuits, illustrated exercises |
+| `src/lib/server/routes.ts`, `src/lib/map` | GPS tracks, GPX export, map style |
+| `src/lib/server/rewards` | Cairn, streak and session facts ([rules](recompenses.md), in French) |
+| `src/lib/share` | Images to share, hiding the start and finish |
+| `src/lib/server/push.ts`, `notices.ts` | Web Push, and when to announce an activity |
+| `src/lib/server/version.ts` | Version, what's new, daily check for updates ([how updates work](updates.md)) |
+| `src/routes` | Screens |
+| `changelog` | What each version brings, by language |
+| `skills` | Methods given to the assistant, served over MCP and downloadable in the app |
+
+## Formulas
+
+- **Recovery**: overnight HRV (40%), sleep score (35%) and resting heart rate (25%), compared with the runner's previous 30 days. An average night gives about 65.
+- **Carb step**: 10 g/h more after a successful test, same step while the stomach score is under 6 out of 10.
+- **Easy endurance**: share of time spent in zones 1 and 2.
+
+## Sync
+
+The app asks the watch account for news when it is opened, when the assistant asks about the day or a session, and every 30 minutes in the background. Feedback given before the recording arrives is saved at once, and the figures fill in later.
+
+Days (sleep, steps, distance) go back two years, a year at a time after the first syncs. Activities go back four months: older ones only count towards the distance of their day.
+
+No brand calls personal apps when an activity arrives. While at least one device has notifications on, the app sends one small request every 5 minutes from 6:00 to 22:00 (server time zone) to look for a new activity, and runs the full background sync every hour instead of every 30 minutes. In all, the brand gets about as many requests either way.
+
+A brand is a `WatchSource` (`watch/source.ts`): days, activities and original files. To add one, write that object and list it in `watch/sync.ts`.
+
+COROS has no API for individuals, only an MCP server meant for assistants. Its answers are English sentences, which `coros/read.ts` reads line by line: a line it does not know is left out, never guessed. When nothing in an answer can be read, the settings say so and the server log lists the names of the fields, without their values. Climb, maximum heart rate, cadence and training effect come from the recording, limited to 50 a day by COROS.
+
+## Notifications
+
+A new activity is announced once, except when it belongs to the first import, is older than yesterday, has already been told to the assistant or celebrated, or when the app was opened since it arrived. While the assistant is in use, the message waits up to 15 minutes. The text never holds figures, names or places, since it shows on a locked screen.
+
+The key that identifies the instance to push services is made on first use and stored encrypted in the database.
+
+## Outside services
+
+The browser only talks to the app and the map providers. Any new one must be added to the content security policy in `vite.config.ts`.
+
+## Demo data
+
+`DEMO=1` fills an empty database with made-up data, in the language set by `LOCALE` (`en` or `fr`). Take screenshots from it, never from a real instance.

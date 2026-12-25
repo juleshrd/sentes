@@ -1,0 +1,52 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { resetForTests } from '#lib/server/db.js';
+import { bestRate, fuelTests, listProducts, nextLevel, productRecords, saveFuel, saveProduct } from '#lib/server/nutrition.js';
+import { addSession } from '#lib/server/plan.js';
+import { getSession, logFeedback } from '#lib/server/sessions.js';
+
+beforeEach(resetForTests);
+const test = (planned_gh: number | null, gh: number | null, gut: number | null, symptoms: string[] | null = null) => ({ planned_gh, gh, gut, symptoms });
+
+describe('next level', () => {
+	it('starts low', () => expect(nextLevel([], 80)).toMatchObject({ gh: 30, verdict: 'start' }));
+	it('climbs by ten from the target, not from an overshoot', () => expect(nextLevel([test(30, 41, 8.5)], 80).gh).toBe(40));
+	it('uses what was taken when it fell short', () => expect(nextLevel([test(60, 40, 8)], 80).gh).toBe(50));
+	it('holds after a bad gut', () => expect(nextLevel([test(50, 50, 5)], 80)).toMatchObject({ gh: 50, verdict: 'hold' }));
+	it('names the second bad test in a row', () => expect(nextLevel([test(50, 50, 5), test(50, 50, 4)], 80).why).toContain('deux fois'));
+	it('ignores tests without a gut score', () => expect(nextLevel([test(50, 50, null)], 80).verdict).toBe('start'));
+	it('stops at the goal', () => expect(nextLevel([test(80, 82, 9)], 80)).toMatchObject({ gh: 80, verdict: 'goal' }));
+});
+
+it('counts only well-tolerated tests in the best rate', () => {
+	expect(bestRate([test(40, 40, 8), test(60, 60, 4), test(50, 50, 7, ['nausée'])])).toBe(40);
+});
+
+describe('products', () => {
+	const session = () => {
+		const id = addSession({ date: '2030-01-12', type: 'Sortie longue', title: 'SL', planned_min: 90, planned_gh: 40 });
+		logFeedback(getSession(id)!, { actual_min: 90 }, 'Claude');
+		return id;
+	};
+
+	it('works out g/h and takes what was used from the stock once', () => {
+		saveProduct({ name: 'Gel', kind: 'gel', carbs_g: 30, stock: 5 });
+		const id = session();
+		saveFuel(id, { items: [{ product: 'gel', quantity: 2 }], gut: 8, symptoms: [] });
+		expect(fuelTests()[0]).toMatchObject({ carbs_g: 60, gh: 40 });
+		saveFuel(id, { items: [{ product: 'gel', quantity: 3 }] });
+		expect(listProducts()[0].stock).toBe(2);
+		expect(productRecords()[0]).toMatchObject({ tests: 1, gut: 8, last: '2030-01-12', symptoms: [] });
+	});
+
+	it('leaves carbohydrates empty when a product is unknown', () => {
+		saveFuel(session(), { items: [{ product: 'Mystère', quantity: 1 }] });
+		expect(fuelTests()[0]).toMatchObject({ carbs_g: null, gh: null });
+	});
+
+	it('keeps an earlier entry unless told to overwrite', () => {
+		const id = session();
+		saveFuel(id, { gut: 8 }, false);
+		expect(saveFuel(id, { gut: 3, symptoms: ['nausée'] }, false)).toEqual(['gut']);
+		expect(fuelTests()[0]).toMatchObject({ gut: 8, symptoms: ['nausée'] });
+	});
+});

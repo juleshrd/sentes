@@ -1,0 +1,81 @@
+name: CI
+on:
+  push:
+    branches: [experimental, stable]
+    tags: ['v*.*.*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+
+  # The experimental branch becomes the "experimental" image. A tag such as v1.2.0, on the stable
+  # branch, becomes the "stable" image and a GitHub release.
+  # Nothing is published while the repository is private.
+  image:
+    needs: check
+    if: github.event_name == 'push' && github.ref != 'refs/heads/stable' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Two pushes in a row must not publish in the wrong order.
+    concurrency:
+      group: image-${{ github.ref }}
+    permissions:
+      contents: write
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Choose the tags
+        id: choose
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            node scripts/release-notes.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+            version="${GITHUB_REF_NAME#v}"
+            echo "channel=stable" >> "$GITHUB_OUTPUT"
+            echo "tags=$IMAGE:$version,$IMAGE:stable" >> "$GITHUB_OUTPUT"
+          else
+            echo "channel=experimental" >> "$GITHUB_OUTPUT"
+            echo "tags=$IMAGE:experimental" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: ${{ steps.choose.outputs.tags }}
+          build-args: |
+            CHANNEL=${{ steps.choose.outputs.channel }}
+            SOURCE_COMMIT=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      # Last, so that instances only hear about a version they can download.
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "Sentes ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"

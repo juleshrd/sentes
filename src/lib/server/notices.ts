@@ -1,0 +1,85 @@
+/** Tells the runner that a new activity has arrived, unless they already know. */
+import { addDays, today } from '../dates.js';
+import { t } from '../i18n/index.js';
+import { sportLabel, typeLabel } from '../labels.js';
+import type { Activity, Session } from '../types.js';
+import { all, get, run } from './db.js';
+import { connectedClients } from './oauth.js';
+import { hasDevices, sendToAll, type Message } from './push.js';
+import { MIN_MINUTES } from './rewards/entry.js';
+import { activitiesBetween, getActivity, isRated, isTraining, matchActivities, sessionsBetween } from './sessions.js';
+
+/** An open Day screen reloads within seconds of a sync: time to know that the runner is looking. */
+const SETTLE_MS = 8_000;
+/** While the runner talks with their assistant, they are probably telling this very session. */
+const TALK_MS = 3 * 60_000;
+const LONGEST_WAIT_MS = 15 * 60_000;
+/** A push service that is still down after this has lost the moment. */
+const GIVE_UP_MS = 2 * 3_600_000;
+
+let appSeenAt = 0;
+let assistantSeenAt = 0;
+export const appSeen = () => void (appSeenAt = Date.now());
+export const assistantSeen = () => void (assistantSeenAt = Date.now());
+
+/** Call it for an activity that was not in the database. An old one that turns up late is not news. */
+export function announce({ id, date }: Pick<Activity, 'id' | 'date'>) {
+	if (hasDevices() && date >= addDays(today(), -1)) run('insert into notice (activity_id, found_at) values (?, ?) on conflict do nothing', id, Date.now());
+}
+
+const sessionOf = (activity: Activity): Session | undefined => {
+	const planned = sessionsBetween(activity.date, activity.date);
+	const recorded = activitiesBetween(activity.date, activity.date);
+	return planned.find((s) => matchActivities(s, planned, recorded).some((a) => a.id === activity.id));
+};
+
+/** Null when the runner already told or celebrated it. It shows on a locked screen: no figures, no name, no place. */
+export function messageFor(activity: Activity): Message | null {
+	const session = sessionOf(activity);
+	const key = session ? `s${session.id}` : `a${activity.id}`;
+	if (session && (isRated(session) || session.logged_by !== null)) return null;
+	if (get('select 1 from reward where key = ?', key)) return null;
+
+	const name = session ? typeLabel(session.type) : (sportLabel(activity.sport) ?? t('Activité'));
+	const hasStone = session?.done && (session.actual_min === null || session.actual_min >= MIN_MINUTES);
+	const tell = isTraining(activity.sport) && connectedClients().length;
+	return {
+		title: hasStone ? t('Activité chargée, viens poser ta pierre !') : t('Activité chargée, viens la voir !'),
+		body: tell ? t('{name} : raconte-la à ton assistant tant que c’est frais.', { name }) : t('{name} : elle t’attend dans Sentes.', { name }),
+		// The end of the session, where the stone is laid, opens by itself.
+		path: session ? `/seance/${session.id}${hasStone ? '?fin' : ''}` : `/activite/${activity.id}`
+	};
+}
+
+let sending = false;
+/** Sends what is due. Called again and again: whatever has to wait stays in the table. */
+export async function sendNotices(now = Date.now()) {
+	if (sending) return;
+	sending = true;
+	try {
+		const done = (id: string) => run('delete from notice where activity_id = ?', id);
+		const due = new Map<string, { message: Message; ids: string[] }>();
+		for (const { activity_id: id, found_at } of all<{ activity_id: string; found_at: number }>('select * from notice order by found_at')) {
+			const age = now - found_at;
+			if (age < SETTLE_MS) continue;
+			const activity = getActivity(id);
+			if (!activity || appSeenAt > found_at || age > GIVE_UP_MS) {
+				done(id);
+				continue;
+			}
+			if (now - assistantSeenAt < TALK_MS && age < LONGEST_WAIT_MS) continue;
+			const message = messageFor(activity);
+			if (!message) {
+				done(id);
+				continue;
+			}
+			// A warm-up recorded apart belongs to the same session: one message for both.
+			const same = due.get(message.path);
+			if (same) same.ids.push(id);
+			else due.set(message.path, { message, ids: [id] });
+		}
+		for (const { message, ids } of due.values()) if (await sendToAll(message)) ids.forEach(done);
+	} finally {
+		sending = false;
+	}
+}

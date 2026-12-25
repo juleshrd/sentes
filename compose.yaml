@@ -1,0 +1,23 @@
+services:
+  sentes:
+    # stable, experimental, or a version such as 1.2.0: see docs/updates.md.
+    image: ghcr.io/juleshrd/sentes:${SENTES_VERSION:-stable}
+    restart: unless-stopped
+    env_file: .env
+    # Only reachable from this machine: put an HTTPS proxy in front, or use the one below.
+    ports: ['127.0.0.1:3000:3000']
+    volumes: ['sentes:/data']
+
+  # Optional HTTPS proxy with automatic certificates: docker compose --profile https up -d
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${ORIGIN} --to sentes:3000
+    ports: ['80:80', '443:443']
+    volumes: ['caddy:/data']
+    depends_on: [sentes]
+
+volumes:
+  sentes:
+  caddy:

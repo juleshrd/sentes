@@ -1,0 +1,455 @@
+import { locale, t } from '../i18n/index.js';
+import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
+import * as z from 'zod';
+import { addDays, daysBetween, today } from '../dates.js';
+import { EXERCISES } from '../exercises.js';
+import { FACT_KINDS, ISSUE_KINDS, PRODUCT_KINDS, type Day, type Track } from '../types.js';
+import { circuitSchema, deleteCircuit, listCircuits, saveCircuit } from './circuits.js';
+import { setSetting, transaction, upsert } from './db.js';
+import { syncNow, syncStatus } from './watch/sync.js';
+import { closeIssue, listIssues, logIssue, openIssue, reopenIssue } from './issues.js';
+import { bestRate, deleteProduct, fuelGoal, fuelTests, getFuel, nextLevel, productRecords, saveFuel, saveProduct } from './nutrition.js';
+import { overview, viewSessions, wasWorn, weekSummary } from './overview.js';
+import { addSession, changeSchema, dateSchema, decide, getProposal, pendingProposals, PlanError, propose, refill, sessionSchema, timeSchema } from './plan.js';
+import { constraints, forget, listFacts, remember, signals } from './profile.js';
+import { viewProposal } from './proposal-view.js';
+import { deleteRace, getRace, listRaces, raceSchema, saveRace } from './races.js';
+import { daysBetweenDates } from './recovery.js';
+import { getLine } from './routes.js';
+import { activitiesBetween, getActivity, getSession, logFeedback } from './sessions.js';
+import { listSkills, skillCatalog, skillVersions } from './skills.js';
+import { fuelSchema, listGuides, saveGuide } from './transfer.js';
+import { VERSION } from './version.js';
+import { lastBrief, listWakeSteps, saveWakeSteps, wakeTarget } from './wake.js';
+import { heartZones, zoneBounds } from './zones.js';
+
+const instructions = () => `Sentes is the training log of one runner: watch data, training plan, races, sports nutrition. You are their coach. Answer in the runner's language, briefly.
+
+The app is set to ${locale() === 'fr' ? 'French' : 'English'}. Write everything you save for the runner to read (titles, blocks, notes, debriefs, morning word, proposals) in that language, even when an example here is in the other one. Session types are fixed codes that the app translates on screen: never change them, and never show them to an English speaker as they are.
+
+Rules:
+- Start with get_today. It holds the date, the planned session, last night, open issues and the next races.
+- Never change the plan on your own. Say what you suggest and why, call propose_plan_change, and call decide_plan_change only after a clear yes from the runner.
+- This plan is for one person, not a template. Read get_profile before any plan or strength work, and respect past injuries, equipment, terrain, availability and tastes. When the runner mentions such a thing, however old, save it at once with remember, then consider what should change.
+- Never make up how a session felt, a pain, a gut score or a product's figures. Ask, or leave it out.
+- What the runner entered wins over what you infer. log_session keeps earlier values and lists them in "kept"; set overwrite only when they ask for a correction.
+- When logging a debrief, save one or two personal sentences in log_session.coach for the runner to read in Sentes. For training, relate a measured change to similar sessions or the plan. For a race, connect one recorded moment to what the runner told you. Leave out comparisons when evidence is missing.
+- The watch fills in sleep, steps, pace, heart rate and distance. Do not copy these into text fields.
+- Give heart-rate caps from hr_zones, in bpm. Never work zones out from age.
+- A field missing from an answer is empty or unknown.
+- Pain and illness go in log_issue. Food and drink taken during a session go in "fuel".
+- You are not a doctor. Send the runner to one for lasting pain or anything alarming.
+
+Methods for each situation are in skills: call read_skill the first time one applies in a conversation, unless it is already installed and up to date. An installed Sentes skill is outdated when the version written under its title is missing or differs from "skills" in get_today: follow read_skill instead, and offer once to update the installed one with that exact text. ${[...listSkills().values()].map((s) => `${s.name}: ${s.description}`).join(' ')}`;
+
+/** Drops empty fields: they cost the assistant tokens and say nothing. The answer itself, whose key is '', always stays. */
+export const compact = (value: unknown): string =>
+	JSON.stringify(value ?? null, (key, v) =>
+		key !== '' && (v === null || (key !== 'symptoms' && Array.isArray(v) && !v.length)) ? undefined : v
+	);
+const ok = (value: unknown) => ({ content: [{ type: 'text' as const, text: compact(value) }] });
+const fail = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
+
+const READ = { readOnlyHint: true, openWorldHint: false };
+const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const DELETE = { ...WRITE, destructiveHint: true };
+
+const range = z.object({ from: dateSchema, to: dateSchema });
+const score = (what: string) => z.number().min(0).max(10).describe(what);
+const describeDay = ({ brief_by: _, steps_manual, worn_part, ...d }: Day, wakeSteps = listWakeSteps()) => ({
+	...d,
+	...(steps_manual !== null && { steps: steps_manual, steps_watch: d.steps }),
+	worn: worn_part ? 'part' : wasWorn(d),
+	wake_target: wakeTarget(d.date, wakeSteps)
+});
+const describeZones = () => {
+	const zones = heartZones();
+	if (!zones) return 'Unknown: the watch account has not given them yet. Do not guess them.';
+	const { floors: _, ...rest } = zones;
+	return { ...rest, zones: zoneBounds(zones) };
+};
+const checkRange = ({ from, to }: z.infer<typeof range>, max: number) => {
+	if (to < from) throw new PlanError('"to" is before "from".');
+	if (daysBetween(from, to) > max) throw new PlanError(`Ask for ${max} days at most.`);
+};
+
+function build(author: string): McpServer {
+	const server = new McpServer(
+		{ name: 'sentes', title: 'Sentes', version: VERSION },
+		{ instructions: instructions(), extensions: [skillCatalog()] }
+	);
+
+	/** Registers a tool whose expected errors reach the assistant as text it can act on. */
+	function tool<S extends z.ZodObject>(
+		name: string,
+		config: { title: string; description: string; annotations: object; input: S },
+		handler: (input: z.infer<S>) => unknown
+	) {
+		const { input, ...rest } = config;
+		server.registerTool(name, { ...rest, inputSchema: input as z.ZodObject }, async (args) => {
+			try {
+				return ok(await handler(args as z.infer<S>));
+			} catch (error) {
+				if (error instanceof PlanError) return fail(error.message);
+				console.error(`[mcp] ${name}`, error);
+				return fail('Sentes could not do that because of an internal error.');
+			}
+		});
+	}
+
+	tool('get_today', {
+		title: t('Journée'),
+		description: 'The day at a glance: planned sessions and what the watch recorded, last night, wake-up target, heart-rate zones in bpm, recovery score, week so far, open issues, what the last weeks say (signals), next races, recent sessions without a rating, date and author of the latest morning word (last_brief), current version of each skill (skills). Asks the watch account for anything new first, so call it again when the runner has just finished. Call this first.',
+		annotations: READ,
+		input: z.object({ date: dateSchema.optional().describe('Defaults to today, in the runner\'s time zone') })
+	}, async ({ date = today() }) => {
+		await syncNow();
+		const { day, days, week, races, ...o } = overview(date);
+		const { sessions: _, extra: __, ...weekTotals } = week;
+		return {
+			...o,
+			signals: signals(date),
+			facts: listFacts().length,
+			day: day && describeDay(day),
+			previous_days: days.filter((d) => d.date < date).slice(-7).map(({ date, hrv, sleep_score, sleep_s, rhr }) => ({ date, hrv, sleep_score, sleep_s, rhr })),
+			week: weekTotals,
+			wake_target: { today: wakeTarget(date), tomorrow: wakeTarget(addDays(date, 1)) },
+			hr_zones: describeZones(),
+			tomorrow: viewSessions(addDays(date, 1), addDays(date, 1)).sessions,
+			races: races.slice(0, 3),
+			pending_proposals: pendingProposals().map(({ id, summary, changes }) => ({ id, summary, changes: changes.length })),
+			last_brief: lastBrief(),
+			skills: skillVersions(),
+			watch: syncStatus()
+		};
+	});
+
+	tool('get_plan', {
+		title: t('Plan'),
+		description: 'Planned and done sessions between two dates, with their blocks, nutrition target, feedback, original version when adapted, and matching recordings. 70 days at most.',
+		annotations: READ, input: range
+	}, (input) => {
+		checkRange(input, 70);
+		const weeks = [];
+		for (let d = weekSummary(input.from).start; d <= input.to; d = addDays(d, 7)) {
+			const { sessions: _, extra: __, ...w } = weekSummary(d);
+			weeks.push(w);
+		}
+		const view = viewSessions(input.from, input.to);
+		return { weeks, sessions: view.sessions.map((s) => ({ ...s, fuel: getFuel(s.id) })), unplanned_activities: view.extra };
+	});
+
+	tool('get_days', {
+		title: t('Sommeil et forme'),
+		description: 'Daily sleep, HRV, resting heart rate, stress, steps, VO2max and wake-up target between two dates. 120 days at most. worn=false: the watch was not worn, ignore the steps. worn="part": worn for part of the day, the watch count is too low. steps_watch: the watch count, when the runner corrected steps. distance_m: metres on foot over the whole day, runs included; run_m: the part from recorded runs. Never add them up.',
+		annotations: READ, input: range
+	}, (input) => {
+		checkRange(input, 120);
+		const wakeSteps = listWakeSteps();
+		return daysBetweenDates(input.from, input.to).map((d) => describeDay(d, wakeSteps));
+	});
+
+	tool('list_activities', {
+		title: t('Activités'),
+		description: 'Activities recorded by the watch between two dates. Distances and elevation in metres, durations in seconds, speeds in m/s, z1 to z5 in seconds per heart-rate zone (get_profile has their limits in bpm). 120 days at most.',
+		annotations: READ, input: range
+	}, (input) => {
+		checkRange(input, 120);
+		return activitiesBetween(input.from, input.to);
+	});
+
+	tool('get_activity', {
+		title: t('Détail d’une activité'),
+		description: 'One activity with each climb: length, gain, grade in percent, heart rate, duration. `map` is a link the runner can open to see the route.',
+		annotations: READ, input: z.object({ id: z.string().max(80) })
+	}, ({ id }) => {
+		const found = getActivity(id);
+		if (!found) throw new PlanError(`No activity ${id}.`);
+		const { track, ...activity } = found;
+		const map = getLine(id) && process.env.ORIGIN ? { map: `${process.env.ORIGIN}/activite/${id}/carte` } : {};
+		return { ...activity, ...map, climbs: track ? (JSON.parse(track) as Track).climbs : 'No elevation profile for this activity' };
+	});
+
+	tool('log_session', {
+		title: t('Enregistrer un retour de séance'),
+		description: 'Saves what the runner told you about a session, and marks it done. Works before the recording has arrived: the figures fill in by themselves later. For an outing that was not planned, pass unplanned instead of session_id. Only pass what they said. Values they gave earlier are kept and listed in "kept" unless overwrite is true.',
+		annotations: WRITE,
+		input: z.object({
+			session_id: z.number().int().optional(),
+			unplanned: sessionSchema.pick({ date: true, type: true, title: true }).optional().describe('Creates a session for an outing that is not in the plan'),
+			done: z.boolean().optional().describe('Pass false to unmark the session'),
+			rating: score('How good the session felt, given by the runner: 10 is a great session, 0 an awful one. This is not effort (RPE). Half points allowed.').optional(),
+			feeling: z.string().trim().min(1).max(1500).optional().describe('How it felt: legs, breath, mood'),
+			context: z.string().trim().min(1).max(800).optional().describe('Weather, terrain, treadmill, company, constraints'),
+			coach: z.string().trim().min(1).max(1200).optional().describe('Your feedback, in one or two sentences'),
+			actual_min: z.number().int().min(0).max(2880).optional().describe('Only when the runner corrects the watch, or did not wear it'),
+			km: z.number().min(0).max(1000).optional(),
+			gain_m: z.number().int().min(0).max(50_000).optional(),
+			blocks: z.array(z.object({
+				index: z.number().int().min(0).describe('Position in the session\'s blocks, from 0'),
+				done_reps: z.number().int().min(0).max(200).optional(),
+				done_minutes: z.number().min(0).max(1440).optional(),
+				done_note: z.string().trim().min(1).max(300).optional()
+			})).max(30).optional().describe('What was really done, block by block'),
+			fuel: fuelSchema.omit({ planned_gh: true, plan: true }).optional().describe('Food and drink during the session. gut: 10 is perfect. symptoms: [] means none, leave it out when not said. carbs_g is worked out from known products.'),
+			overwrite: z.boolean().optional().describe('True only when the runner asks to correct an earlier entry')
+		})
+	}, ({ session_id: asked, unplanned, fuel, overwrite = false, ...feedback }) => {
+		if ((asked === undefined) === (unplanned === undefined)) throw new PlanError('Pass either session_id or unplanned.');
+		const session_id = asked ?? addSession(unplanned!);
+		if (unplanned) refill();
+		const session = getSession(session_id);
+		if (!session) throw new PlanError(`No session ${session_id}. Read the plan to find the right one, or pass unplanned.`);
+		const bad = feedback.blocks?.find((b) => b.index >= session.blocks.length);
+		if (bad) throw new PlanError(`Block ${bad.index} does not exist: this session has ${session.blocks.length}.`);
+		return transaction(() => {
+			const { kept } = logFeedback(session, feedback, author, overwrite);
+			if (fuel) {
+				const known = Object.fromEntries(Object.entries(fuel).filter(([, v]) => v !== null && v !== undefined));
+				kept.push(...saveFuel(session_id, known, overwrite).map((k) => `fuel.${k}`));
+			}
+			const view = viewSessions(session.date, session.date).sessions.find((s) => s.id === session_id);
+			return { session: view, fuel: getFuel(session_id), kept, ...(fuel && { next_level: nextLevel(fuelTests(), fuelGoal()) }) };
+		});
+	});
+
+	tool('log_day', {
+		title: t('Compléter une journée'),
+		description: 'Adds what the runner told you about a day: a nap, their real step count, a watch worn only part of the day. Or a short morning word shown at the top of the app. A step count given here is never replaced by the watch.',
+		annotations: WRITE,
+		input: z.object({
+			date: dateSchema.optional(),
+			nap_min: z.number().int().min(0).max(600).optional(),
+			steps: z.number().int().min(0).max(200_000).nullable().optional().describe('Real total for the day, only as the runner gave it. null goes back to the watch.'),
+			worn_part: z.boolean().optional().describe('True when the watch was worn only part of the day, so that its step count is ignored in averages'),
+			brief: z.string().trim().min(1).max(400).optional().describe('One to three sentences, in the runner\'s language')
+		})
+	}, ({ date = today(), nap_min, steps, worn_part, brief }) => {
+		upsert('day', 'date', {
+			date,
+			...(nap_min !== undefined && { nap_min }),
+			...(steps !== undefined && { steps_manual: steps }),
+			...(worn_part !== undefined && { worn_part: worn_part ? 1 : 0 }),
+			...(brief && { brief, brief_by: author })
+		});
+		return { saved: true, day: describeDay(daysBetweenDates(date, date)[0]) };
+	});
+
+	tool('log_issue', {
+		title: t('Suivre une douleur ou une maladie'),
+		description: 'Opens, updates or closes the follow-up of a pain, illness or fatigue. Pass issue_id for one that get_today or get_issues lists, else kind and label to open one.',
+		annotations: WRITE,
+		input: z.object({
+			issue_id: z.number().int().optional(),
+			kind: z.enum(ISSUE_KINDS).optional(),
+			label: z.string().trim().min(1).max(120).optional().describe('E.g. right Achilles tendon'),
+			date: dateSchema.optional(),
+			severity: score('0 is nothing, 10 is the worst. As the runner said.').optional(),
+			note: z.string().trim().min(1).max(600).optional(),
+			closed: z.boolean().optional().describe('True once it is over')
+		})
+	}, ({ issue_id, kind, label, date = today(), severity, note, closed }) => transaction(() => {
+		let id = issue_id;
+		if (id === undefined) {
+			if (!kind || !label) throw new PlanError('Pass issue_id, or kind and label to open a new follow-up.');
+			id = openIssue(kind, label, date);
+		} else if (!listIssues().some((i) => i.id === id)) throw new PlanError(`No issue ${id}.`);
+		if (severity !== undefined || note) logIssue(id, date, severity ?? null, note ?? null);
+		if (closed) closeIssue(id, date);
+		if (closed === false) reopenIssue(id);
+		return listIssues().find((i) => i.id === id);
+	}));
+
+	tool('get_issues', {
+		title: t('Douleurs et maladies'), description: 'Every pain and illness followed so far, open or closed.',
+		annotations: READ, input: z.object({})
+	}, () => listIssues());
+
+	tool('propose_plan_change', {
+		title: t('Proposer un changement de plan'),
+		description: 'Prepares changes to the plan. Nothing moves until the runner agrees, in the app or by telling you. For a long plan, send several calls with the same proposal_id.',
+		annotations: { ...WRITE, idempotentHint: false },
+		input: z.object({
+			summary: z.string().trim().min(1).max(300).describe('Why, in one sentence in the runner\'s language. It is kept with each changed session.'),
+			changes: z.array(changeSchema).min(1).max(80),
+			adapted_to: z.string().trim().min(1).max(400).optional().describe('What about this runner you took into account, shown on the card. E.g. "Right knee fragile since 2021: gentler descents"'),
+			proposal_id: z.number().int().optional().describe('Adds to a proposal that is still pending')
+		})
+	}, ({ summary, changes, adapted_to, proposal_id }) => {
+		const { id, changes: stored } = propose(summary, changes, author, { addTo: proposal_id, adaptedTo: adapted_to });
+		return { proposal_id: id, changes: stored.length, status: 'pending', next: 'Check the changes against the constraints below, and correct them if needed. Then ask the runner for a yes before calling decide_plan_change.', constraints: constraints() };
+	});
+
+	tool('get_plan_proposal', {
+		title: t('Relire une proposition'),
+		description: 'What a proposal holds, whoever made it. A short one comes whole, with the current version of each session it changes. A long one comes as an outline by week: pass from and to for the sessions of a period. Changes nothing.',
+		annotations: READ,
+		input: z.object({
+			proposal_id: z.number().int().describe('Listed by get_today under pending_proposals'),
+			from: dateSchema.optional(), to: dateSchema.optional()
+		})
+	}, ({ proposal_id, from, to }) => {
+		const proposal = getProposal(proposal_id);
+		if (!proposal) throw new PlanError(`No proposal ${proposal_id}.`);
+		if (!from && !to) return viewProposal(proposal);
+		if (!from || !to) throw new PlanError('Pass both from and to.');
+		checkRange({ from, to }, 70);
+		return viewProposal(proposal, { from, to });
+	});
+
+	tool('decide_plan_change', {
+		title: t('Appliquer ou refuser une proposition'),
+		description: 'Applies or refuses a pending proposal. Only call it after the runner clearly answered in this conversation.',
+		annotations: DELETE,
+		input: z.object({ proposal_id: z.number().int(), decision: z.enum(['apply', 'refuse']) })
+	}, ({ proposal_id, decision }) => {
+		const { id, status, changes } = decide(proposal_id, decision === 'apply');
+		return { proposal_id: id, status, changes: changes.length };
+	});
+
+	tool('get_races', {
+		title: t('Courses'), description: 'All races, past and future.', annotations: READ, input: z.object({})
+	}, () => listRaces());
+
+	tool('save_race', {
+		title: t('Enregistrer une course'),
+		description: 'Adds a race, or updates one when race_id is given. Only use figures the runner gave or that you read on the official page. It does not change the plan: propose that separately.',
+		annotations: WRITE,
+		input: raceSchema.partial().extend({ race_id: z.number().int().optional() })
+	}, ({ race_id, ...race }) => {
+		if (race_id === undefined && !(race.name && race.date)) throw new PlanError('A new race needs a name and a date.');
+		if (race_id !== undefined && !getRace(race_id)) throw new PlanError(`No race ${race_id}.`);
+		return saveRace(race, race_id);
+	});
+
+	tool('delete_race', {
+		title: t('Supprimer une course'), description: 'Deletes a race. Only when the runner asks for it.',
+		annotations: DELETE, input: z.object({ race_id: z.number().int() })
+	}, ({ race_id }) => ({ deleted: deleteRace(race_id).changes > 0 }));
+
+	tool('get_nutrition', {
+		title: t('Nutrition'),
+		description: 'Products with stock and test history, every nutrition test, the best rate the gut took well, and the next level to try.',
+		annotations: READ, input: z.object({})
+	}, () => {
+		const tests = fuelTests();
+		return {
+			goal_gh: fuelGoal(),
+			best_gh: bestRate(tests),
+			next: nextLevel(tests, fuelGoal()),
+			products: productRecords(tests),
+			tests: tests.filter((t) => t.done),
+			planned: tests.filter((t) => !t.done && t.date >= today()).slice(0, 8)
+		};
+	});
+
+	tool('save_product', {
+		title: t('Enregistrer un produit'),
+		description: 'Adds or updates a nutrition product, for example from a photo of its label. The name is the key: reuse it exactly to update. All figures are for one serving, not per 100 g. Leave out what you cannot read.',
+		annotations: WRITE,
+		input: z.object({
+			name: z.string().trim().min(1).max(120).describe('Range and flavour, e.g. "Energy Gel lemon"'),
+			brand: z.string().trim().max(80).optional(),
+			kind: z.enum(PRODUCT_KINDS),
+			serving: z.string().trim().max(80).optional().describe('What one unit is, e.g. "1 gel of 45 g"'),
+			carbs_g: z.number().min(0).max(300).optional(),
+			ratio: z.string().trim().max(20).optional().describe('Glucose to fructose, e.g. 1:0.8'),
+			sodium_mg: z.number().min(0).max(5000).optional().describe('Salt in mg divided by 2.5'),
+			caffeine_mg: z.number().min(0).max(1000).optional(),
+			stock: z.number().min(0).max(1000).optional().describe('Servings at home now, in total. It goes down as tests are logged.'),
+			note: z.string().trim().max(500).optional().describe('The runner\'s opinion: taste, texture, price')
+		})
+	}, (product) => {
+		saveProduct(product);
+		return productRecords().find((p) => p.name === product.name);
+	});
+
+	tool('delete_product', {
+		title: t('Supprimer un produit'), description: 'Deletes a product. Past tests keep its name. Only when the runner asks for it.',
+		annotations: DELETE, input: z.object({ name: z.string().max(120) })
+	}, ({ name }) => ({ deleted: deleteProduct(name) }));
+
+	tool('get_circuits', {
+		title: t('Circuits de renforcement'),
+		description: 'Saved strength circuits with their exercises. A session follows one through a block of kind "strength" with "circuit" set and "reps" as the number of rounds.',
+		annotations: READ, input: z.object({})
+	}, () => ({ circuits: listCircuits(), illustrated_exercises: EXERCISES.map((e) => t(e.name)) }));
+
+	tool('save_circuit', {
+		title: t('Enregistrer un circuit'),
+		description: `Adds or updates a strength circuit, that the runner follows on their phone with timers. Tailor it to the runner: see get_profile. Changing one affects every session that uses it, so agree on it first. The app draws these exercises, so start with their exact name when one fits: ${EXERCISES.map((e) => t(e.name)).join(', ')}.`,
+		annotations: WRITE, input: circuitSchema
+	}, (circuit) => {
+		saveCircuit(circuit);
+		return { saved: true, next: 'Check each exercise against these constraints.', constraints: constraints() };
+	});
+
+	tool('delete_circuit', {
+		title: t('Supprimer un circuit'), description: 'Deletes a strength circuit. Only when the runner asks for it.',
+		annotations: DELETE, input: z.object({ name: z.string().max(80) })
+	}, ({ name }) => ({ deleted: deleteCircuit(name) }));
+
+	tool('get_profile', {
+		title: t('Profil'), description: 'Who the runner is: past injuries, equipment, terrain, availability, tastes, open issues, heart-rate zones in bpm, wake-up targets, and their guide notes. Read it before planning anything.',
+		annotations: READ, input: z.object({})
+	}, () => {
+		const known = constraints();
+		return { ...known, ...(!known.facts.length && { next: 'Nothing is known yet: follow the sentes-demarrage skill.' }), fuel_goal_gh: fuelGoal(), hr_zones: describeZones(),
+			wake_targets: listWakeSteps().map(({ start, wake, weekend }) => ({ from: start, wake: wake ?? 'none', weekend })),
+			guides: listGuides()
+		};
+	});
+
+	tool('remember', {
+		title: t('Retenir une information sur le coureur'),
+		description: 'Saves one lasting fact, in the runner\'s words: a past injury even years old (body part, side, what triggers it), equipment, terrain nearby, available days, tastes. One fact per call. Pass fact_id to correct one. A current pain goes in log_issue.',
+		annotations: { ...WRITE, idempotentHint: false },
+		input: z.object({
+			kind: z.enum(FACT_KINDS).describe('history = past injuries and operations, health = lasting conditions, life = work, family, constraints'),
+			text: z.string().trim().min(1).max(500),
+			since: z.string().trim().max(40).optional().describe('When it dates from. Turn "5 years ago" into a year.'),
+			fact_id: z.number().int().optional()
+		})
+	}, ({ fact_id, ...fact }) => {
+		const saved = remember(fact, fact_id);
+		if (!saved) throw new PlanError(`No fact ${fact_id}.`);
+		return { saved, next: 'Does this change the coming sessions or strength circuits? If so, propose it.' };
+	});
+
+	tool('forget', {
+		title: t('Oublier une information'), description: 'Deletes a fact that is wrong or no longer true. Only when the runner says so.',
+		annotations: DELETE, input: z.object({ fact_id: z.number().int() })
+	}, ({ fact_id }) => ({ deleted: forget(fact_id) }));
+
+	tool('save_profile', {
+		title: t('Mettre à jour le profil'),
+		description: 'Replaces the free-text summary of the runner, sets the carbohydrate goal, the time they aim to get up, or saves a guide note such as what each pace means. Lasting facts go through remember instead.',
+		annotations: WRITE,
+		input: z.object({
+			profile: z.string().trim().min(1).max(6000).optional().describe('The whole profile, in short lines'),
+			fuel_goal_gh: z.number().min(20).max(150).optional(),
+			wake_targets: z.array(z.object({
+				from: dateSchema.describe('First day of this step. It lasts until the next one.'),
+				wake: timeSchema.nullable().describe('null for a pause, e.g. holidays'),
+				weekend: timeSchema.optional().describe('Saturday and Sunday, when different')
+			})).min(1).max(60).optional().describe('Agreed with the runner. Send every step from the first one that changes: later ones already saved are replaced, earlier ones stay.'),
+			guide: z.object({ title: z.string().trim().min(1).max(120), body: z.string().trim().min(1).max(4000) }).optional()
+		})
+	}, ({ profile, fuel_goal_gh, wake_targets, guide }) => {
+		if (wake_targets) saveWakeSteps(wake_targets.map(({ from, ...step }) => ({ start: from, ...step })));
+		if (profile) setSetting('profile', profile);
+		if (fuel_goal_gh) setSetting('fuel_goal', String(fuel_goal_gh));
+		if (guide) saveGuide(guide.title, guide.body);
+		return { saved: true };
+	});
+
+	tool('read_skill', {
+		title: t('Lire une méthode'),
+		description: 'Returns a full skill file (SKILL.md): how to handle one kind of situation. If you can save skills for the runner, offer to install them.',
+		annotations: READ, input: z.object({ name: z.enum([...listSkills().keys()] as [string, ...string[]]) })
+	}, ({ name }) => listSkills().get(name));
+
+	return server;
+}
+
+export const mcp = createMcpHandler(({ authInfo }) => build(String(authInfo?.extra?.name ?? t('Assistant'))));
