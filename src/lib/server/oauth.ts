@@ -12,6 +12,9 @@ const CODE_MS = 5 * 60_000;
 const ACCESS_MS = 60 * 60_000;
 const REFRESH_MS = 90 * 86_400_000;
 const MAX_CLIENTS = 50;
+const MAX_REDIRECT = 2048;
+/** An assistant may send the same refresh twice at once: only a later reuse means that a token leaked. */
+const REUSE_MS = 60_000;
 
 export interface Client { id: string; name: string; redirect_uris: string[] }
 export class OAuthError extends Error {
@@ -40,10 +43,10 @@ export const authorizationServer = (origin: string) => ({
 });
 
 function isAllowedRedirect(value: unknown): value is string {
-	if (typeof value !== 'string' || !URL.canParse(value)) return false;
+	if (typeof value !== 'string' || value.length > MAX_REDIRECT || !URL.canParse(value)) return false;
 	const url = new URL(value);
 	const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
-	return !url.hash && (url.protocol === 'https:' || (url.protocol === 'http:' && local));
+	return !url.hash && !url.username && !url.password && (url.protocol === 'https:' || (url.protocol === 'http:' && local));
 }
 
 export function register(body: unknown): Client {
@@ -136,12 +139,18 @@ export function exchange(form: URLSearchParams) {
 			return transaction(() => issue(clientId, randomUUID()));
 		}
 		case 'refresh_token': {
-			const old = get<{ client_id: string; grant_id: string; expires_at: number }>(
-				"select * from oauth_token where token = ? and kind = 'refresh'", sha256(form.get('refresh_token') ?? '')
+			const hash = sha256(form.get('refresh_token') ?? '');
+			const old = get<{ kind: string; client_id: string; grant_id: string; expires_at: number; used_at: number }>(
+				"select * from oauth_token where token = ? and kind in ('refresh', 'used')", hash
 			);
 			if (!old || old.expires_at < Date.now() || old.client_id !== clientId) throw invalid();
+			if (old.kind === 'used') {
+				// Two parties hold this token, and one of them stole it: both have to sign in again.
+				if (Date.now() - old.used_at > REUSE_MS) run('delete from oauth_token where grant_id = ?', old.grant_id);
+				throw invalid();
+			}
 			return transaction(() => {
-				run('delete from oauth_token where token = ?', sha256(form.get('refresh_token')!));
+				run("update oauth_token set kind = 'used', used_at = ? where token = ?", Date.now(), hash);
 				return issue(clientId, old.grant_id);
 			});
 		}

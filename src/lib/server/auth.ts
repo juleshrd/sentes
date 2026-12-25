@@ -1,6 +1,7 @@
 import type { Cookies } from '@sveltejs/kit';
-import { deleteSetting, get, getSetting, run, setSetting } from './db.js';
+import { deleteSetting, get, getSetting, run, setSetting, transaction } from './db.js';
 import { hashPassword, safeEqual, sha256, token, verifyPassword } from './crypto.js';
+import { clearRateLimit, isRateLimited } from './rate-limit.js';
 
 const COOKIE = 'sentes';
 const LIFETIME_MS = 90 * 86_400_000;
@@ -30,18 +31,25 @@ export async function setPassword(password: string) {
 	deleteSetting('setup_code');
 }
 
-let failures: number[] = [];
-/** A password check limited to 8 failures per 15 minutes, for the whole instance: it has one user. */
-export async function checkPassword(password: string): Promise<'ok' | 'wrong' | 'locked'> {
-	const since = Date.now() - 15 * 60_000;
-	failures = failures.filter((t) => t > since);
-	if (failures.length >= 8) return 'locked';
-	const stored = getSetting('password');
+/** Sets the first password. False when someone else did while this one was being hashed. */
+export async function claimPassword(password: string): Promise<boolean> {
+	const hash = await hashPassword(password);
+	return transaction(() => {
+		if (hasPassword()) return false;
+		setSetting('password', hash);
+		deleteSetting('setup_code');
+		return true;
+	});
+}
+
+/** Limited to 8 failures per 15 minutes and per visitor, so that a stranger cannot lock the owner out. */
+export async function checkPassword(password: string, visitor: string): Promise<'ok' | 'wrong' | 'locked'> {
+	const bucket = `password:${visitor}`;
 	// Counted before the slow hash, so that parallel guesses cannot slip through.
-	const attempt = Date.now();
-	failures.push(attempt);
+	if (isRateLimited(bucket, 8, 15 * 60_000)) return 'locked';
+	const stored = getSetting('password');
 	if (!stored || !(await verifyPassword(password, stored))) return 'wrong';
-	failures = [];
+	clearRateLimit(bucket);
 	return 'ok';
 }
 

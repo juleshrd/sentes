@@ -20,7 +20,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production PORT=3000 DATABASE_PATH=/data/sentes.db BODY_SIZE_LIMIT=8M TZ=Europe/Paris
-RUN mkdir /data && chown node:node /data
+RUN mkdir /data && chown node:node /data && chmod 700 /data
 COPY --from=build --chown=node:node /app/build ./build
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/package.json ./

@@ -2,6 +2,7 @@ import { t } from '#lib/i18n/index.js';
 import { fail, redirect } from '@sveltejs/kit';
 import { checkPassword, logIn, logOut, setPassword } from '#lib/server/auth.js';
 import { run } from '#lib/server/db.js';
+import { visitor } from '#lib/server/rate-limit.js';
 import { connectWatch } from '#lib/server/garmin/connect.js';
 import { connectCoros } from '#lib/server/coros/connect.js';
 import { forgetWatch, sync, syncStatus } from '#lib/server/watch/sync.js';
@@ -65,11 +66,12 @@ export const actions = {
 		importAll(parsed.data);
 		return { section: 'import', ok: true, message: t('{sessions} séances et {races} courses importées.', { sessions: parsed.data.sessions.length, races: parsed.data.races.length }) };
 	},
-	password: async ({ request, cookies, url }) => {
+	password: async (event) => {
+		const { request, cookies, url } = event;
 		const form = await request.formData();
 		const next = String(form.get('next') ?? '');
 		if (next.length < 10) return fail(400, { section: 'password', message: t('Choisis au moins 10 caractères.') });
-		if ((await checkPassword(String(form.get('current') ?? ''))) !== 'ok') return fail(400, { section: 'password', message: t('Mot de passe actuel incorrect.') });
+		if ((await checkPassword(String(form.get('current') ?? ''), visitor(event))) !== 'ok') return fail(400, { section: 'password', message: t('Mot de passe actuel incorrect.') });
 		await setPassword(next);
 		run('delete from login');
 		logIn(cookies, url.protocol === 'https:');

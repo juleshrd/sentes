@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sha256 } from '#lib/server/crypto.js';
 import { resetForTests } from '#lib/server/db.js';
 import { approve, authenticate, disconnect, exchange, OAuthError, parseAuthorize, register } from '#lib/server/oauth.js';
@@ -7,6 +7,7 @@ const ORIGIN = 'https://sentes.example';
 const BACK = 'https://assistant.example/callback';
 const VERIFIER = 'v'.repeat(50);
 beforeEach(resetForTests);
+afterEach(() => vi.useRealTimers());
 
 function ask(over: Record<string, string> = {}) {
 	const client = register({ redirect_uris: [BACK], client_name: 'Claude' });
@@ -48,6 +49,19 @@ describe('authorization', () => {
 		expect(() => refresh(first.refresh_token)).toThrow(OAuthError);
 		disconnect(client.id);
 		expect(authenticate(`Bearer ${second.access_token}`)).toBeUndefined();
+	});
+	it('cuts the whole access when an old refresh token comes back later, not on a double send', () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		const { client, request } = ask();
+		const first = swap(client.id, codeOf(approve(request(), ORIGIN)));
+		const refresh = (refresh_token: string) => exchange(new URLSearchParams({ grant_type: 'refresh_token', client_id: client.id, refresh_token }));
+		const second = refresh(first.refresh_token);
+		expect(() => refresh(first.refresh_token)).toThrow(OAuthError);
+		expect(authenticate(`Bearer ${second.access_token}`)).toBeDefined();
+		vi.setSystemTime(Date.now() + 5 * 60_000);
+		expect(() => refresh(first.refresh_token)).toThrow(OAuthError);
+		expect(authenticate(`Bearer ${second.access_token}`)).toBeUndefined();
+		expect(() => refresh(second.refresh_token)).toThrow(OAuthError);
 	});
 	it.each([
 		['another address', { redirect_uri: 'https://evil.example' }],

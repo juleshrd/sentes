@@ -51,7 +51,7 @@ You need a server with Docker, a domain name pointing to it, a Garmin or COROS w
 **Just looking?** Run it with made-up data and open http://localhost:3000 (password: `demo-sentes`):
 
 ```sh
-docker run --rm -p 3000:3000 -e DEMO=1 -e LOCALE=en -e ORIGIN=http://localhost:3000 ghcr.io/juleshrd/sentes:stable
+docker run --rm -p 127.0.0.1:3000:3000 -e DEMO=1 -e LOCALE=en -e ORIGIN=http://localhost:3000 ghcr.io/juleshrd/sentes:stable
 ```
 
 ### 1. Start the app
@@ -116,7 +116,7 @@ Everything lives in one SQLite file. To copy it safely:
 docker compose stop sentes && docker compose cp sentes:/data ./backup && docker compose start sentes
 ```
 
-Keep `.env` with the backup: without `SENTES_SECRET`, you will have to connect your watch again.
+Keep a copy of `.env` too, but somewhere else: with both, anyone could use your watch access. Without `SENTES_SECRET`, you only have to connect your watch again. The rest of the database is not encrypted, so protect the backup.
 
 ## Good to know
 
