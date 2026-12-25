@@ -41,13 +41,13 @@ export function messageFor(activity: Activity): Message | null {
 	if (get('select 1 from reward where key = ?', key)) return null;
 
 	const name = session ? typeLabel(session.type) : (sportLabel(activity.sport) ?? t('Activité'));
-	const hasStone = session?.done && (session.actual_min === null || session.actual_min >= MIN_MINUTES);
+	const counts = session?.done && (session.actual_min === null || session.actual_min >= MIN_MINUTES);
 	const tell = isTraining(activity.sport) && connectedClients().length;
 	return {
-		title: hasStone ? t('Activité chargée, viens poser ta pierre !') : t('Activité chargée, viens la voir !'),
+		title: counts ? t('Activité chargée, viens voir tes paliers !') : t('Activité chargée, viens la voir !'),
 		body: tell ? t('{name} : raconte-la à ton assistant tant que c’est frais.', { name }) : t('{name} : elle t’attend dans Sentes.', { name }),
-		// The end of the session, where the stone is laid, opens by itself.
-		path: session ? `/seance/${session.id}${hasStone ? '?fin' : ''}` : `/activite/${activity.id}`
+		// The end of the session, with its levels, opens by itself.
+		path: session ? `/seance/${session.id}${counts ? '?fin' : ''}` : `/activite/${activity.id}`
 	};
 }
 

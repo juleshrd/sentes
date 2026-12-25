@@ -11,7 +11,7 @@
 	const training = $derived(data.sessions.filter((s) => s.type !== 'Repos'));
 	const planned = $derived(data.tomorrow.filter((s) => s.type !== 'Repos'));
 	const tomorrow = $derived(planned.length ? planned : data.tomorrow.slice(0, 1));
-	const { cairn, streak } = $derived(data);
+	const { count, streak } = $derived(data);
 </script>
 
 <div class="cols">
@@ -25,7 +25,7 @@
 				<h2>{t('Bonne nuit')}</h2>
 			{/if}
 		</section>
-		{#each tomorrow as session (session.id)}<Planned label={t('Demain')} {session} quiet />{/each}
+		{#each tomorrow as session (session.id)}<Planned label={t('Demain')} {session} quiet stake={data.stakes[session.id]} />{/each}
 	</div>
 	<div class="col">
 		{#if training.length || data.extra.length || streak || data.steps}
@@ -37,7 +37,7 @@
 							sub={s.done ? [s.km && `${num(s.km, 1)} km`, s.actual_min && duration(s.actual_min * 60), s.rating !== null && t('ressenti {n}/10', { n: exact(s.rating) })].filter(Boolean).join(' · ') : t('Pas encore faite')} />
 					{/each}
 					{#each data.extra as a (a.id)}<LinkRow href="/activite/{a.id}" icon="check" tone="rec" title={a.name} sub="{duration(a.duration_s)} · {t('hors plan')}" />{/each}
-					{#if streak}<LinkRow href="/course#cairns" icon="layers" tone="effort" title={tn(streak.count, '{n} jour de série', '{n} jours de série')} sub={cairn.target ? t('Cairn : {done} pierres sur {total}', { done: cairn.stones.length, total: cairn.target }) : undefined} />{/if}
+					{#if streak}<LinkRow href="/course#paliers" icon="layers" tone="effort" title={tn(streak.count, '{n} jour de série', '{n} jours de série')} sub={count.target ? t('{done} sur {total} séances cette semaine.', { done: count.done, total: count.target }) : undefined} />{/if}
 					{#if data.steps}<LinkRow href="/forme/pas" icon="run" tone="food" title={t('{n} pas', { n: num(data.steps) })} />{/if}
 				</div>
 			</section>

@@ -1,4 +1,5 @@
 import type { SessionType } from '../../types.js';
+import type { Goal } from './skills.js';
 
 /** A planned session, done or not, or an outing that was not planned. */
 export interface Entry {
@@ -20,6 +21,8 @@ export interface Entry {
 	/** On a treadmill the distance is only an estimate. */
 	indoor: boolean;
 	fuel: { planned_gh: number | null; gh: number | null; gut: number | null; symptoms: string[] | null } | null;
+	/** What it asks of each skill. */
+	goals: Goal[];
 }
 
 /** Illness or pain. `end` is null while it lasts. */

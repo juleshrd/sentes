@@ -5,6 +5,6 @@ import { weekToShare } from '#lib/server/rewards/index.js';
 
 export const load = ({ params }) => {
 	const week = isDate(params.semaine) ? weekToShare(weekStart(params.semaine)) : null;
-	if (!week) error(404, t('Aucune pierre posée cette semaine-là.'));
+	if (!week) error(404, t('Aucune séance du plan faite cette semaine-là.'));
 	return { week };
 };

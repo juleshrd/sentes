@@ -1,9 +1,8 @@
 /** Draws an outing as a picture to post: 1080 × 1920 for a story, or a see-through sticker. */
 import { loadMapLibre } from '../map/engine.js';
-import { STONE_COLORS, stack } from '../components/rewards/stones.js';
-import { typeLabel } from '../labels.js';
+import { t } from '../i18n/index.js';
 import { buildBackdrop, groundColour } from '../map/style.js';
-import type { Cairn } from '../rewards.js';
+import { levelsInView, SKILL_LABELS, type Skill } from '../rewards.js';
 import { mercatorY } from '../route.js';
 import type { LinePoint, SessionType, Track } from '../types.js';
 import type { Figure } from './figures.js';
@@ -12,7 +11,7 @@ import { frame } from './privacy.js';
 export type Look =
 	| 'map' | 'night' | 'poster' | 'relief' | 'landscape' | 'photo'
 	| 'sticker' | 'sticker-route' | 'sticker-figures' | 'sticker-card' | 'sticker-relief'
-	| 'cairn' | 'cairn-photo' | 'cairn-sticker';
+	| 'levels' | 'levels-photo' | 'levels-sticker';
 export const isSticker = (look: Look) => look.includes('sticker');
 export const usesPhoto = (look: Look) => look.includes('photo');
 export interface Story {
@@ -30,7 +29,8 @@ export interface Story {
 	/** Show them on the map's card: worth it on hills only. */
 	hilly: boolean;
 	type: SessionType | null;
-	cairn: Cairn | null;
+	/** The levels of the week shown, those it passed marked `fresh`. */
+	skills: Skill[];
 	/** Dark writing on a sticker, for a bright video. */
 	dark: boolean;
 	photo: ImageBitmap | null;
@@ -54,6 +54,11 @@ const CARD = {
 };
 const ACCENT = { map: '#ed682f', night: '#ff915c' };
 const START = '#12805a';
+/** The ground of a poster, by kind of session. */
+const TYPE_COLORS: Record<SessionType, string> = {
+	Repos: '#c9c7c1', Récup: '#8fc4ae', Renfo: '#4a4a55', EF: '#12805a',
+	Qualité: '#5656d0', Escaliers: '#d9a21b', 'Sortie longue': '#c94a12', Course: '#b3203b'
+};
 
 type Ctx = CanvasRenderingContext2D;
 type View = ReturnType<typeof frame> & { cx: number; cy: number };
@@ -326,12 +331,9 @@ function onLandscape(ctx: Ctx, story: Story, logo: HTMLImageElement, view: HTMLI
 	ctx.fillStyle = c.ink;
 	const title = wrap(ctx, story.title, width, 2);
 	let y = title[0] ? text(ctx, title, 90, TOP + 106, 82) : TOP + 20;
-	const cairn = story.look === 'cairn' ? story.cairn : null;
-	if (cairn) {
+	if (story.look === 'levels') {
 		y = row(ctx, story.figures, 90, y + 140, width, 88, c);
-		const size = Math.min(3.7, (1500 - y - 60) / stack(cairn.stones, cairn.target - cairn.stones.length).height);
-		drawCairn(ctx, cairn, WIDTH / 2, 1500, size, 'land');
-		legend(ctx, cairn, 1580);
+		drawLevels(ctx, story.skills, 60, y + 70, WIDTH - 120, 1560 - y - 70, CARD.map);
 		return brand(ctx, logo, 90, BOTTOM + 60, '#ffffff');
 	}
 	const [first, ...others] = story.figures;
@@ -380,10 +382,7 @@ function onPhoto(ctx: Ctx, story: Story, logo: HTMLImageElement) {
 	font(ctx, 34, 520, 0.01);
 	ctx.fillStyle = WHITE.muted;
 	ctx.fillText(wrap(ctx, story.when, width, 1)[0], 90, y);
-	if (story.look === 'cairn-photo' && story.cairn) {
-		const size = Math.min(2.3, 620 / stack(story.cairn.stones, 0).height);
-		return drawCairn(ctx, story.cairn, 90 + 107 * size, y - 90, size, 'photo');
-	}
+	if (story.look === 'levels-photo') return drawLevels(ctx, story.skills, 90, y - 70 - 620, width, 620, CARD.map);
 	if (!story.route.length) return;
 	const fit = frame(story.route, 460, 340);
 	const across = (Math.max(...story.route.flat().map((p) => p[0])) - fit.x) * fit.scale;
@@ -391,9 +390,8 @@ function onPhoto(ctx: Ctx, story: Story, logo: HTMLImageElement) {
 }
 
 function onPoster(ctx: Ctx, story: Story, logo: HTMLImageElement) {
-	// The colour of the stone this session laid on the week's cairn.
-	const ground = STONE_COLORS[story.type ?? 'Sortie longue'];
-	const c = ground === STONE_COLORS.Escaliers || ground === STONE_COLORS.Récup || ground === STONE_COLORS.Repos
+	const ground = TYPE_COLORS[story.type ?? 'Sortie longue'];
+	const c = ground === TYPE_COLORS.Escaliers || ground === TYPE_COLORS.Récup || ground === TYPE_COLORS.Repos
 		? { ink: '#16262c', muted: '#16262cd0' } : { ink: '#fff8ea', muted: '#fff8eadc' };
 	ctx.fillStyle = ground;
 	ctx.fillRect(0, 0, WIDTH, HEIGHT);
@@ -423,21 +421,15 @@ function onPoster(ctx: Ctx, story: Story, logo: HTMLImageElement) {
 	if (story.route.length) {
 		drawRoute(ctx, story, { ...frame(story.route, width - 30, box.bottom - box.top), cx: WIDTH / 2, cy: (box.top + box.bottom) / 2 }, 20, c.ink, null);
 	} else {
-		// Nothing to trace indoors: a small cairn instead.
-		const pile = stack([0.95, 0.62, 0.36, 0.1].map((size, i) => ({ key: `poster-${i}`, type: 'Repos', size })), 0);
-		const size = Math.min(4, (box.bottom - box.top) / pile.height);
-		for (const stone of pile.placed) {
-			ctx.save();
-			ctx.translate(WIDTH / 2 + stone.x * size, (box.top + box.bottom + pile.height * size) / 2 + stone.y * size);
-			ctx.rotate((stone.tilt * Math.PI) / 180);
-			ctx.scale(size, size);
-			ctx.fillStyle = c.ink;
-			ctx.fill(new Path2D(stone.path));
-			// The ground shows between two stones.
-			ctx.strokeStyle = ground;
-			ctx.lineWidth = 2.5;
-			ctx.stroke(new Path2D(stone.path));
-			ctx.restore();
+		// Nothing to trace indoors: steps to climb instead.
+		const tall = Math.min(560, box.bottom - box.top), wide = 150, gap = 18, count = 5;
+		const x = (WIDTH - count * wide - (count - 1) * gap) / 2, foot = (box.top + box.bottom + tall) / 2;
+		ctx.fillStyle = c.ink;
+		for (let i = 0; i < count; i++) {
+			const h = (tall * (i + 1)) / count;
+			ctx.beginPath();
+			ctx.roundRect(x + i * (wide + gap), foot - h, wide, h, 26);
+			ctx.fill();
 		}
 	}
 }
@@ -539,71 +531,48 @@ function onRelief(ctx: Ctx, story: Story, logo: HTMLImageElement) {
 	brand(ctx, logo, left, foot, '#ffffff');
 }
 
-/** The pile, its foot at `y`. Stones still to lay are outlined in a landscape, left out elsewhere. */
-function drawCairn(ctx: Ctx, cairn: Cairn, x: number, y: number, size: number, on: 'land' | 'photo' | 'sticker') {
-	const { placed } = stack(cairn.stones, on === 'land' ? cairn.target - cairn.stones.length : 0);
-	const each = (draw: (stone: (typeof placed)[number], path: Path2D) => void) => {
-		for (const stone of placed) {
-			ctx.save();
-			ctx.translate(x + stone.x * size, y + stone.y * size);
-			ctx.rotate((stone.tilt * Math.PI) / 180);
-			ctx.scale(size, size);
-			draw(stone, new Path2D(stone.path));
-			ctx.restore();
-		}
-	};
-	ctx.lineJoin = ctx.lineCap = 'round';
-	if (on === 'land') {
-		ctx.fillStyle = '#143c4950';
-		ctx.beginPath();
-		ctx.ellipse(x, y + 2 * size, 100 * size, 8 * size, 0, 0, 7);
-		ctx.fill();
-	} else {
-		// A white edge, like a cut-out sticker: dark stones would vanish on a dark picture.
-		each((_, path) => { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 9; ctx.stroke(path); });
-		ctx.shadowColor = 'transparent';
-	}
-	each((stone, path) => {
-		if (stone.ghost) {
-			ctx.fillStyle = '#ffffff40';
-			ctx.fill(path);
-			ctx.setLineDash([4, 5]);
-			ctx.strokeStyle = '#ffffff';
-			ctx.lineWidth = 1.6;
-			ctx.stroke(path);
-			return;
-		}
-		ctx.fillStyle = stone.color;
-		ctx.fill(path);
-		ctx.strokeStyle = '#ffffff52';
-		ctx.lineWidth = 3;
-		ctx.stroke(new Path2D(stone.shine));
-	});
-}
-
-/** Which colour is which kind of session, three to a line. */
-function legend(ctx: Ctx, cairn: Cairn, y: number) {
-	const types = [...new Set(cairn.stones.map((s) => s.type))];
-	const dot = 24, gap = 44;
-	font(ctx, 31, 600, 0.01);
-	const widthOf = (type: SessionType) => dot + 12 + ctx.measureText(typeLabel(type)).width;
-	for (let i = 0; i < types.length; i += 3) {
-		const line = types.slice(i, i + 3);
-		let x = (WIDTH - line.reduce((sum, t) => sum + widthOf(t), gap * (line.length - 1))) / 2;
-		for (const type of line) {
+/** The levels on a card, as in the app: passed in green, passed this week in orange, the next one outlined. */
+function drawLevels(ctx: Ctx, skills: Skill[], x: number, y: number, width: number, height: number, c: (typeof CARD)['map']) {
+	const pad = 34, gap = 14, names = 84;
+	const dark = c === CARD.night;
+	ctx.fillStyle = c.card;
+	ctx.beginPath();
+	ctx.roundRect(x, y, width, height, 52);
+	ctx.fill();
+	ctx.shadowColor = 'transparent';
+	const column = (width - 2 * pad - gap * (skills.length - 1)) / skills.length;
+	const centred = (lines: string[], middle: number, first: number, leading: number) =>
+		lines.forEach((line, i) => ctx.fillText(line, middle - ctx.measureText(line).width / 2, first + i * leading));
+	skills.forEach((skill, k) => {
+		const left = x + pad + k * (column + gap), middle = left + column / 2;
+		const { levels } = levelsInView(skill);
+		const next = skill.levels.find((l) => !l.passed);
+		const room = height - 2 * pad - names + 10;
+		const tall = (room - gap * (levels.length - 1)) / levels.length;
+		levels.forEach((level, i) => {
+			const top = y + pad + room - (i + 1) * tall - i * gap;
 			ctx.beginPath();
-			ctx.arc(x + dot / 2, y - 11, dot / 2, 0, 7);
-			ctx.fillStyle = STONE_COLORS[type];
+			ctx.roundRect(left, top, column, tall, 24);
+			ctx.fillStyle = level.fresh ? ACCENT.map : level.passed ? (dark ? '#4cc596' : '#0b755b') : level === next ? c.card : c.soft;
 			ctx.fill();
-			ctx.strokeStyle = '#ffffff';
-			ctx.lineWidth = 2.5;
-			ctx.stroke();
-			ctx.fillStyle = '#ffffff';
-			ctx.fillText(typeLabel(type), x + dot + 12, y);
-			x += widthOf(type) + gap;
-		}
-		y += 48;
-	}
+			if (level === next) {
+				ctx.strokeStyle = ACCENT[dark ? 'night' : 'map'];
+				ctx.lineWidth = 5;
+				ctx.stroke();
+			}
+			ctx.fillStyle = level.fresh || (level.passed && dark) ? '#1d0b03' : level.passed ? '#ffffff' : level === next ? c.effort : c.muted;
+			font(ctx, 31, 640, 0.02);
+			const lines = wrap(ctx, level.label, column - 14, tall > 120 ? 2 : 1);
+			const block = (lines.length - 1) * 34 + (level.unit ? 32 : 0);
+			const first = top + tall / 2 - block / 2 + 11;
+			centred(lines, middle, first, 34);
+			font(ctx, 26, 520, 0.01);
+			if (level.unit) centred(wrap(ctx, level.unit, column - 10, 1), middle, first + (lines.length - 1) * 34 + 32, 0);
+		});
+		ctx.fillStyle = c.ink;
+		font(ctx, 28, 620, 0.015);
+		centred(wrap(ctx, t(SKILL_LABELS[skill.key]), column, 2), middle, y + height - pad - names + 50, 32);
+	});
 }
 
 /** Stickers: see-through, and cropped to what they hold, so that they are easy to place. */
@@ -622,12 +591,11 @@ function onNothing(ctx: Ctx, story: Story, logo: HTMLImageElement) {
 	const tall = fit ? (Math.max(...story.route.flat().map((p) => mercatorY(p[1]))) - fit.y) * fit.scale * 2 : 0;
 	const route = () => { if (fit) drawRoute(ctx, story, { ...fit, cx: WIDTH / 2, cy: 40 + tall / 2 }, 16, ACCENT.night, null); };
 
-	if (story.look === 'cairn-sticker' && story.cairn) {
-		const size = 3.4, height = stack(story.cairn.stones, 0).height * size;
-		start(WIDTH, height + 60 + (figures.length ? 220 : 40) + 90);
-		drawCairn(ctx, story.cairn, WIDTH / 2, height + 40, size, 'sticker');
+	if (story.look === 'levels-sticker') {
+		start(WIDTH, 40 + 640 + (figures.length ? 220 : 40) + 90);
+		drawLevels(ctx, story.skills, 40, 30, WIDTH - 80, 640, CARD[story.dark ? 'night' : 'map']);
 		ctx.shadowColor = story.dark ? '#ffffff80' : '#00000059';
-		row(ctx, figures, 40, height + 180, WIDTH - 80, 92, c, true);
+		row(ctx, figures, 40, 815, WIDTH - 80, 92, c, true);
 		signature(ctx.canvas.height - 50);
 	} else if (story.look === 'sticker-route') {
 		start(WIDTH, 40 + tall + 140);
@@ -711,7 +679,7 @@ export interface Drawing { type: 'image/png' | 'image/jpeg'; missingMap: boolean
  */
 export async function drawStory(canvas: HTMLCanvasElement, story: Story, current: () => boolean, { sketch = false } = {}): Promise<Drawing | null> {
 	const [logo, view] = await Promise.all([
-		icon(), story.look === 'landscape' || story.look === 'cairn' ? ridges() : null,
+		icon(), story.look === 'landscape' || story.look === 'levels' ? ridges() : null,
 		...[520, 680].map((weight) => document.fonts.load(`${weight} 60px 'Inter Variable'`, 'Aé0'))
 	] as [Promise<HTMLImageElement>, Promise<HTMLImageElement> | null]);
 	if (!current()) return null;

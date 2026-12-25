@@ -3,4 +3,4 @@
 	let { data } = $props();
 </script>
 
-<Studio week={data.week} back="/course#cairns" />
+<Studio week={data.week} back="/course#paliers" />

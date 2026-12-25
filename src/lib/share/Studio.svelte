@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { t } from '#lib/i18n/index.js';
+	import { t, tn } from '#lib/i18n/index.js';
 	import { afterNavigate } from '$app/navigation';
 	import Icon from '#lib/components/Icon.svelte';
 	import { capitalize, dayMonth, longDate } from '#lib/dates.js';
-	import type { Cairn } from '#lib/rewards.js';
+	import type { Skill } from '#lib/rewards.js';
 	import type { Activity, LinePoint, SessionType, Track } from '#lib/types.js';
 	import { defaultFigures, figuresOf, figuresOfWeek, isHilly, MOST_FIGURES, type Total } from './figures.js';
 	import { withoutEnds } from './privacy.js';
@@ -11,26 +11,29 @@
 
 	interface Props {
 		outing?: { activity: Activity; title: string; type: SessionType | null; line: LinePoint[] | null; track: Track | null } | null;
-		week?: { cairn: Cairn; total: Total } | null;
+		week?: { start: string; skills: Skill[]; total: Total } | null;
 		/** Where to go back to when the page was opened directly. */
 		back: string;
 	}
 	let { outing = null, week = null, back }: Props = $props();
-	type Tab = 'story' | 'sticker' | 'cairn';
+	type Tab = 'story' | 'sticker' | 'levels';
 
 	let canvas: HTMLCanvasElement;
 	let picker: HTMLInputElement;
 	const thumbnails = $state<Partial<Record<Look, HTMLCanvasElement>>>({});
-	const weekTitle = () => (week?.cairn.complete ? t('Cairn terminé') : t('Mon cairn de la semaine'));
+	const weekTitle = () => {
+		const passed = week?.skills.flatMap((s) => s.levels.filter((l) => l.fresh)).length ?? 0;
+		return passed ? tn(passed, '{n} palier de plus', '{n} paliers de plus') : t('Mes paliers');
+	};
 	// svelte-ignore state_referenced_locally -- starting points the runner then edits
-	const titles = $state({ outing: outing?.title ?? '', cairn: weekTitle() });
+	const titles = $state({ outing: outing?.title ?? '', levels: weekTitle() });
 	// svelte-ignore state_referenced_locally
-	const chosen = $state<{ outing: string[]; cairn: string[] }>({
+	const chosen = $state<{ outing: string[]; levels: string[] }>({
 		outing: outing ? defaultFigures(outing.activity) : [],
-		cairn: ['sessions', week?.total.distance_m ? 'distance' : 'gain', 'duration']
+		levels: ['sessions', week?.total.distance_m ? 'distance' : 'gain', 'duration']
 	});
 	// svelte-ignore state_referenced_locally
-	let tab = $state<Tab>(outing ? 'story' : 'cairn');
+	let tab = $state<Tab>(outing ? 'story' : 'levels');
 	const picked = $state<Partial<Record<Tab, Look>>>({});
 	let hideEnds = $state(true);
 	let dark = $state(false);
@@ -51,28 +54,28 @@
 		const heights = outing?.track?.points.map((p) => p[1]) ?? [];
 		return heights.length > 20 && Math.max(...heights) - Math.min(...heights) >= 15;
 	});
-	const tabs = $derived<[Tab, string][]>([['story', 'Story'], ['sticker', 'Stickers'], ...(week ? [['cairn', 'Cairn']] as [Tab, string][] : [])]);
+	const tabs = $derived<[Tab, string][]>([['story', 'Story'], ['sticker', 'Stickers'], ...(week ? [['levels', t('Paliers')]] as [Tab, string][] : [])]);
 	/** A short outing can stay entirely within the hidden area: then there is no map to show. */
 	const looks = $derived.by((): [Look, string][] => {
 		const routed = route.length > 0;
 		const list: [Look, string, boolean][] = {
 			story: [['map', t('Carte'), routed], ['poster', t('Affiche'), true], ['relief', t('Relief'), relief], ['landscape', t('Paysage'), true], ['night', t('Nuit'), routed], ['photo', t('Photo'), true]],
 			sticker: [['sticker', routed ? t('Complet') : t('Ligne'), true], ['sticker-card', t('Étiquette'), true], ['sticker-route', t('Tracé'), routed], ['sticker-figures', t('Chiffres'), true], ['sticker-relief', t('Relief'), relief]],
-			cairn: [['cairn', t('Paysage'), true], ['cairn-photo', t('Photo'), true], ['cairn-sticker', t('Sticker'), true]]
+			levels: [['levels', t('Paysage'), true], ['levels-photo', t('Photo'), true], ['levels-sticker', t('Sticker'), true]]
 		}[tab] as [Look, string, boolean][];
 		return list.filter(([, , fits]) => fits).map(([key, label]) => [key, label]);
 	});
 	const shown = $derived(looks.find(([key]) => key === picked[tab])?.[0] ?? looks[0][0]);
-	const subject = $derived(tab === 'cairn' ? 'cairn' : 'outing');
-	const available = $derived(tab === 'cairn' ? (week ? figuresOfWeek(week.total) : []) : outing ? figuresOf(outing.activity) : []);
+	const subject = $derived(tab === 'levels' ? 'levels' : 'outing');
+	const available = $derived(tab === 'levels' ? (week ? figuresOfWeek(week.total) : []) : outing ? figuresOf(outing.activity) : []);
 	const figures = $derived(available.filter((f) => chosen[subject].includes(f.key)));
 	const titled = $derived(!isSticker(shown) || shown === 'sticker-card');
-	const when = $derived(subject === 'cairn' && week
-		? t('Semaine du {date}', { date: dayMonth(week.cairn.start) })
+	const when = $derived(subject === 'levels' && week
+		? t('Semaine du {date}', { date: dayMonth(week.start) })
 		: outing ? [capitalize(longDate(outing.activity.date)), outing.activity.place].filter(Boolean).join(' · ') : '');
 	const story = $derived<Omit<Story, 'look'>>({
 		title: titles[subject], when, figures, route, photo, focus, dark, ends: !hideEnds && route.length > 0,
-		track: outing?.track ?? null, hilly: outing ? isHilly(outing.activity) : false, type: outing?.type ?? null, cairn: week?.cairn ?? null
+		track: outing?.track ?? null, hilly: outing ? isHilly(outing.activity) : false, type: outing?.type ?? null, skills: week?.skills ?? []
 	});
 
 	$effect(() => {
@@ -84,7 +87,7 @@
 
 	$effect(() => {
 		const wanted = { ...story, look: shown };
-		const name = `sentes-${subject === 'cairn' ? `cairn-${week?.cairn.start}` : outing?.activity.date}`;
+		const name = `sentes-${subject === 'levels' ? `${t('paliers')}-${week?.start}` : outing?.activity.date}`;
 		let stale = false;
 		file = null;
 		message = '';
@@ -241,7 +244,7 @@
 				{/each}
 			</fieldset>
 		{/if}
-		{#if line && tab !== 'cairn'}
+		{#if line && tab !== 'levels'}
 			<label class="switch">
 				<span>{t('Masquer le départ et l’arrivée')}<span class="small muted">{t('Pour ne pas montrer où tu habites.')}</span></span>
 				<input type="checkbox" role="switch" bind:checked={hideEnds} />

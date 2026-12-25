@@ -8,13 +8,13 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import LinkRow from '#lib/components/LinkRow.svelte';
 	import Ring from '#lib/components/Ring.svelte';
-	import Cairn from '#lib/components/rewards/Cairn.svelte';
+	import LevelBars from '#lib/components/rewards/LevelBars.svelte';
 	import VersionLine from '#lib/components/VersionLine.svelte';
 	import { unlock } from '#lib/components/rewards/audio.js';
 	import Done from './Done.svelte';
 	import Evening from './Evening.svelte';
 	import Morning from './Morning.svelte';
-	import type { Reward } from '#lib/rewards.js';
+	import { levelText, upcoming, type Reward } from '#lib/rewards.js';
 	import type SessionEnd from '#lib/components/rewards/SessionEnd.svelte';
 
 	let { data } = $props();
@@ -35,6 +35,7 @@
 	const day = $derived(data.day);
 	const week = $derived(data.week);
 	const streak = $derived(data.streak);
+	const levels = $derived(upcoming(data.skills));
 	const lastSync = $derived(data.sync.at ? new Date(data.sync.at).toLocaleTimeString(region(), { hour: '2-digit', minute: '2-digit' }) : null);
 	const status = $derived(streak?.days.find(d => d.date === data.date)?.status);
 	const percent = $derived(week.planned_min ? Math.round((week.done_min / week.planned_min) * 100) : null);
@@ -130,12 +131,12 @@
 {#snippet weekCard()}
 	{#if streak || week.sessions.length || week.km}
 		<section class="card week" style="--o: 2">
-			<a class="streak" href="/course#cairns">
-				{#if data.cairn.target}<span class="cairn"><Cairn cairn={data.cairn} /></span>{/if}
+			<a class="streak" href="/course#paliers">
+				{#if data.skills.length}<LevelBars skills={data.skills} />{/if}
 				<span>
 					<strong>{streak ? tn(streak.count, '{n} jour de série', '{n} jours de série') : t('Cette semaine')}</strong>
 					{#if streak}<span class="small muted">{status === 'paused' ? t('Série en pause') : status === 'rest' ? t('Le repos compte aussi') : t('Prochain cap à {n} jours', { n: streak.next })}</span>{/if}
-					{#if data.cairn.target}<span class="small muted">{data.cairn.complete ? t('Cairn terminé') : t('Cairn : {done} pierres sur {total}', { done: data.cairn.stones.length, total: data.cairn.target })}</span>{/if}
+					{#if levels.length}<span class="small muted">{t('Prochain palier : {level}, {day}', { level: levelText(levels[0]), day: levels[0].date === data.date ? t('aujourd’hui') : weekdayDay(levels[0].date) })}</span>{/if}
 				</span>
 				<Icon name="next" size={19} />
 			</a>
@@ -177,6 +178,7 @@
 						</ul>
 					{:else if s.detail}<p class="detail">{s.detail}</p>{/if}
 					{#if s.planned_gh}<p>{t('{n} g/h de glucides', { n: s.planned_gh })}</p>{/if}
+					{#if !s.done && data.stakes[s.id]}<p class="stake">{data.stakes[s.id]}</p>{/if}
 					{#if s.type !== 'Repos'}<a class="btn" href="/seance/{s.id}">{t('Préparer ma séance')}</a>{/if}
 				</section>
 			{:else if data.hasPlan}
@@ -236,6 +238,7 @@
 	li { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-top: 1px solid light-dark(#1729361c, #ffffff24); }
 	li :last-child { text-align: right; }
 	.detail { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+	.stake { font-weight: 640; }
 	.rings { display: flex; gap: 6px; }
 	.rings a { flex: 1; min-width: 0; }
 	.summary { padding-top: 13px; border-top: 1px solid var(--line); }
@@ -244,7 +247,6 @@
 	.streak > :nth-last-child(2) { flex: 1; min-width: 0; }
 	.streak strong { display: block; font-size: 17px; font-weight: 620; letter-spacing: -0.025em; }
 	.streak .small { display: block; }
-	.cairn { flex: none; width: 64px; height: 64px; }
 	.weekdays { display: grid; grid-template-columns: repeat(7, 1fr); margin: 0 -8px; }
 	.weekdays a { display: grid; justify-items: center; gap: 5px; padding: 4px 0; font-size: 13px; color: var(--muted); border-radius: 9px; }
 	.weekdays span { width: 32px; height: 32px; display: grid; place-items: center; font-size: 15px; font-weight: 550; border-radius: 50%; }

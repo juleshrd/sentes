@@ -1,5 +1,6 @@
 /** Made-up data for screenshots, tests and trying the app out (DEMO=1). Nobody's real figures. */
 import { addDays, today, weekStart } from '../dates.js';
+import { duration } from '../format.js';
 import { locale } from '../i18n/index.js';
 import type { Activity } from '../types.js';
 import { buildTrack } from './climbs.js';
@@ -52,13 +53,16 @@ function hillyRun(minutes: number, rand: () => number): Sample[] {
 	return samples;
 }
 
+/** Longer by a quarter of an hour each week, up to three hours. */
+const longRun = (week: number) => Math.min(180, 75 + week * 15);
+
 const TEMPLATE: ((week: number) => Omit<SessionInput, 'date'>)[] = [
-	() => ({ type: 'Renfo', title: say('Gainage', 'Core'), planned_min: 25, blocks: [{ kind: 'strength', label: say('Gainage', 'Core'), circuit: say('Gainage', 'Core'), reps: 3 }] }),
-	(w) => ({ type: 'Qualité', title: `${4 + w} × 4 min ${say('au seuil', 'threshold')}`, planned_min: 60, blocks: [{ kind: 'warmup', label: say('Échauffement', 'Warm-up'), minutes: 20 }, { kind: 'interval', label: say('Seuil', 'Threshold'), reps: 4 + w, minutes: 4, rest_min: 2, intensity: say('seuil', 'threshold') }, { kind: 'cooldown', label: say('Retour au calme', 'Cool-down'), minutes: 10 }] }),
+	(w) => ({ type: 'Renfo', title: say('Gainage', 'Core'), planned_min: 25, blocks: [{ kind: 'strength', label: say('Gainage', 'Core'), circuit: say('Gainage', 'Core'), reps: Math.min(4, 2 + Math.floor(w / 2)) }] }),
+	(w) => ({ type: 'Qualité', title: `${Math.min(9, 4 + w)} × 4 min ${say('au seuil', 'threshold')}`, planned_min: 60, blocks: [{ kind: 'warmup', label: say('Échauffement', 'Warm-up'), minutes: 20 }, { kind: 'interval', label: say('Seuil', 'Threshold'), reps: Math.min(9, 4 + w), minutes: 4, rest_min: 2, intensity: say('seuil', 'threshold') }, { kind: 'cooldown', label: say('Retour au calme', 'Cool-down'), minutes: 10 }] }),
 	() => ({ type: 'EF', title: say('Endurance 45 min', 'Easy 45 min'), planned_min: 45, detail: say('Tu dois pouvoir parler en phrases complètes.', 'You should be able to talk in full sentences.') }),
-	() => ({ type: 'Escaliers', title: say('10 montées d’escaliers', '10 stair climbs'), planned_min: 55, blocks: [{ kind: 'easy', label: say('Rejoindre les escaliers', 'Run to the stairs'), minutes: 20 }, { kind: 'climbs', label: say('Montées 2 par 2', 'Climbs, two steps at a time'), reps: 5 }, { kind: 'climbs', label: say('Montées 1 par 1, pieds rapides', 'Climbs, one step at a time, quick feet'), reps: 5 }, { kind: 'cooldown', label: say('Retour', 'Run home'), minutes: 15 }] }),
+	(w) => ({ type: 'Escaliers', title: `${2 * Math.min(8, 3 + w)} ${say('montées d’escaliers', 'stair climbs')}`, planned_min: 55, blocks: [{ kind: 'easy', label: say('Rejoindre les escaliers', 'Run to the stairs'), minutes: 20 }, { kind: 'climbs', label: say('Montées 2 par 2', 'Climbs, two steps at a time'), reps: Math.min(8, 3 + w) }, { kind: 'climbs', label: say('Montées 1 par 1, pieds rapides', 'Climbs, one step at a time, quick feet'), reps: Math.min(8, 3 + w) }, { kind: 'cooldown', label: say('Retour', 'Run home'), minutes: 15 }] }),
 	() => ({ type: 'Repos', title: say('Repos complet', 'Full rest') }),
-	(w) => ({ type: 'Sortie longue', title: w < 4 ? say('Sortie longue 1 h 45', 'Long run 1h45') : say('Sortie longue 2 h 30', 'Long run 2h30'), planned_min: w < 4 ? 105 : 150, planned_gh: Math.min(80, 40 + w * 10), fuel_plan: say('Boisson 1:0.8, une gorgée toutes les 15 min', '1:0.8 drink, a sip every 15 min') }),
+	(w) => ({ type: 'Sortie longue', title: `${say('Sortie longue', 'Long run')} ${duration(longRun(w) * 60)}`, planned_min: longRun(w), planned_gh: Math.min(80, 40 + w * 10), fuel_plan: say('Boisson 1:0.8, une gorgée toutes les 15 min', '1:0.8 drink, a sip every 15 min') }),
 	() => ({ type: 'EF', title: say('Endurance 40 min', 'Easy 40 min'), planned_min: 40 })
 ];
 

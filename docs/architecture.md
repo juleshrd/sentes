@@ -14,7 +14,7 @@ One SvelteKit app, one SQLite file, one container. The MCP server and its OAuth 
 | `src/lib/server/zones.ts`, `wake.ts` | Heart-rate zones from the watch, wake-up target |
 | `src/lib/server/circuits.ts`, `src/lib/exercises.ts` | Strength circuits, illustrated exercises |
 | `src/lib/server/routes.ts`, `src/lib/map` | GPS tracks, GPX export, map style |
-| `src/lib/server/rewards` | Cairn, streak and session facts ([rules](recompenses.md), in French) |
+| `src/lib/server/rewards` | Levels, streak and session facts ([rules](recompenses.md), in French) |
 | `src/lib/share` | Images to share, hiding the start and finish |
 | `src/lib/server/push.ts`, `notices.ts` | Web Push, and when to announce an activity |
 | `src/lib/server/version.ts` | Version, what's new, daily check for updates ([how updates work](updates.md)) |

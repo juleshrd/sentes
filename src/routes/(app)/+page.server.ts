@@ -7,7 +7,9 @@ import { connectedClients } from '#lib/server/oauth.js';
 import { knownSteps, overview } from '#lib/server/overview.js';
 import { pendingProposals } from '#lib/server/plan.js';
 import { rewardsOn } from '#lib/server/rewards/index.js';
+import { levelText, upcoming } from '#lib/rewards.js';
 import { shapesOf } from '#lib/server/routes.js';
+import { tn } from '#lib/i18n/index.js';
 import { hasPlan, sessionsBetween } from '#lib/server/sessions.js';
 import { versionNews } from '#lib/server/version.js';
 import { wakeTarget } from '#lib/server/wake.js';
@@ -52,6 +54,12 @@ export const load = () => {
 	const moment = momentOf({
 		now: now.getHours() * 60 + now.getMinutes(), done: latest !== null, ended: latest?.ended ?? null, slept: !!day?.sleep_s, wake
 	});
+	const rewards = rewardsOn(date);
+	/** The levels within reach of each session to come, by session. */
+	const stakes: Record<number, string> = {};
+	for (const [key, levels] of Map.groupBy(upcoming(rewards.skills), (l) => l.session)) {
+		stakes[Number(key.slice(1))] = tn(levels.length, 'Palier à valider : {levels}', 'Paliers à valider : {levels}', { levels: levels.map(levelText).join(', ') });
+	}
 	// Activity records and full history belong to the detail screens.
 	return {
 		date, moment, latest,
@@ -68,7 +76,7 @@ export const load = () => {
 			({ id, type, done, title, detail, planned_min, planned_gh, actual_min, blocks, km, rating })),
 		extra: extra.map(({ id, name, duration_s }) => ({ id, name, duration_s })),
 		races: races.map(({ id, name, date, distance_km, main, in_days }) => ({ id, name, date, distance_km, main, in_days })),
-		...rewardsOn(date),
+		...rewards, stakes,
 		hasPlan: hasPlan(),
 		assistants: connectedClients().length,
 		proposals: pendingProposals().length,
