@@ -249,12 +249,28 @@ export function authenticate(header: string | null): AuthenticatedClient | undef
 	return { id: found.id, name: found.name, scopes: intersect(storedScopes(found.client_scope), storedScopes(found.grant_scope)) };
 }
 
-export const connectedClients = () =>
-	all<{ id: string; name: string; used_at: number; scope: string | null }>(
-		`select c.id, c.name, max(t.used_at) used_at, cs.scope from oauth_client c join oauth_token t on t.client_id = c.id
+export const connectedClients = () => {
+	const rows = all<{ id: string; name: string; used_at: number; client_scope: string | null; grant_scope: string | null }>(
+		`select c.id, c.name, t.used_at, cs.scope client_scope, gs.scope grant_scope from oauth_client c
+		 join oauth_token t on t.client_id = c.id
 		 left join oauth_client_scope cs on cs.client_id = c.id
-		 where t.expires_at > ? group by c.id order by used_at desc`, Date.now()
-	).map(({ scope, ...client }) => ({ ...client, scopes: storedScopes(scope) }));
+		 left join oauth_grant_scope gs on gs.grant_id = t.grant_id
+		 where t.expires_at > ? order by t.used_at desc`, Date.now()
+	);
+	const clients = new Map<string, { id: string; name: string; used_at: number; scopes: Scope[]; effectiveScopes: Scope[] }>();
+	for (const row of rows) {
+		const scopes = storedScopes(row.client_scope);
+		const effective = intersect(scopes, storedScopes(row.grant_scope));
+		const known = clients.get(row.id);
+		if (known) {
+			known.used_at = Math.max(known.used_at, row.used_at);
+			known.effectiveScopes = SCOPES.filter((scope) => known.effectiveScopes.includes(scope) || effective.includes(scope));
+		} else {
+			clients.set(row.id, { id: row.id, name: row.name, used_at: row.used_at, scopes, effectiveScopes: effective });
+		}
+	}
+	return [...clients.values()];
+};
 
 export function setClientScopes(clientId: string, value: unknown): boolean {
 	let scopes: Scope[];

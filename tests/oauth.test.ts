@@ -66,6 +66,7 @@ describe('scopes and refresh reuse', () => {
 		const { client, request } = ask({ scope: 'read' });
 		const first = swap(client.id, codeOf(approve(request(), ORIGIN)));
 		expect(authenticate(`Bearer ${first.access_token}`)?.scopes).toEqual(['read']);
+		expect(connectedClients()[0]).toMatchObject({ scopes: ['read', 'write', 'delete'], effectiveScopes: ['read'] });
 		const second = refreshToken(client.id, first.refresh_token);
 		expect(second.scope).toBe('read');
 		expect(authenticate(`Bearer ${second.access_token}`)?.scopes).toEqual(['read']);
@@ -78,7 +79,7 @@ describe('scopes and refresh reuse', () => {
 		expect(authenticate(`Bearer ${tokens.access_token}`)?.scopes).toEqual(['read']);
 		expect(setClientScopes(client.id, 'read write')).toBe(true);
 		expect(authenticate(`Bearer ${tokens.access_token}`)?.scopes).toEqual(['read', 'write']);
-		expect(connectedClients()[0].scopes).toEqual(['read', 'write']);
+		expect(connectedClients()[0]).toMatchObject({ scopes: ['read', 'write'], effectiveScopes: ['read', 'write'] });
 		expect(setClientScopes(client.id, 'admin')).toBe(false);
 	});
 

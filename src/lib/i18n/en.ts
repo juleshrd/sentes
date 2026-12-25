@@ -623,6 +623,8 @@ export default {
 	'Permissions invalides.': 'Invalid permissions.',
 	'Permissions enregistrées.': 'Permissions saved.',
 	'La lecture seule masque les outils qui modifient ou suppriment tes données.': 'Read only hides the tools that change or delete your data.',
+	'Accès actuel : {scopes}': 'Current access: {scopes}',
+	'Pour élargir les droits d’un jeton, reconnecte l’assistant.': 'To expand a token’s rights, reconnect the assistant.',
 	'Copier l’adresse MCP': 'Copy the MCP address',
 	'Revoir l’installation et le message': 'See the setup and the message again',
 	'Recevoir mon point du matin': 'Get my morning check-in',
