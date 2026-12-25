@@ -11,7 +11,7 @@ Typical trigger: “Session done, 8/10, heavy legs at the start”.
 
 `get_today` gives the planned session, what the watch recorded, last night and the pains being followed. For a session on another day, use `get_plan`. For climbs and zones, `get_activity`.
 
-`get_today` fetches anything new from the watch account when you call it if the connector has write permission. With read-only permission, it only returns data already synced. The runner often talks to you while walking, right after the effort:
+`get_today` fetches anything new from the watch account when you call it. The runner often talks to you while walking, right after the effort:
 
 - They are dictating: answer in two or three sentences, without a table.
 - The run has not arrived yet? Save how it felt straight away, while it is fresh. The figures will fill in by themselves once the watch has synced. Do not ask for distance or duration. If needed, remind them to save the activity on their watch, with the phone nearby.

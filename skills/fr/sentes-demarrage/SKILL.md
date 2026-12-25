@@ -47,7 +47,7 @@ Enregistre chaque réponse à part avec `remember`, dans la bonne catégorie : t
 - Donne à chaque semaine une phase et un objectif en quelques mots.
 - Sur les sorties longues, ajoute `planned_gh` si le coureur entraîne sa nutrition (voir le skill `sentes-nutrition`).
 
-Présente les grandes lignes dans la conversation : phases, semaine type, sorties longues clés. Ajuste, puis envoie le tout avec `propose_plan_change`. Pour un plan long, envoie-le par lots en repassant le même `proposal_id`, puis relis le tout avec `get_plan_proposal` : semaines manquantes, doublons, charge de chaque semaine. N'appelle `decide_plan_change` qu'après un oui clair. Si le connecteur n'a pas la permission de suppression, laisse la proposition en attente pour que le coureur la traite dans l'app.
+Présente les grandes lignes dans la conversation : phases, semaine type, sorties longues clés. Ajuste, puis envoie le tout avec `propose_plan_change`. Pour un plan long, envoie-le par lots en repassant le même `proposal_id`, puis relis le tout avec `get_plan_proposal` : semaines manquantes, doublons, charge de chaque semaine. N'appelle `decide_plan_change` qu'après un oui clair.
 
 ## 5. Installer l'habitude
 

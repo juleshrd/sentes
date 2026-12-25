@@ -1,14 +1,17 @@
 version: 2
+# One pull request a month per ecosystem, on the branch where work happens.
 updates:
   - package-ecosystem: npm
     directory: /
-    schedule:
-      interval: weekly
+    target-branch: experimental
+    schedule: { interval: monthly }
+    groups: { npm: { patterns: ['*'] } }
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: weekly
+    target-branch: experimental
+    schedule: { interval: monthly }
+    groups: { actions: { patterns: ['*'] } }
   - package-ecosystem: docker
     directory: /
-    schedule:
-      interval: weekly
+    target-branch: experimental
+    schedule: { interval: monthly }

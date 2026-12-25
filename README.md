@@ -72,7 +72,7 @@ docker compose --profile https up -d
 docker compose logs sentes
 ```
 
-The log prints a first-launch path, `/accueil?code=…`: open it on your domain and choose a password. A generated code expires after 15 minutes; a new one is printed when the app needs it.
+The log prints a first-launch path, `/accueil?code=…`: open it on your domain and choose a password.
 
 The `https` profile runs [Caddy](https://caddyserver.com), which gets a certificate for you and needs ports 80 and 443. Already have a reverse proxy, or a platform like Coolify? Leave the profile out and send traffic to port 3000. HTTPS is required either way, because assistants refuse to connect without it.
 
@@ -85,7 +85,7 @@ Either way, the access is stored encrypted on your server.
 
 ### 3. Connect your assistant
 
-Add `https://your-domain/mcp` as a custom connector, sign in to Sentes and accept. The app shows the steps for each assistant. In Settings, each connector can be read-only, read/write, or full access; you can also cut its access at any time.
+Add `https://your-domain/mcp` as a custom connector, sign in to Sentes and accept. The app shows the steps for each assistant, and you can cut the access in the settings at any time.
 
 ### 4. Say hello
 
@@ -116,13 +116,7 @@ Everything lives in one SQLite file. To copy it safely:
 docker compose stop sentes && docker compose cp sentes:/data ./backup && docker compose start sentes
 ```
 
-Keep `.env` **separate** from the database backup. You need both to restore watch access, but storing them together would let anyone who finds the backup decrypt the watch credentials in it. Without `SENTES_SECRET`, you will have to connect your watch again. Health data and GPS traces are not encrypted in SQLite: encrypt the backup and keep it off-site.
-
-### Secure the VPS
-
-The person hosting Sentes operates the machine: update the OS, Docker and Sentes, use SSH keys, expose only ports 80 and 443, keep port 3000 on loopback, and watch disk space and logs. Never set `DEMO=1` on a public origin. Production startup requires a valid `ORIGIN`, with HTTPS on a public origin.
-
-Compose reads the client address appended by the reverse proxy in `X-Forwarded-For`, with `XFF_DEPTH=1`. A custom proxy must append the immediate client's address to that header. Set `ADDRESS_HEADER` empty only when the app is reached without a reverse proxy; do not expose it directly with proxy headers enabled.
+Keep a copy of `.env` too, but somewhere else: with both, anyone could use your watch access. Without `SENTES_SECRET`, you only have to connect your watch again. The rest of the database is not encrypted, so protect the backup.
 
 ## Good to know
 

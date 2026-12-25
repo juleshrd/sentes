@@ -47,7 +47,7 @@ Save each answer separately with `remember`, in the right category: every later 
 - Give each week a phase and a goal in a few words.
 - On long runs, add `planned_gh` if the runner is training their gut (see the `sentes-nutrition` skill).
 
-Present the outline in the conversation: phases, a typical week, the key long runs. Adjust, then send it all with `propose_plan_change`. For a long plan, send it in batches with the same `proposal_id`, then read it all back with `get_plan_proposal`: missing weeks, duplicates, the load of each week. Call `decide_plan_change` only after a clear yes. If the connector lacks delete permission, leave the proposal pending for the runner to decide in the app.
+Present the outline in the conversation: phases, a typical week, the key long runs. Adjust, then send it all with `propose_plan_change`. For a long plan, send it in batches with the same `proposal_id`, then read it all back with `get_plan_proposal`: missing weeks, duplicates, the load of each week. Call `decide_plan_change` only after a clear yes.
 
 ## 5. Build the habit
 

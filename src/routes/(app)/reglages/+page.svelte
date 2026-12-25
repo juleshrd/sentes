@@ -55,23 +55,11 @@
 			<div class="rows">
 				{#each data.assistants as a (a.id)}
 					<div class="row">
-						<span><span class="strong">{a.name}</span><span class="small muted">{t('vu le {date}', { date: when(a.used_at) })}</span><span class="small muted">{t('Accès actuel : {scopes}', { scopes: a.effectiveScopes.join(', ') || t('aucun') })}</span></span>
-						<form method="post" action="?/assistant_scope" {@attach enhance()}>
-							<input type="hidden" name="id" value={a.id} />
-							<select name="scope" value={a.scopes.join(' ')} aria-label={t('Permissions de {name}', { name: a.name })}>
-								<option value="read">{t('Lecture seule')}</option>
-								<option value="read write">{t('Lecture et écriture')}</option>
-								<option value="read write delete">{t('Accès complet')}</option>
-							</select>
-							<button class="btn plain">{t('Enregistrer')}</button>
-						</form>
+						<span><span class="strong">{a.name}</span><span class="small muted">{t('vu le {date}', { date: when(a.used_at) })}</span></span>
 						<form method="post" action="?/disconnect" {@attach enhance()}><input type="hidden" name="id" value={a.id} /><button class="btn plain">{t('Déconnecter')}</button></form>
 					</div>
 				{/each}
 			</div>
-			{@render message('assistants')}
-			<p class="small muted">{t('La lecture seule masque les outils qui modifient ou suppriment tes données.')}</p>
-			<p class="small muted">{t('Pour élargir les droits d’un jeton, reconnecte l’assistant.')}</p>
 			<p class="code">{data.mcp}</p>
 			<Copy text={data.mcp} label={t('Copier l’adresse MCP')} />
 			<a class="btn plain" href="/accueil?etape=2">{t('Revoir l’installation et le message')}</a>
@@ -86,7 +74,7 @@
 				<label for="current">{t('Mot de passe actuel')}</label>
 				<input id="current" name="current" type="password" autocomplete="current-password" required />
 				<label for="next">{t('Nouveau mot de passe')}</label>
-				<input id="next" name="next" type="password" autocomplete="new-password" minlength="10" maxlength="256" required />
+				<input id="next" name="next" type="password" autocomplete="new-password" minlength="10" required />
 				<button class="btn plain">{t('Changer le mot de passe')}</button>
 				{@render message('password')}
 			</form>

@@ -6,7 +6,6 @@
 import { decrypt, encrypt, safeEqual, sha256, token as randomToken } from '../crypto.js';
 import { deleteSetting, getSetting, setSetting } from '../db.js';
 import { WatchError } from '../watch/source.js';
-import { decodeBase64Limited, FileLimitError, MAX_COROS_RESPONSE_BYTES, MAX_FIT_BYTES, readLimitedText } from '../watch/limits.js';
 
 export class CorosError extends WatchError {}
 
@@ -38,7 +37,7 @@ export function forget() {
 	deleteSetting('coros_access');
 }
 
-const send = (url: string, init: RequestInit = {}) => fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) });
+const send = (url: string, init: RequestInit = {}) => fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
 
 const postJson = (url: string, body: object, headers: Record<string, string> = {}) =>
 	send(url, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
@@ -134,14 +133,7 @@ async function rpc(method: string, params: object, retry = true): Promise<NonNul
 		return rpc(method, params, false);
 	}
 	if (!response.ok) throw new CorosError(response.status, `COROS answered HTTP ${response.status} for ${method}`);
-	let body: string;
-	try {
-		body = await readLimitedText(response, MAX_COROS_RESPONSE_BYTES);
-	} catch (error) {
-		if (error instanceof FileLimitError) throw new CorosError(413, error.message);
-		throw error;
-	}
-	const { result, error } = readAnswer(body);
+	const { result, error } = readAnswer(await response.text());
 	if (error) throw new CorosError(502, `COROS answered “${error.message}”`);
 	if (!result) throw new CorosError(502, 'COROS sent an empty answer');
 	if (method === 'initialize') session = { id: response.headers.get('mcp-session-id'), version: result.protocolVersion ?? PROTOCOL };
@@ -207,14 +199,7 @@ const FILE_LIMIT = /limit|quota|exceed|too many/i;
 export async function getFile(labelId: string, sportType: number): Promise<Uint8Array> {
 	const { content, text, failed } = await callTool('downloadActivityFitFiles', { labelId, sportType });
 	const blob = content.find((c) => c.resource?.blob)?.resource?.blob;
-	if (blob) {
-		try {
-			return decodeBase64Limited(blob, MAX_FIT_BYTES);
-		} catch (error) {
-			if (error instanceof FileLimitError) throw new CorosError(413, error.message);
-			throw error;
-		}
-	}
+	if (blob) return Buffer.from(blob, 'base64');
 	if (FILE_LIMIT.test(text)) throw new CorosError(429, 'COROS gives no more recordings today');
 	if (failed && PASSING.test(text)) throw new CorosError(503, 'COROS could not send the recording');
 	throw new CorosError(404, 'COROS has no recording for this activity');

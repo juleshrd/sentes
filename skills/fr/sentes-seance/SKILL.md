@@ -11,7 +11,7 @@ Déclencheur type : « J'ai fait ma séance, 8/10, jambes lourdes au début ».
 
 `get_today` donne la séance prévue, ce que la montre a enregistré, la nuit et les douleurs suivies. Pour une séance d'un autre jour, utilise `get_plan`. Pour les montées et les zones, `get_activity`.
 
-`get_today` va chercher les nouveautés de la montre au moment où tu l'appelles si le connecteur a la permission d'écriture. En lecture seule, il ne retourne que les données déjà synchronisées. Le coureur te parle souvent en marchant, juste après l'effort :
+`get_today` va chercher les nouveautés de la montre au moment où tu l'appelles. Le coureur te parle souvent en marchant, juste après l'effort :
 
 - Il dicte à la voix : réponds en deux ou trois phrases, sans tableau.
 - La sortie n'est pas encore là ? Enregistre tout de suite son ressenti, tant qu'il est frais. Les chiffres rempliront la séance seuls dès que la montre aura synchronisé. Ne lui demande ni distance ni durée. Rappelle-lui au besoin d'enregistrer l'activité sur sa montre, téléphone à portée.

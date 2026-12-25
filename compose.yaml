@@ -9,8 +9,8 @@ services:
     tmpfs: ['/tmp:size=16m,mode=1777']
     env_file: .env
     environment:
+      # Wrong passwords are counted per visitor, whose address the proxy in front gives here.
       ADDRESS_HEADER: ${ADDRESS_HEADER-x-forwarded-for}
-      XFF_DEPTH: ${XFF_DEPTH:-1}
     # Only reachable from this machine: put an HTTPS proxy in front, or use the one below.
     ports: ['127.0.0.1:3000:3000']
     volumes: ['sentes:/data']

@@ -8,11 +8,8 @@ import { startSchedule } from '#lib/server/watch/sync.js';
 import { appSeen } from '#lib/server/notices.js';
 import { guessLocale, startLocale } from '#lib/server/locale.js';
 import { startVersionCheck } from '#lib/server/version.js';
-import { configuredURL, originProblem } from '#lib/server/origin.js';
 
 export const init: ServerInit = async () => {
-	const problem = originProblem();
-	if (problem) throw new Error(problem);
 	await startLocale();
 	if (process.env.DEMO === '1') await seedDemo();
 	if (!hasPassword()) setupCode();
@@ -27,7 +24,7 @@ const MACHINE = ['/mcp', '/oauth/token', '/oauth/register', '/.well-known/'];
 const OPEN = [...MACHINE, '/connexion', '/skills/', '/sante', '/manifest.webmanifest'];
 
 /** The address of the app, when it is set. Any other address that leads here is an old one. */
-const HOME = configuredURL();
+const HOME = process.env.ORIGIN && URL.canParse(process.env.ORIGIN) ? new URL(process.env.ORIGIN) : undefined;
 
 const matches = (path: string, prefixes: string[]) =>
 	prefixes.some((p) => (p.endsWith('/') ? path.startsWith(p) : path === p));

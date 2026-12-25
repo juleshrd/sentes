@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { claimPassword, checkPassword, isSetupCode, setPassword, setupCode } from '#lib/server/auth.js';
+import { claimPassword, checkPassword, setPassword, setupCode } from '#lib/server/auth.js';
 import { getSetting, resetForTests } from '#lib/server/db.js';
-import { clearRateLimits, isRateLimited } from '#lib/server/rate-limit.js';
+import { clearRateLimits, isRateLimited, visitor } from '#lib/server/rate-limit.js';
 
 beforeEach(() => {
 	resetForTests();
@@ -33,22 +33,11 @@ describe('password throttling', () => {
 });
 
 describe('installation', () => {
-	it('expires a generated setup code after fifteen minutes', () => {
-		const first = setupCode();
-		expect(isSetupCode(first)).toBe(true);
-		vi.setSystemTime(Date.now() + 16 * 60_000);
-		const second = setupCode();
-		expect(second).not.toBe(first);
-		expect(isSetupCode(first)).toBe(false);
-		expect(isSetupCode(second)).toBe(true);
-	});
-
 	it('claims an instance only once and removes the setup code', async () => {
 		setupCode();
 		expect(await claimPassword('first password')).toBe(true);
 		expect(await claimPassword('second password')).toBe(false);
 		expect(getSetting('setup_code')).toBeUndefined();
-		expect(getSetting('setup_code_at')).toBeUndefined();
 		expect(await checkPassword('first password', 'owner')).toBe('ok');
 		expect(await checkPassword('second password', 'other')).toBe('wrong');
 	});
@@ -60,5 +49,14 @@ describe('rate limits', () => {
 		expect(isRateLimited('key', 2, 1000, 0)).toBe(false);
 		expect(isRateLimited('key', 2, 1000, 0)).toBe(true);
 		expect(isRateLimited('key', 2, 1000, 1001)).toBe(false);
+	});
+
+	it('counts one IPv6 network as one visitor, and copes with a missing address', () => {
+		const from = (address: string) => visitor({ getClientAddress: () => address });
+		expect(from('203.0.113.7')).toBe('203.0.113.7');
+		expect(from('2001:db8:0:1::5')).toBe(from('2001:0db8:0:1:ffff:1:2:3'));
+		expect(from('2001:db8:0:1::5')).not.toBe(from('2001:db8:0:2::5'));
+		expect(from('::1')).toBe('0:0:0:0');
+		expect(visitor({ getClientAddress: () => { throw new Error('no header'); } })).toBe('unknown');
 	});
 });

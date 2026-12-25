@@ -148,18 +148,6 @@ const MIGRATIONS = [
 	create index if not exists issue_open on issue (end) where end is null;
 	create index if not exists route_activity on route (activity_id);
 	pragma optimize;
-	`,
-	`
-	create table oauth_client_scope (
-		client_id text primary key references oauth_client (id) on delete cascade,
-		scope text not null
-	) strict;
-	create table oauth_code_scope (code text primary key, scope text not null) strict;
-	create table oauth_grant_scope (grant_id text primary key, scope text not null) strict;
-	create table oauth_used_refresh (
-		token text primary key, grant_id text not null, client_id text not null, expires_at int not null
-	) strict;
-	create index oauth_used_refresh_grant on oauth_used_refresh (grant_id);
 	`
 ];
 

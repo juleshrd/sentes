@@ -3,7 +3,6 @@
  * distance, elevation and heart rate, then the totals of the activity.
  */
 import { unzipSync } from 'fflate';
-import { FileLimitError, MAX_ARCHIVE_BYTES, MAX_FIT_BYTES, MAX_SAMPLES } from './limits.js';
 
 export interface Sample {
 	/** Seconds since FIT's own epoch, see `FIT_EPOCH`. */
@@ -45,22 +44,13 @@ const DEGREES = 180 / 2 ** 31;
 const NO_POSITION = 0x7fffffff;
 
 export function readZip(zip: Uint8Array): Recording {
-	if (zip.length > MAX_ARCHIVE_BYTES) throw new FileLimitError(`Archive exceeds ${MAX_ARCHIVE_BYTES} bytes`);
-	let selected = false;
-	const files = unzipSync(zip, {
-		filter: (file) => {
-			if (selected || !/\.fit$/i.test(file.name)) return false;
-			if (file.originalSize > MAX_FIT_BYTES) throw new FileLimitError(`FIT file exceeds ${MAX_FIT_BYTES} bytes`);
-			selected = true;
-			return true;
-		}
-	});
+	// Bounded, so that a broken archive cannot eat the memory of a small server.
+	const files = unzipSync(zip, { filter: (f) => /\.fit$/i.test(f.name) && f.originalSize < 64 * 1024 * 1024 });
 	const file = Object.values(files)[0];
 	return file ? readFit(file) : { samples: [], totals: null };
 }
 
 export function readFit(bytes: Uint8Array): Recording {
-	if (bytes.length > MAX_FIT_BYTES) throw new FileLimitError(`FIT file exceeds ${MAX_FIT_BYTES} bytes`);
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	if (bytes.length < 14 || view.getUint32(8, true) !== 0x5449462e) throw new Error('Not a FIT file');
 	let pos = view.getUint8(0);
@@ -125,7 +115,6 @@ export function readFit(bytes: Uint8Array): Recording {
 		pos += definition.size;
 		if (distance === null) continue;
 		const placed = lat !== NO_POSITION && lon !== NO_POSITION && (lat !== 0 || lon !== 0);
-		if (samples.length >= MAX_SAMPLES) throw new FileLimitError(`FIT file exceeds ${MAX_SAMPLES} samples`);
 		samples.push({ time, distance, altitude, hr, ...(placed && { lat: lat * DEGREES, lon: lon * DEGREES }) });
 	}
 	return { samples, totals };

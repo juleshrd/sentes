@@ -22,8 +22,6 @@ import { fuelSchema, listGuides, saveGuide } from './transfer.js';
 import { VERSION } from './version.js';
 import { lastBrief, listWakeSteps, saveWakeSteps, wakeTarget } from './wake.js';
 import { heartZones, zoneBounds } from './zones.js';
-import { SCOPES, type Scope } from './oauth.js';
-import { configuredOrigin } from './origin.js';
 
 const instructions = () => `Sentes is the training log of one runner: watch data, training plan, races, sports nutrition. You are their coach. Answer in the runner's language, briefly.
 
@@ -31,7 +29,7 @@ The app is set to ${locale() === 'fr' ? 'French' : 'English'}. Write everything 
 
 Rules:
 - Start with get_today. It holds the date, the planned session, last night, open issues and the next races.
-- Never change the plan on your own. Say what you suggest and why, call propose_plan_change, and call decide_plan_change only after a clear yes from the runner. If decide_plan_change is unavailable, leave the proposal pending for the runner to decide in the app.
+- Never change the plan on your own. Say what you suggest and why, call propose_plan_change, and call decide_plan_change only after a clear yes from the runner.
 - This plan is for one person, not a template. Read get_profile before any plan or strength work, and respect past injuries, equipment, terrain, availability and tastes. When the runner mentions such a thing, however old, save it at once with remember, then consider what should change.
 - Never make up how a session felt, a pain, a gut score or a product's figures. Ask, or leave it out.
 - What the runner entered wins over what you infer. log_session keeps earlier values and lists them in "kept"; set overwrite only when they ask for a correction.
@@ -75,7 +73,7 @@ const checkRange = ({ from, to }: z.infer<typeof range>, max: number) => {
 	if (daysBetween(from, to) > max) throw new PlanError(`Ask for ${max} days at most.`);
 };
 
-function build(author: string, scopes: Scope[]): McpServer {
+function build(author: string): McpServer {
 	const server = new McpServer(
 		{ name: 'sentes', title: 'Sentes', version: VERSION },
 		{ instructions: instructions(), extensions: [skillCatalog()] }
@@ -84,17 +82,13 @@ function build(author: string, scopes: Scope[]): McpServer {
 	/** Registers a tool whose expected errors reach the assistant as text it can act on. */
 	function tool<S extends z.ZodObject>(
 		name: string,
-		config: { title: string; description: string; annotations: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean }; input: S },
+		config: { title: string; description: string; annotations: object; input: S },
 		handler: (input: z.infer<S>) => unknown
 	) {
 		const { input, ...rest } = config;
-		const required: Scope = config.annotations.destructiveHint ? 'delete' : config.annotations.readOnlyHint ? 'read' : 'write';
-		if (!scopes.includes(required)) return;
 		server.registerTool(name, { ...rest, inputSchema: input as z.ZodObject }, async (args) => {
 			try {
-				const result = await handler(args as z.infer<S>);
-				if (required !== 'read') console.info(`[mcp] ${JSON.stringify(author)} ${name}`);
-				return ok(result);
+				return ok(await handler(args as z.infer<S>));
 			} catch (error) {
 				if (error instanceof PlanError) return fail(error.message);
 				console.error(`[mcp] ${name}`, error);
@@ -105,11 +99,11 @@ function build(author: string, scopes: Scope[]): McpServer {
 
 	tool('get_today', {
 		title: t('Journée'),
-		description: 'The day at a glance: planned sessions and what the watch recorded, last night, wake-up target, heart-rate zones in bpm, recovery score, week so far, open issues, what the last weeks say (signals), next races, recent sessions without a rating, date and author of the latest morning word (last_brief), current version of each skill (skills). Asks the watch account for anything new first when the connector has write permission, so call it again when the runner has just finished. Call this first.',
+		description: 'The day at a glance: planned sessions and what the watch recorded, last night, wake-up target, heart-rate zones in bpm, recovery score, week so far, open issues, what the last weeks say (signals), next races, recent sessions without a rating, date and author of the latest morning word (last_brief), current version of each skill (skills). Asks the watch account for anything new first, so call it again when the runner has just finished. Call this first.',
 		annotations: READ,
 		input: z.object({ date: dateSchema.optional().describe('Defaults to today, in the runner\'s time zone') })
 	}, async ({ date = today() }) => {
-		if (scopes.includes('write')) await syncNow();
+		await syncNow();
 		const { day, days, week, races, ...o } = overview(date);
 		const { sessions: _, extra: __, ...weekTotals } = week;
 		return {
@@ -173,8 +167,7 @@ function build(author: string, scopes: Scope[]): McpServer {
 		const found = getActivity(id);
 		if (!found) throw new PlanError(`No activity ${id}.`);
 		const { track, ...activity } = found;
-		const origin = configuredOrigin();
-		const map = getLine(id) && origin ? { map: `${origin}/activite/${encodeURIComponent(id)}/carte` } : {};
+		const map = getLine(id) && process.env.ORIGIN ? { map: `${process.env.ORIGIN}/activite/${id}/carte` } : {};
 		return { ...activity, ...map, climbs: track ? (JSON.parse(track) as Track).climbs : 'No elevation profile for this activity' };
 	});
 
@@ -460,7 +453,4 @@ function build(author: string, scopes: Scope[]): McpServer {
 	return server;
 }
 
-export const mcp = createMcpHandler(({ authInfo }) => {
-	const scopes = authInfo?.scopes?.filter((scope): scope is Scope => SCOPES.includes(scope as Scope)) ?? [...SCOPES];
-	return build(String(authInfo?.extra?.name ?? t('Assistant')), scopes);
-});
+export const mcp = createMcpHandler(({ authInfo }) => build(String(authInfo?.extra?.name ?? t('Assistant'))));

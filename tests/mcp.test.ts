@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { addDays, today } from '#lib/dates.js';
 import { get, resetForTests, run } from '#lib/server/db.js';
 import { saveDay } from '#lib/server/watch/sync.js';
@@ -8,31 +8,23 @@ import { addSession, propose } from '#lib/server/plan.js';
 import { exportAll, exportSchema, importAll } from '#lib/server/transfer.js';
 import { morningTime, saveWakeSteps, wakeTarget } from '#lib/server/wake.js';
 import { readZones, saveZones } from '#lib/server/zones.js';
-import { SCOPES, type Scope } from '#lib/server/oauth.js';
 import type { Day } from '#lib/types.js';
 
-beforeEach(() => {
-	resetForTests();
-	vi.spyOn(console, 'info').mockImplementation(() => {});
-});
-afterEach(() => vi.restoreAllMocks());
+beforeEach(resetForTests);
 
-async function rawRpc(method: string, params: object, scopes: Scope[] = [...SCOPES]) {
+async function rpc(method: string, params: object) {
 	const response = await mcp.fetch(new Request('https://sentes.example/mcp', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
 		body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
-	}), { authInfo: { token: '', clientId: 'test', scopes, extra: { name: 'Assistant' } } });
+	}));
 	const body = await response.text();
-	return JSON.parse(/^data: (.+)$/m.exec(body)?.[1] ?? body);
-}
-async function rpc(method: string, params: object, scopes?: Scope[]) {
-	const message = await rawRpc(method, params, scopes);
+	const message = JSON.parse(/^data: (.+)$/m.exec(body)?.[1] ?? body);
 	expect(message.error).toBeUndefined();
 	return message.result;
 }
-async function call(name: string, args: object = {}, scopes?: Scope[]) {
-	const { content, isError } = await rpc('tools/call', { name, arguments: args }, scopes);
+async function call(name: string, args: object = {}) {
+	const { content, isError } = await rpc('tools/call', { name, arguments: args });
 	expect(content[0]).toMatchObject({ type: 'text', text: expect.any(String) });
 	return isError ? content[0].text : JSON.parse(content[0].text);
 }
@@ -145,27 +137,4 @@ it('exports corrections and wake-up steps, and keeps them when a file has none',
 	resetForTests();
 	importAll(exportSchema.parse(file));
 	expect(JSON.parse(JSON.stringify(exportAll()))).toEqual(file);
-});
-
-describe('tool scopes', () => {
-	it('lists only the tools allowed for the connector', async () => {
-		const read = await rpc('tools/list', {}, ['read']);
-		const readNames = read.tools.map((tool: { name: string }) => tool.name);
-		expect(readNames).toContain('get_today');
-		expect(readNames).not.toContain('log_day');
-		expect(readNames).not.toContain('decide_plan_change');
-
-		const write = await rpc('tools/list', {}, ['read', 'write']);
-		const writeNames = write.tools.map((tool: { name: string }) => tool.name);
-		expect(writeNames).toContain('log_day');
-		expect(writeNames).toContain('propose_plan_change');
-		expect(writeNames).not.toContain('decide_plan_change');
-		expect(writeNames).not.toContain('delete_race');
-	});
-
-	it('refuses a write call with a read-only token', async () => {
-		const denied = await rawRpc('tools/call', { name: 'log_day', arguments: { date: '2030-01-07' } }, ['read']);
-		expect(denied.error).toBeDefined();
-		expect(await call('get_today', {}, ['read'])).toBeDefined();
-	});
 });
