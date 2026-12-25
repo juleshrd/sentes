@@ -1,17 +1,28 @@
 # The build is the same for every processor, so it runs on the machine's own.
-FROM --platform=$BUILDPLATFORM node:24-alpine AS build
+FROM --platform=$BUILDPLATFORM node:24-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
+# Cache the full install (dev + prod) for the build stage.
 RUN npm ci
+
+FROM --platform=$BUILDPLATFORM node:24-alpine AS build
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npm run build && npm prune --omit=dev
+RUN npm run build
+
+# Production dependencies only: half the node_modules, copied without devDependencies.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS prod-deps
+WORKDIR /app
+COPY package.json package-lock.json .npmrc ./
+RUN npm ci --omit=dev && npm cache clean --force
 
 FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production PORT=3000 DATABASE_PATH=/data/sentes.db BODY_SIZE_LIMIT=8M TZ=Europe/Paris
 RUN mkdir /data && chown node:node /data
 COPY --from=build --chown=node:node /app/build ./build
-COPY --from=build --chown=node:node /app/node_modules ./node_modules
+COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/package.json ./
 # Reverse proxies reuse idle connections for up to 90 s. Node closes them after 5 s by default,
 # and a request sent at that moment comes back as a 502.
