@@ -20,6 +20,7 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build
+      - run: npm run weight
 
   # The experimental branch becomes the "experimental" image. A tag such as v1.2.0, on the stable
   # branch, becomes the "stable" image and a GitHub release.

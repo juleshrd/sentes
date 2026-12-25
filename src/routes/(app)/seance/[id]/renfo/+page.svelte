@@ -5,7 +5,7 @@
 	import { findExercise } from '#lib/exercises.js';
 	import Figure from '#lib/components/Figure.svelte';
 	import Header from '#lib/components/Header.svelte';
-	import { unlock } from '#lib/components/rewards/sound.js';
+	import { unlock } from '#lib/components/rewards/audio.js';
 
 	let { data } = $props();
 	const steps = $derived(

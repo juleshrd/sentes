@@ -1,7 +1,7 @@
 /** The path of each outing: a light line for the map, and every recorded point for the GPX file. */
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { simplify, svgPath } from '../route.js';
-import type { Activity, LinePoint } from '../types.js';
+import type { Activity, LinePoint, Track } from '../types.js';
 import { all, get, upsert } from './db.js';
 import { FIT_EPOCH, type Sample } from './watch/fit.js';
 import { BRANDS } from './watch/source.js';
@@ -33,6 +33,20 @@ export function saveRoute(activityId: string, samples: Sample[]) {
 export function getLine(activityId: string): LinePoint[] | null {
 	const row = get<{ line: string }>('select line from route where activity_id = ?', activityId);
 	return row ? JSON.parse(row.line) : null;
+}
+
+export interface RouteDetails { track: Track | null; line: LinePoint[] | null }
+
+export function routeDetailsOf(activities: Pick<Activity, 'id'>[]): Map<string, RouteDetails> {
+	if (!activities.length) return new Map();
+	const rows = all<{ id: string; track: string | null; line: string | null }>(
+		`select a.id, a.track, r.line from activity a left join route r on r.activity_id = a.id
+		 where a.id in (select value from json_each(?))`, JSON.stringify(activities.map((a) => a.id))
+	);
+	return new Map(rows.map((row) => [row.id, {
+		track: row.track ? JSON.parse(row.track) as Track : null,
+		line: row.line ? JSON.parse(row.line) as LinePoint[] : null
+	}]));
 }
 
 const escape = (text: string) => text.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);

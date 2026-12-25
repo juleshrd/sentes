@@ -9,8 +9,10 @@
 	import Cairn from './Cairn.svelte';
 	import Counter from './Counter.svelte';
 	import RacePath from './RacePath.svelte';
-	import { chime, fanfare, knock, setSoundEnabled, soundEnabled, unlock } from './sound.js';
+	import { unlock } from './audio.js';
+	import { chime, fanfare, knock, setSoundEnabled, soundEnabled } from './sound.js';
 
+	const FALL_MS = 460;
 	let { reward, onclose }: { reward: Reward; onclose: () => void } = $props();
 	let dialog: HTMLDialogElement;
 	let progress = $state(false);
@@ -40,6 +42,12 @@
 		motion.addEventListener('change', update);
 		dialog.showModal();
 		return () => { motion.removeEventListener('change', update); dialog.close(); };
+	});
+
+	$effect(() => {
+		if (!progress || !reward.stone || landed) return;
+		const timer = setTimeout(land, reduced ? 0 : 350 + FALL_MS);
+		return () => clearTimeout(timer);
 	});
 
 	$effect(() => {
@@ -146,7 +154,7 @@
 			{:else}
 				<section class="progress">
 					{#if reward.stone}
-						<div class="pile"><Cairn cairn={reward.cairn} drop onland={land} /></div>
+						<div class="pile"><Cairn cairn={reward.cairn} drop {landed} /></div>
 						<div class={{ caption: true, landed }}>
 							<h2>{reward.completed ? t('Cairn débloqué') : t('Une pierre de plus')}</h2>
 							<p>{reward.completed ? t('Cette semaine rejoint ta collection dans Course.') : t('{done} sur {total} séances cette semaine.', { done: reward.cairn.stones.length, total: reward.cairn.target })}</p>
@@ -232,6 +240,34 @@
 	}
 	.progress { text-align: center; }
 	.pile { height: clamp(130px, 24dvh, 244px); }
+	.pile :global(.falling) { animation: fall var(--fall) 350ms cubic-bezier(0.55, 0, 0.9, 0.5) backwards; }
+	.pile :global(.landed .falling) { animation: settle 380ms ease-out; }
+	.pile :global(.landed .pile) { animation: thump 320ms ease-out; }
+	.pile :global(.cheer .stone) { animation: hop 520ms calc(380ms + var(--i) * 70ms) cubic-bezier(0.3, 0, 0.3, 1); }
+	.pile :global(.dust) {
+		fill: var(--ink);
+		opacity: 0;
+		animation: dust 520ms ease-out;
+	}
+	@keyframes fall {
+		from { transform: translateY(var(--from)) rotate(-14deg); }
+	}
+	@keyframes settle {
+		0% { transform: scale(1.07, 0.84); }
+		35% { transform: translateY(-5px) rotate(2.5deg); }
+		70% { transform: rotate(-1.2deg); }
+	}
+	@keyframes thump {
+		0% { transform: scale(1.02, 0.965); }
+		45% { transform: scale(0.995, 1.01); }
+	}
+	@keyframes hop {
+		40% { transform: translateY(-13px) rotate(3deg); }
+	}
+	@keyframes dust {
+		0% { opacity: 0.35; }
+		100% { opacity: 0; transform: translate(var(--dx), var(--dy)); }
+	}
 	.caption { margin: 0 0 6px; opacity: 0; transform: translateY(6px); transition: opacity 240ms, transform 240ms; }
 	.caption.landed { opacity: 1; transform: none; }
 	.caption p { margin-top: 4px; }
@@ -252,6 +288,7 @@
 	@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 	@keyframes draw { from { stroke-dashoffset: 1; } }
 	@media (prefers-reduced-motion: reduce) {
+		.pile :global(*) { animation: none !important; }
 		.ink, ul li, .route .summit, .route circle { animation: none; }
 		.route span { display: none; }
 		.caption { transition: none; }

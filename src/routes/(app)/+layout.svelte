@@ -23,7 +23,7 @@
 
 <div class="app">
 	<main>{@render children()}</main>
-	<nav aria-label={t('Navigation principale')} data-sveltekit-preload-code="viewport">
+	<nav aria-label={t('Navigation principale')}>
 		<a class="brand" href="/" aria-label={t('Sentes, accueil')}><img src="/icon.svg" alt="" width="31" height="31" /><span>Sentes</span></a>
 		{#each TABS as item (item.href)}{@render link(item)}{/each}
 		<div class="low">{@render link(SETTINGS)}</div>

@@ -7,9 +7,9 @@
 		cairn: Cairn;
 		/** Drops the last stone from above instead of showing it in place. */
 		drop?: boolean;
-		onland?: () => void;
+		landed?: boolean;
 	}
-	let { cairn, drop = false, onland }: Props = $props();
+	let { cairn, drop = false, landed = false }: Props = $props();
 
 	const WIDTH = 260;
 	const FALL_MS = 460;
@@ -17,18 +17,6 @@
 	const last = $derived(cairn.stones.length - 1);
 	const dropped = $derived(placed[last]);
 	const top = $derived(Math.max(height + 16, 96));
-	let landed = $state(false);
-
-	$effect(() => {
-		if (!drop) return;
-		landed = false;
-		const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-		const timer = setTimeout(() => {
-			landed = true;
-			onland?.();
-		}, reduced ? 0 : 350 + FALL_MS);
-		return () => clearTimeout(timer);
-	});
 </script>
 
 <svg
@@ -91,65 +79,5 @@
 		stroke-opacity: 0.32;
 		stroke-width: 3;
 		stroke-linecap: round;
-	}
-	.falling {
-		animation: fall var(--fall) 350ms cubic-bezier(0.55, 0, 0.9, 0.5) backwards;
-	}
-	.landed .falling {
-		animation: settle 380ms ease-out;
-	}
-	.landed .pile {
-		animation: thump 320ms ease-out;
-	}
-	.cheer .stone {
-		animation: hop 520ms calc(380ms + var(--i) * 70ms) cubic-bezier(0.3, 0, 0.3, 1);
-	}
-	.dust {
-		fill: var(--ink);
-		opacity: 0;
-		animation: dust 520ms ease-out;
-	}
-	@keyframes fall {
-		from {
-			transform: translateY(var(--from)) rotate(-14deg);
-		}
-	}
-	@keyframes settle {
-		0% {
-			transform: scale(1.07, 0.84);
-		}
-		35% {
-			transform: translateY(-5px) rotate(2.5deg);
-		}
-		70% {
-			transform: rotate(-1.2deg);
-		}
-	}
-	@keyframes thump {
-		0% {
-			transform: scale(1.02, 0.965);
-		}
-		45% {
-			transform: scale(0.995, 1.01);
-		}
-	}
-	@keyframes hop {
-		40% {
-			transform: translateY(-13px) rotate(3deg);
-		}
-	}
-	@keyframes dust {
-		0% {
-			opacity: 0.35;
-		}
-		100% {
-			opacity: 0;
-			transform: translate(var(--dx), var(--dy));
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		svg :global(*) {
-			animation: none !important;
-		}
 	}
 </style>

@@ -11,6 +11,7 @@ export default defineConfig({
 				runes: ({ filename }) => (filename.includes('node_modules') ? undefined : true)
 			},
 			adapter: adapter({ precompress: true }),
+			serviceWorker: { register: false },
 			// Maps are the only thing the browser fetches elsewhere. No form-action: signing an
 			// assistant in ends with a redirect to that assistant.
 			csp: {

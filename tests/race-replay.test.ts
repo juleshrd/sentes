@@ -3,7 +3,7 @@ import { buildTrack } from '#lib/server/climbs.js';
 import { resetForTests, run } from '#lib/server/db.js';
 import { addSession } from '#lib/server/plan.js';
 import { rewardFor, rewardsOn } from '#lib/server/rewards/index.js';
-import { listOutings, saveRoute } from '#lib/server/routes.js';
+import { listOutings, routeDetailsOf, saveRoute } from '#lib/server/routes.js';
 import { fillFromActivities, getSession, logFeedback } from '#lib/server/sessions.js';
 import { activity } from './helpers.js';
 
@@ -23,6 +23,10 @@ describe('race replay', () => {
 		}));
 		saveRoute('race', samples);
 		run('update activity set track = ? where id = ?', JSON.stringify(buildTrack(samples)), 'race');
+		const details = routeDetailsOf([{ id: 'race' }, { id: 'warmup' }]);
+		expect(details.get('race')).toEqual({ track: buildTrack(samples), line: expect.any(Array) });
+		expect(details.get('warmup')).toEqual({ track: null, line: null });
+		expect(routeDetailsOf([]).size).toBe(0);
 		fillFromActivities(date);
 		const path = listOutings(1)[0].path;
 		// The route goes west up to the summit, then back east and finishes due north of the start.

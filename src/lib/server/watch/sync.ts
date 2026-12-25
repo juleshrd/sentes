@@ -200,8 +200,10 @@ async function syncActivities(source: WatchSource, from: string, to: string, new
 }
 
 function saveRunDistance(date: string, activities: Pick<ActivityRow, 'sport' | 'distance_m'>[]) {
-	const metres = activities.filter((a) => isRun(a.sport)).reduce((sum, a) => sum + (a.distance_m ?? 0), 0);
-	if (metres) saveDay({ date, run_m: Math.round(metres) });
+	const runs = activities.filter((a) => isRun(a.sport));
+	const measured = runs.filter((a) => a.distance_m !== null && a.distance_m !== undefined);
+	if (!runs.length) saveDay({ date, run_m: 0 });
+	else if (measured.length) saveDay({ date, run_m: Math.round(measured.reduce((sum, a) => sum + (a.distance_m ?? 0), 0)) });
 }
 
 /**

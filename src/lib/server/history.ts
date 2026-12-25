@@ -134,14 +134,31 @@ export function sleepHistory(params: URLSearchParams) {
 	};
 }
 
+function lowerBound(rows: Day[], date: string) {
+	let low = 0, high = rows.length;
+	while (low < high) {
+		const middle = (low + high) >> 1;
+		if (rows[middle].date < date) low = middle + 1;
+		else high = middle;
+	}
+	return low;
+}
+
 /** One figure a day (recovery, HRV, resting heart rate, VO2max), averaged when a bar covers more than a day. */
 export function measureHistory(params: URLSearchParams, key: 'recovery' | 'hrv' | 'rhr' | 'vo2max') {
 	const { inside, now, before, buckets, ...period } = open(params);
 	// Recovery compares each night with the thirty before it.
-	const known = key === 'recovery' ? daysBetweenDates(addDays(spanOf(period.view, stepDate(period.span, period.view, -1)).from, -30), period.span.to) : [];
-	const value = (d: Day) => key === 'recovery'
-		? computeRecovery(d, known.filter((p) => p.date < d.date && p.date >= addDays(d.date, -30)))?.score ?? null
-		: d[key];
+	const history = key === 'recovery' ? daysBetweenDates(addDays(spanOf(period.view, stepDate(period.span, period.view, -1)).from, -30), period.span.to) : [];
+	const cache = new Map<string, number | null>();
+	const value = (d: Day): number | null => {
+		if (key !== 'recovery') return d[key];
+		if (cache.has(d.date)) return cache.get(d.date) ?? null;
+		const from = lowerBound(history, addDays(d.date, -30));
+		const to = lowerBound(history, d.date);
+		const score = computeRecovery(d, history.slice(from, to))?.score ?? null;
+		cache.set(d.date, score);
+		return score;
+	};
 	const values = now.map(value);
 	return {
 		...period, byDay: buckets[0].from === buckets[0].to,

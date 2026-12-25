@@ -10,7 +10,7 @@
 	import Ring from '#lib/components/Ring.svelte';
 	import Cairn from '#lib/components/rewards/Cairn.svelte';
 	import VersionLine from '#lib/components/VersionLine.svelte';
-	import { unlock } from '#lib/components/rewards/sound.js';
+	import { unlock } from '#lib/components/rewards/audio.js';
 	import Done from './Done.svelte';
 	import Evening from './Evening.svelte';
 	import Morning from './Morning.svelte';

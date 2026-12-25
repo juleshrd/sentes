@@ -4,7 +4,7 @@ import { FACT_KINDS, ISSUE_KINDS, PRODUCT_KINDS } from '../types.js';
 import { circuitSchema, listCircuits, saveCircuit } from './circuits.js';
 import { all, get, getSetting, run, setSetting, transaction, upsert } from './db.js';
 import { closeIssue, listIssues, logIssue, openIssue } from './issues.js';
-import { getFuel, listProducts, saveFuel, saveProduct, type ProductInput } from './nutrition.js';
+import { fuelsBetween, listProducts, saveFuel, saveProduct, type ProductInput } from './nutrition.js';
 import { addSession, blockSchema, dateSchema, refill, saveWeek, sessionSchema, timeSchema, weekSchema } from './plan.js';
 import { listFacts, remember } from './profile.js';
 import { listRaces, raceSchema } from './races.js';
@@ -67,6 +67,7 @@ export const listGuides = () => all<{ title: string; body: string }>('select * f
 export const saveGuide = (title: string, body: string) => upsert('guide', 'title', { title, body });
 
 export function exportAll() {
+	const fuels = fuelsBetween('0000-01-01', '9999-12-31');
 	return {
 		sentes: 1 as const,
 		profile: getSetting('profile'),
@@ -79,7 +80,7 @@ export function exportAll() {
 		facts: listFacts().map(({ kind, text, since }) => without({ kind, text, since })),
 		weeks: all<object>('select * from week order by start').map(without),
 		sessions: sessionsBetween('0000-01-01', '9999-12-31').map(({ id, position: _, ...s }) => {
-			const { session_id: __, ...fuel } = getFuel(id) ?? { session_id: 0 };
+			const { session_id: __, ...fuel } = fuels.get(id) ?? { session_id: 0 };
 			return without({ ...s, fuel: Object.keys(fuel).length ? without(fuel) : null });
 		}),
 		races: listRaces().map(({ id: _, main, ...r }) => without({ ...r, main: main === 1 })),

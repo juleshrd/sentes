@@ -59,7 +59,7 @@ export const changeSchema = z.discriminatedUnion('op', [
 export type Change = z.infer<typeof changeSchema>;
 
 export function addSession({ planned_gh, fuel_plan, ...s }: SessionInput): number {
-	const position = get<{ n: number }>('select count(*) n from session where date = ?', s.date)!.n;
+	const position = get<{ n: number }>('select coalesce(max(position) + 1, 0) n from session where date = ?', s.date)!.n;
 	const id = Number(
 		run(
 			'insert into session (date, position, type, title, detail, blocks, planned_min) values (?, ?, ?, ?, ?, ?, ?)',
