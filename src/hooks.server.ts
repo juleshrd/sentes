@@ -65,11 +65,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (HOME?.protocol === 'https:') response.headers.set('Strict-Transport-Security', 'max-age=31536000');
 	if (response.headers.get('content-type')?.startsWith('text/html')) {
 		response.headers.set('Cache-Control', 'no-store');
-	} else if (pathname.startsWith('/_app/immutable/')) {
-		// Build-stamped assets: cache forever, they change hash with each release.
-		response.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
-	} else if (pathname === '/inter-latin.woff2' || pathname.startsWith('/icon') || pathname === '/cretes.svg' || pathname === '/manifest.webmanifest') {
-		// Static assets that rarely change.
+	} else if (pathname === '/manifest.webmanifest') {
 		response.headers.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
 	}
 	return response;
