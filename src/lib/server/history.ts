@@ -140,7 +140,7 @@ function open(params: URLSearchParams) {
 	const { previous, ...period } = readPeriod(params, DAILY_VIEWS, 'semaine', firstDay());
 	const { span } = period;
 	const all = daysBetweenDates(previous.from, span.to);
-	const inside = ({ from, to }: Span) => all.filter((d) => d.date >= from && d.date <= to);
+	const inside = ({ from, to }: Span) => all.slice(lowerBound(all, from), lowerBound(all, addDays(to, 1)));
 	return { ...period, previous, inside, now: inside(span), before: inside(previous) };
 }
 const firstDay = () => get<{ date: string | null }>('select min(date) date from day where rhr is not null or stress is not null or sleep_s is not null')!.date;

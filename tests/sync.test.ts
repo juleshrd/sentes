@@ -51,6 +51,21 @@ it('keeps the last run total while the watch omits its distance', async () => {
 	expect(runDistance()).toBe(5000);
 });
 
+it('refills every day in a multi-day page with its own activities', async () => {
+	const earlier = addDays(end, -2);
+	const earlierSession = addSession({ date: earlier, type: 'EF', title: 'Earlier' });
+	const currentSession = addSession({ date, type: 'EF', title: 'Current' });
+	rows = [
+		{ ...record('running', 4000), id: 'garmin-earlier', source_id: 'earlier', date: earlier, start: `${earlier} 08:00` },
+		{ ...record('running', 6000), id: 'garmin-current', source_id: 'current' }
+	];
+	await sync();
+	expect(getSession(earlierSession)).toMatchObject({ done: 1, km: 4, actual_min: 30 });
+	expect(getSession(currentSession)).toMatchObject({ done: 1, km: 6, actual_min: 30 });
+	expect(get<{ run_m: number }>('select run_m from day where date = ?', earlier)).toEqual({ run_m: 4000 });
+	expect(runDistance()).toBe(6000);
+});
+
 describe('an activity deleted from the watch account', () => {
 	const old = addDays(end, -40);
 	const older = { ...record('running', 9000), id: 'garmin-old', source_id: 'old', date: old, start: `${old} 08:00` };

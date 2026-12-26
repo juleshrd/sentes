@@ -80,14 +80,19 @@ const effortKm = (o: { km: number; gain_m: number }) => o.km + o.gain_m / CLIMB;
 
 /** Moving minutes: the middle, and how far off it may be, as a share. */
 export function estimateOn(day: string, course: { km: number; gain_m: number }, outings: Outing[]) {
-	const known = outings.filter((o) => o.date <= day && daysBetween(o.date, day) <= 365 * YEARS);
-	if (known.filter((o) => o.race || daysBetween(o.date, day) <= 120).length < MIN_OUTINGS) return null;
+	const known = outings.flatMap((o) => {
+		if (o.date > day) return [];
+		const age = daysBetween(o.date, day);
+		return age <= 365 * YEARS ? [{ outing: o, age }] : [];
+	});
+	if (known.filter(({ outing, age }) => outing.race || age <= 120).length < MIN_OUTINGS) return null;
 	const length = effortKm(course);
-	const said = known.map((o) => {
-		const beyond = Math.log(length / effortKm(o));
-		const years = daysBetween(o.date, day) / 365;
+	const said = known.map(({ outing: o, age }) => {
+		const effort = effortKm(o);
+		const beyond = Math.log(length / effort);
+		const years = age / 365;
 		const variance = (o.race ? RACE_SPREAD : SPREAD) ** 2 + DRIFT ** 2 * years + (DISTANCE * beyond) ** 2;
-		return { value: Math.log(o.min) + FATIGUE * beyond, weight: 1 / variance, beyond, slope: o.gain_m / CLIMB / effortKm(o) };
+		return { value: Math.log(o.min) + FATIGUE * beyond, weight: 1 / variance, beyond, slope: o.gain_m / CLIMB / effort };
 	});
 	const mean = (of: (s: (typeof said)[number]) => number) => said.reduce((sum, s) => sum + of(s) * s.weight, 0) / said.reduce((sum, s) => sum + s.weight, 0);
 	// A run far slower than the others was a stroll with friends: it does not show what they can do.
@@ -138,7 +143,8 @@ export function estimateRace(day: string, course: RaceCourse, outings = listOuti
 	const start = addDays(day, -CHANGE);
 	const before = tellOn(start, course, outings);
 	/** What each recent outing changes: the estimate with it, less the one without. */
-	const moved = outings.filter((o) => o.date > start).map((o) => {
+	const recent = outings.filter((o) => o.date > start && o.date <= day);
+	const moved = recent.map((o) => {
 		const without = tellOn(day, course, outings.filter((other) => other !== o));
 		return { id: o.id, date: o.date, name: o.name, km: Math.round(o.km * 10) / 10, min: without ? Math.round(now.exact - without.exact) : 0 };
 	}).filter((o) => o.min).sort((a, b) => Math.abs(b.min) - Math.abs(a.min)).slice(0, 3);

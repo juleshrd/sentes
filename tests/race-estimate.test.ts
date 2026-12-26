@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { addDays, today } from '#lib/dates.js';
 import { resetForTests, run } from '#lib/server/db.js';
-import { estimateOn, judge, listOutings, type Outing } from '#lib/server/race-estimate.js';
+import { estimateOn, estimateRace, judge, listOutings, type Outing } from '#lib/server/race-estimate.js';
 import { saveSheet, sheetSchema, sheetWarnings, viewSheet } from '#lib/server/race-sheet.js';
 import { raceTimes } from '#lib/server/race-times.js';
 import { saveRace, setTarget } from '#lib/server/races.js';
@@ -32,6 +32,12 @@ describe('a race time from the outings', () => {
 		const at = (outings: Outing[]) => estimateOn(DAY, { km: 40, gain_m: 0 }, outings)!.min;
 		expect(at([...base, outing(2, 20, { min: 110 }), outing(5, 24, { min: 130 })])).toBeLessThan(at(base));
 		expect(at([...base, outing(2, 20, { min: 240 })]) / at(base)).toBeLessThan(1.03);
+	});
+	it('does not rank future or too-old outings as recent changes', () => {
+		const course = { km: 40, gain_m: 0, stops_min: 0 };
+		const expected = estimateRace(DAY, course, base)!.moved;
+		const actual = estimateRace(DAY, course, [...base, outing(-5, 30), outing(4 * 365, 30)])!.moved;
+		expect(actual).toEqual(expected);
 	});
 	it('only knows what came before that day, and says nothing with too little', () => {
 		expect(estimateOn(addDays(DAY, -40), { km: 40, gain_m: 0 }, base.slice(0, 5))).toBeNull();
