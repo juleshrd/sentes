@@ -5,7 +5,7 @@ import { garmin } from '#lib/server/garmin/source.js';
 import { addSession } from '#lib/server/plan.js';
 import { markSeen } from '#lib/server/rewards/index.js';
 import { getSession, logFeedback } from '#lib/server/sessions.js';
-import { importPast, saveActivity, sync } from '#lib/server/watch/sync.js';
+import { importPast, saveActivity, sync, useWatch } from '#lib/server/watch/sync.js';
 import { WatchError, type ActivityRow } from '#lib/server/watch/source.js';
 
 const end = today();
@@ -180,5 +180,8 @@ describe('the past', () => {
 		await importPast();
 		expect(getSetting('past_day')! < reached!).toBe(true);
 		vi.useRealTimers();
+		// Test files share this module: another one must not find the past still waiting.
+		useWatch('garmin');
+		await sync();
 	});
 });
