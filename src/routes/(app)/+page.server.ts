@@ -1,6 +1,6 @@
 import { addDays, daysBetween } from '#lib/dates.js';
 import { clock, exact } from '#lib/format.js';
-import { clockTime, morningMinutes, toMinutes } from '#lib/history.js';
+import { clockTime, morningMinutes, toMinutes } from '#lib/clock.js';
 import { bedtime, momentOf } from '#lib/moment.js';
 import { discoveryOf, nameNewPaths } from '#lib/server/explored.js';
 import { get } from '#lib/server/db.js';

@@ -1,6 +1,7 @@
 /** Steps, distance and sleep over a week, a month, six months or a year. */
 import { addDays, daysBetween, shiftYear, today } from '../dates.js';
-import { bucketsOf, DAILY_VIEWS, eveningMinutes, isView, morningMinutes, spanOf, stepDate, type Span, type View } from '../history.js';
+import { eveningMinutes, morningMinutes } from '../clock.js';
+import { bucketsOf, DAILY_VIEWS, isView, spanOf, stepDate, type Span, type View } from '../history.js';
 import type { Day, WakeStep } from '../types.js';
 import { all, get } from './db.js';
 import { knownSteps, wasWorn } from './overview.js';
