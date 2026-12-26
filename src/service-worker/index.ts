@@ -1,15 +1,21 @@
 /** Keeps the app's files, and the last version of each page seen, for when there is no network. */
 import { version } from '$app/env';
 import { immutable, assets } from '$app/manifest';
+import { isProtectedPage, pagesToDrop, staleMapPaths } from '#lib/service-worker.js';
 
 const sw = globalThis.self as unknown as ServiceWorkerGlobalScope;
 const FILES = `files-${version}`;
 const PAGES = 'pages';
 /** Files of earlier versions that saved pages still ask for. */
 const EARLIER = 'files-earlier';
+/** The map library, in its own cache so that a stale version can be dropped on its own. */
+const MAP = 'map';
 // The map library is heavy: it is kept from the first map opened, not from the installation.
 // The manifest gives paths without the first slash: without it, no address would ever match.
-const known = new Set([...immutable, ...assets].map((f) => `/${(f.path as string).replace(/^\//, '')}`).filter((p) => !/maplibre/.test(p)));
+const paths = [...immutable, ...assets].map((f) => `/${(f.path as string).replace(/^\//, '')}`);
+const known = new Set(paths.filter((p) => !/maplibre/.test(p)));
+/** Map library files of this version: any other one is dropped when the worker activates. */
+const mapFiles = new Set(paths.filter((p) => /maplibre/.test(p)));
 /** Never kept: sign-in, machine endpoints and downloads. */
 const PRIVATE = /^\/(connexion|accueil|oauth|mcp|skills|sante|reglages|\.well-known)(\/|$)|\/gpx$/;
 /** Fetched on installation, so that the main screens open without a network even if never visited. */
@@ -17,6 +23,8 @@ const SHELL = ['/', '/plan', '/forme', '/course'];
 /** A race sheet is read in the middle of nowhere: a weak network must not hold it back. */
 const SHEET = /^\/course\/\d+$/;
 const SHEET_WAIT_MS = 2500;
+/** Beyond the tabs and the race sheets, only the last pages seen are kept. */
+const MAX_PAGES = 50;
 
 sw.addEventListener('install', (event) => {
 	event.waitUntil(
@@ -31,7 +39,9 @@ sw.addEventListener('install', (event) => {
 sw.addEventListener('activate', (event) => {
 	event.waitUntil(
 		caches.keys()
-			.then((keys) => Promise.all(keys.filter((k) => k !== FILES && k !== PAGES && k !== EARLIER).map((k) => caches.delete(k))))
+			.then((keys) => Promise.all(keys.filter((k) => k !== FILES && k !== PAGES && k !== EARLIER && k !== MAP).map((k) => caches.delete(k))))
+			.then(() => cleanMap().catch(() => {}))
+			.then(() => trimPages().catch(() => {}))
 			// The network answer starts while the worker wakes up, not after it.
 			.then(() => sw.registration.navigationPreload.enable().catch(() => {}))
 			.then(() => sw.clients.claim())
@@ -42,7 +52,11 @@ sw.addEventListener('fetch', (event) => {
 	const url = new URL(event.request.url);
 	if (event.request.method !== 'GET' || url.origin !== sw.location.origin || PRIVATE.test(url.pathname)) return;
 	if (known.has(url.pathname)) return event.respondWith(file(event.request));
-	if (url.pathname.startsWith('/_app/immutable/')) return event.respondWith(caches.match(event.request).then((saved) => saved ?? page(event.request)));
+	if (url.pathname.startsWith('/_app/immutable/')) {
+		// The map library is kept apart from pages: it is heavy, and pages must stay small.
+		if (/maplibre/.test(url.pathname)) return event.respondWith(map(event.request));
+		return event.respondWith(caches.match(event.request).then((saved) => saved ?? page(event.request)));
+	}
 	const fresh = page(event.request, event.preloadResponse);
 	if (event.request.mode === 'navigate' && SHEET.test(url.pathname)) {
 		event.waitUntil(fresh.catch(() => {}));
@@ -75,6 +89,38 @@ async function open(address: string) {
 /** Static files: cache-first, they are versioned by the build. */
 async function file(request: Request): Promise<Response> {
 	return (await caches.match(request)) ?? fetch(request);
+}
+
+/** The map library: cache-first in its own cache, so pages stay small and old versions can go. */
+async function map(request: Request): Promise<Response> {
+	const saved = await caches.match(request, { cacheName: MAP });
+	if (saved) return saved;
+	const response = await fetch(request);
+	if (response.ok) await (await caches.open(MAP)).put(request, response.clone());
+	return response;
+}
+
+/** Map library files no longer in this version's manifest are dropped. Earlier versions of the app kept them among the pages. */
+async function cleanMap() {
+	const saved = await caches.open(MAP), pages = await caches.open(PAGES);
+	for (const request of await pages.keys()) {
+		const { pathname } = new URL(request.url);
+		if (!/maplibre/.test(pathname)) continue;
+		const copy = mapFiles.has(pathname) && (await pages.match(request));
+		if (copy) await saved.put(request, copy);
+		await pages.delete(request);
+	}
+	const keys = await saved.keys();
+	const stale = new Set(staleMapPaths(keys.map((request) => new URL(request.url).pathname), mapFiles));
+	for (const request of keys) if (stale.has(new URL(request.url).pathname)) await saved.delete(request);
+}
+
+/** Tabs and race sheets stay; beyond them, only the last MAX_PAGES pages seen are kept. */
+async function trimPages() {
+	const saved = await caches.open(PAGES);
+	const keys = await saved.keys();
+	const dropped = new Set(pagesToDrop(keys.map((request) => request.url), SHELL, SHEET, MAX_PAGES));
+	for (const request of keys) if (dropped.has(request.url)) await saved.delete(request);
 }
 
 /** A saved page that led straight back here did not work out: the next one comes from the network. */
@@ -117,7 +163,8 @@ async function keepEarlier() {
 	for (const request of await pages.keys()) {
 		const saved = await pages.match(request);
 		if (!saved?.headers.get('content-type')?.includes('text/html')) continue;
-		const files = [...new Set(filesOf(await saved.text()))].filter((path) => !known.has(path));
+		// The map library has its own cache: it is not copied here, so that old versions can go.
+		const files = [...new Set(filesOf(await saved.text()))].filter((path) => !known.has(path) && !/maplibre/.test(path));
 		const copies = await Promise.all(files.map((path) => caches.match(path)));
 		if (copies.some((copy) => !copy)) {
 			await fetch(request.url).then((response) => keep(request, response)).catch(() => {});
@@ -137,7 +184,13 @@ async function keep(request: Request | string, response: Response) {
 	const copy = response.clone();
 	// Right after an update, the copy that opens at once stays until the new worker has everything it needs.
 	if (new URL(response.url).pathname === '/' && !isOurs(await response.clone().text())) return;
-	await (await caches.open(PAGES)).put(request, copy);
+	const pages = await caches.open(PAGES);
+	if (isProtectedPage(response.url, SHELL, SHEET)) return pages.put(request, copy);
+	// Deleted first, so that a page seen again counts among the last ones in every browser.
+	await pages.delete(request);
+	await pages.put(request, copy);
+	// The page being opened does not wait for this.
+	void trimPages().catch(() => {});
 }
 
 /** The copy, when the network takes too long. */
