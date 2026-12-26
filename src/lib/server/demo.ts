@@ -122,8 +122,10 @@ export async function seedDemo() {
 		saveProduct({ name: say('Boisson 1:0.8 citron', 'Lemon drink 1:0.8'), brand: say('Marque A', 'Brand A'), kind: 'drink', serving: say('1 mesure de 45 g', '1 scoop of 45 g'), carbs_g: 40, ratio: '1:0.8', sodium_mg: 300, stock: 12 });
 		saveProduct({ name: say('Gel cola', 'Cola gel'), brand: say('Marque B', 'Brand B'), kind: 'gel', serving: say('1 gel de 60 ml', '1 gel of 60 ml'), carbs_g: 25, caffeine_mg: 75, stock: 4 });
 		saveProduct({ name: say('Crackers salés', 'Salted crackers'), kind: 'savoury', serving: say('1 poignée', '1 handful') });
+		saveProduct({ name: say('Électrolytes', 'Electrolytes'), kind: 'electrolytes', serving: say('1 comprimé', '1 tablet'), sodium_mg: 400, stock: 20 });
 		remember({ kind: 'history', text: say('Entorse de la cheville gauche', 'Left ankle sprain'), since: '2022' });
 		remember({ kind: 'terrain', text: say('Escaliers à 2 km, collines le week-end', 'Stairs 2 km away, hills at the weekend') });
+		remember({ kind: 'availability', text: say('Jamais le vendredi', 'Never on Fridays'), avoid_days: [5] });
 		saveCircuit({ name: say('Gainage', 'Core'), rounds: 3, rest_s: 30, exercises: [{ name: say('Planche', 'Plank'), seconds: 45 }, { name: say('Planche latérale', 'Side plank'), seconds: 30, per_side: true }, { name: say('Pont fessier sur une jambe', 'Single-leg glute bridge'), reps: 12, per_side: true }, { name: 'Dead bug', reps: 10, per_side: true }] });
 		saveCircuit({ name: say('Jambes', 'Legs'), rounds: 3, rest_s: 60, exercises: [{ name: 'Squat', reps: 15 }, { name: say('Fentes', 'Lunges'), reps: 10, per_side: true }, { name: say('Mollets excentriques', 'Eccentric calf raise'), reps: 12, per_side: true }] });
 		for (let i = 44; i >= 0; i--) {
@@ -193,12 +195,22 @@ export async function seedDemo() {
 					saveRecording(activity.id, demoRun(minutes, rand, parts), laps);
 				}
 				fillFromActivities(s.date);
-				if (s.date < date) run("update session set rating = ?, feeling = ?, logged_by = 'Claude' where id = ?", wobble(8, 1), say('Bonnes jambes, souffle tranquille.', 'Good legs, easy breathing.'), id);
+				if (s.date < date) {
+					const effort = s.type === 'Qualité' || s.type === 'Escaliers' ? 'hard' : s.type === 'Sortie longue' ? 'moderate' : 'easy';
+					const tags = s.type === 'Qualité' ? ['too_fast'] : s.type === 'Sortie longue' && w % 3 === 0 ? ['legs_heavy'] : s.type === 'EF' && w % 2 === 0 ? ['legs_fresh', 'breath_easy'] : [];
+					run("update session set rating = ?, effort = ?, tags = ?, feeling = ?, logged_by = 'Claude' where id = ?", wobble(8, 1), effort, JSON.stringify(tags), say('Bonnes jambes, souffle tranquille.', 'Good legs, easy breathing.'), id);
+				}
 				if (s.type === 'Sortie longue' || s.date === date) {
 					run('update session set companions = ? where id = ?', JSON.stringify(w % 2 ? [say('ma sœur', 'my sister')] : ['Léo', say('ma sœur', 'my sister')]), id);
 				}
 				if (s.type === 'Sortie longue') {
-					saveFuel(id, { items: [{ product: say('Boisson 1:0.8 citron', 'Lemon drink 1:0.8'), quantity: [1, 1, 1.5, 2][w] ?? 2 }], gut: w === 1 ? 5 : 8.5, symptoms: w === 1 ? [say('ballonnements', 'bloating')] : [], fluid_ml: 500 });
+					saveFuel(id, {
+						items: [
+							{ product: say('Boisson 1:0.8 citron', 'Lemon drink 1:0.8'), quantity: [1, 1, 1.5, 2][w] ?? 2 },
+							{ product: say('Électrolytes', 'Electrolytes'), quantity: 1 }
+						],
+						gut: w === 1 ? 5 : 8.5, symptoms: w === 1 || w === 2 ? ['bloating'] : [], fluid_ml: 500
+					});
 				}
 			});
 		}
@@ -229,7 +241,9 @@ export async function seedDemo() {
 		saveRace({ name: say('Trail des Sapins', 'Fir Tree Trail'), date: addDays(start, 12), distance_km: 16, gain_m: 400, status: say('Terminé', 'Finished') });
 		saveRace({ name: say('La Ronde du Lac', 'Round the Lake'), date: addDays(start, 8 * 7 + 6), distance_km: 21.1, gain_m: 60, target_min: 116, status: say('Inscrit', 'Entered') });
 		saveRace({ name: say('10 km des Quais', 'Riverside 10K'), date: addDays(date, -58), distance_km: 10, gain_m: 25, result: '52:24', result_min: 52.4 });
-		logIssue(openIssue('pain', say('Tendon d’Achille droit', 'Right Achilles tendon'), addDays(date, -2)), addDays(date, -1), 2, say('Raide au réveil, passe en marchant.', 'Stiff on waking, eases off when walking.'));
+		const earlierAchilles = openIssue('pain', say('Tendon d’Achille droit', 'Right Achilles tendon'), addDays(date, -400), addDays(date, -380), 'achilles', 'right');
+		logIssue(earlierAchilles, addDays(date, -399), 3, say('Douloureux au réveil.', 'Painful on waking.'));
+		logIssue(openIssue('pain', say('Tendon d’Achille droit', 'Right Achilles tendon'), addDays(date, -2), null, 'achilles', 'right'), addDays(date, -1), 2, say('Raide au réveil, passe en marchant.', 'Stiff on waking, eases off when walking.'));
 		saveWeekReview({
 			week: addDays(date, -7),
 			text: say('Semaine complète : le seuil et la sortie longue sont passés sans forcer, et tu les as bien notés. Tes nuits les plus courtes sont tombées avant les escaliers, là où tes jambes étaient les plus lourdes.', 'A full week: the threshold session and the long run went by without forcing, and you rated them well. Your shortest nights came before the stairs, just where your legs felt heaviest.'),

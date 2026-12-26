@@ -5,16 +5,16 @@ import { addDays, daysBetween, today, weekStart } from '../dates.js';
 import { EXERCISES } from '../exercises.js';
 import { splitsOf, isHilly, SURFACES } from '../terrain.js';
 import { clock } from '../format.js';
-import { FACT_KINDS, ISSUE_KINDS, PRODUCT_KINDS, type Day, type Track } from '../types.js';
+import { BODY_PARTS, EFFORT_LEVELS, FACT_KINDS, ISSUE_KINDS, ISSUE_SIDES, PRODUCT_KINDS, SESSION_TAGS, type Day, type Track } from '../types.js';
 import { listCompanions } from './companions.js';
 import { circuitSchema, deleteCircuit, listCircuits, saveCircuit } from './circuits.js';
 import { setSetting, transaction, upsert } from './db.js';
 import { easyCap, saveEasyCap } from './effort.js';
 import { pastImport, syncNow, syncStatus } from './watch/sync.js';
-import { closeIssue, listIssues, logIssue, openIssue, reopenIssue } from './issues.js';
+import { closeIssue, compatibleArea, listIssues, logIssue, openIssue, reopenIssue, setIssueArea } from './issues.js';
 import { bestRate, deleteProduct, fuelGoal, fuelsBetween, fuelTests, getFuel, nextLevel, productRecords, saveFuel, saveProduct } from './nutrition.js';
 import { overview, viewSessions, wasWorn, weekSummary } from './overview.js';
-import { addSession, changeSchema, dateSchema, decide, getProposal, pendingProposals, PlanError, propose, refill, sessionSchema, timeSchema } from './plan.js';
+import { addSession, changeSchema, dateSchema, decide, getProposal, pendingProposals, PlanError, propose, proposalWarnings, refill, sessionSchema, timeSchema } from './plan.js';
 import { constraints, forget, listFacts, remember, signals } from './profile.js';
 import { viewProposal } from './proposal-view.js';
 import { checkAddress, download, DownloadError } from './download.js';
@@ -45,12 +45,13 @@ Rules:
 - Never change the plan on your own. Say what you suggest and why, call propose_plan_change, and call decide_plan_change only after a clear yes from the runner.
 - This plan is for one person, not a template. Read get_profile before any plan or strength work, and respect past injuries, equipment, terrain, availability and tastes. When the runner mentions such a thing, however old, save it at once with remember, then consider what should change.
 - Never make up how a session felt, a pain, a gut score or a product's figures. Ask, or leave it out.
+- Sort only what the runner explicitly said into log_session.effort and tags, without replacing feeling or context. Use a symptom code only when it matches their words, otherwise keep their text.
 - What the runner entered wins over what you infer. log_session keeps earlier values and lists them in "kept"; set overwrite only when they ask for a correction.
 - When logging a debrief, save one or two personal sentences in log_session.coach for the runner to read in Sentes. For training, relate a measured change to similar sessions or the plan. For a race, connect one recorded moment to what the runner told you. Leave out comparisons when evidence is missing.
 - The watch fills in sleep, steps, pace, heart rate and distance. Do not copy these into text fields.
 - The cap of an easy run is easy_cap, an average in bpm, the same one the app shows. When easy_cap.agreed is missing it is only the watch's zone 2: never tell the runner to slow down on its word alone, settle the cap with them first (sentes-seance skill). Other limits come from hr_zones. Never work them out from age.
 - A field missing from an answer is empty or unknown.
-- Pain and illness go in log_issue. Food and drink taken during a session go in "fuel".
+- Pain and illness go in log_issue, with body_part and side when said. Food and drink taken during a session go in "fuel". Days the runner cannot train go in remember as availability with avoid_days; proposal warnings are not refusals.
 - You are not a doctor. Send the runner to one for lasting pain or anything alarming.
 
 Methods for each situation are in skills: call read_skill the first time one applies in a conversation, unless it is already installed and up to date. An installed Sentes skill is outdated when the version written under its title is missing or differs from "skills" in get_today: follow read_skill instead, and offer once to update the installed one with that exact text. ${[...listSkills().values()].map((s) => `${s.name}: ${s.description}`).join(' ')}`;
@@ -123,7 +124,7 @@ function build(author: string): McpServer {
 
 	tool('get_today', {
 		title: t('Journée'),
-		description: 'The day at a glance: planned sessions and what the watch recorded, last night, wake-up target, heart-rate zones in bpm, cap of easy runs (easy_cap), recovery score, week so far, last week next to the four before (last_week: missed sessions, average rating, sleep, HRV, and its review once written), open issues, what the last weeks say (signals), next races, recent sessions without a rating, who the runner trains with and how often (companions), date and author of the latest morning word (last_brief), current version of each skill (skills). watch.past_import: older history is still arriving, back to `since` so far, so what is missing before that is no break in training. Asks the watch account for anything new first, so call it again when the runner has just finished. Call this first.',
+		description: 'The day at a glance: planned sessions and what the watch recorded, last night, wake-up target, heart-rate zones in bpm, cap of easy runs (easy_cap), recovery score, week so far, last week next to the four before (last_week: missed sessions, average rating, sleep, HRV, and its review once written), open issues, what the last weeks say (signals), next races, recent sessions without a rating, who the runner trains with and how often (companions), date and author of the latest morning word (last_brief), current version of each skill (skills). signals.said lists recurring tags; its easy figures compare runs with and without a tag side by side over 12 weeks, never as proof of a cause. watch.past_import: older history is still arriving, back to `since` so far, so what is missing before that is no break in training. Asks the watch account for anything new first, so call it again when the runner has just finished. Call this first.',
 		annotations: READ,
 		input: z.object({ date: dateSchema.optional().describe('Defaults to the day the runner is living, in their time zone: past midnight it is still the day before until they sleep, 4 a.m. at the latest') })
 	}, async ({ date: asked }) => {
@@ -222,8 +223,10 @@ function build(author: string): McpServer {
 			unplanned: sessionSchema.pick({ date: true, type: true, title: true }).optional().describe('Creates a session for an outing that is not in the plan'),
 			done: z.boolean().optional().describe('Pass false to unmark the session'),
 			rating: score('How good the session felt, given by the runner: 10 is a great session, 0 an awful one. This is not effort (RPE). Half points allowed.').optional(),
+			effort: z.enum(EFFORT_LEVELS).optional().describe('How hard it felt, as the runner said. Not the same as rating: a session can be very_hard and 9/10. Only when they said how hard it was.'),
 			feeling: z.string().trim().min(1).max(1500).optional().describe('How it felt: legs, breath, mood'),
 			context: z.string().trim().min(1).max(800).optional().describe('Weather, terrain, treadmill, constraints. Not who came along: see companions.'),
+			tags: z.array(z.enum(SESSION_TAGS)).max(15).optional().describe('What the runner said about the session, from the closed list. Adds to earlier tags; with overwrite the list is replaced and [] empties it.'),
 			companions: z.array(z.string().trim().min(1).max(60)).max(20).optional().describe('Everyone they trained with, one entry each, as the runner calls them and so that it reads well after "with": a first name, or "my sister". For someone listed in get_today, reuse that exact name. To add or remove someone later, send the whole list with overwrite; [] means nobody.'),
 			coach: z.string().trim().min(1).max(1200).optional().describe('Your feedback, in one or two sentences'),
 			actual_min: z.number().int().min(0).max(2880).optional().describe('Only when the runner corrects the watch, or did not wear it'),
@@ -235,7 +238,7 @@ function build(author: string): McpServer {
 				done_minutes: z.number().min(0).max(1440).optional(),
 				done_note: z.string().trim().min(1).max(300).optional()
 			})).max(30).optional().describe('What was really done, block by block'),
-			fuel: fuelSchema.omit({ planned_gh: true, plan: true }).optional().describe('Food and drink during the session. gut: 10 is perfect. symptoms: [] means none, leave it out when not said. carbs_g is worked out from known products.'),
+			fuel: fuelSchema.omit({ planned_gh: true, plan: true }).optional().describe('Food and drink during the session. gut: 10 is perfect. symptoms: [] means none, leave it out when not said; codes are nausea, vomiting, bloating, stomach_cramps, reflux, urgent_toilet, side_stitch, taste_fatigue, and other text stays as written. carbs_g is worked out from known products. Put saved products, including electrolytes, in items; keep electrolytes text for what cannot be counted.'),
 			overwrite: z.boolean().optional().describe('True only when the runner asks to correct an earlier entry')
 		})
 	}, ({ session_id: asked, unplanned, fuel, overwrite = false, ...feedback }) => {
@@ -253,7 +256,8 @@ function build(author: string): McpServer {
 				kept.push(...saveFuel(session_id, known, overwrite).map((k) => `fuel.${k}`));
 			}
 			const view = viewSessions(session.date, session.date).sessions.find((s) => s.id === session_id);
-			return { session: view, fuel: getFuel(session_id), kept, ...(fuel && { next_level: nextLevel(fuelTests(), fuelGoal()) }) };
+			const next = !feedback.tags && (feedback.feeling || feedback.context) ? `If anything in the text matches one of these codes, call again with tags: ${SESSION_TAGS.join(', ')}.` : undefined;
+			return { session: view, fuel: getFuel(session_id), kept, ...(next && { next }), ...(fuel && { next_level: nextLevel(fuelTests(), fuelGoal()) }) };
 		});
 	});
 
@@ -292,23 +296,36 @@ function build(author: string): McpServer {
 
 	tool('log_issue', {
 		title: t('Suivre une douleur ou une maladie'),
-		description: 'Opens, updates or closes the follow-up of a pain, illness or fatigue. Pass issue_id for one that get_today or get_issues lists, else kind and label to open one.',
+		description: 'Opens, updates or closes the follow-up of a pain, illness or fatigue. Pass issue_id for one that get_today or get_issues lists, else kind and label to open one. body_part and side are for pain only and can be added to an existing follow-up. earlier links past follow-ups with the same body part and a compatible side, never the label text. Opening a second open pain for the same area returns the issue_id to use instead.',
 		annotations: WRITE,
 		input: z.object({
 			issue_id: z.number().int().optional(),
 			kind: z.enum(ISSUE_KINDS).optional(),
 			label: z.string().trim().min(1).max(120).optional().describe('E.g. right Achilles tendon'),
+			body_part: z.enum(BODY_PARTS).optional().describe('Where the pain is. For pain only.'),
+			side: z.enum(ISSUE_SIDES).optional().describe('left, right or both. For pain only.'),
 			date: dateSchema.optional().describe('Defaults to the same day as get_today'),
 			severity: score('0 is nothing, 10 is the worst. As the runner said.').optional(),
 			note: z.string().trim().min(1).max(600).optional(),
 			closed: z.boolean().optional().describe('True once it is over')
 		})
-	}, ({ issue_id, kind, label, date = runnerDay().date, severity, note, closed }) => transaction(() => {
+	}, ({ issue_id, kind, label, body_part, side, date = runnerDay().date, severity, note, closed }) => transaction(() => {
 		let id = issue_id;
 		if (id === undefined) {
 			if (!kind || !label) throw new PlanError('Pass issue_id, or kind and label to open a new follow-up.');
-			id = openIssue(kind, label, date);
-		} else if (!listIssues().some((i) => i.id === id)) throw new PlanError(`No issue ${id}.`);
+			if (kind !== 'pain' && (body_part !== undefined || side !== undefined)) throw new PlanError('body_part and side are only for pain.');
+			// One that is already over, told late, does not mix with the pain of today.
+			if (kind === 'pain' && body_part !== undefined && !closed) {
+				const duplicate = listIssues(true).find((issue) => issue.kind === 'pain' && compatibleArea({ body_part, side: side ?? null }, issue));
+				if (duplicate) throw new PlanError(`A pain follow-up is already open for this body part and side: pass issue_id ${duplicate.id} to add to it.`);
+			}
+			id = openIssue(kind, label, date, null, body_part ?? null, side ?? null);
+		} else {
+			const existing = listIssues().find((issue) => issue.id === id);
+			if (!existing) throw new PlanError(`No issue ${id}.`);
+			if (existing.kind !== 'pain' && (body_part !== undefined || side !== undefined)) throw new PlanError('body_part and side are only for pain.');
+			setIssueArea(id, body_part, side);
+		}
 		if (severity !== undefined || note) logIssue(id, date, severity ?? null, note ?? null);
 		if (closed) closeIssue(id, date);
 		if (closed === false) reopenIssue(id);
@@ -322,7 +339,7 @@ function build(author: string): McpServer {
 
 	tool('propose_plan_change', {
 		title: t('Proposer un changement de plan'),
-		description: 'Prepares changes to the plan. Nothing moves until the runner agrees, in the app or by telling you. For a long plan, send several calls with the same proposal_id.',
+		description: 'Prepares changes to the plan. Nothing moves until the runner agrees, in the app or by telling you. For a long plan, send several calls with the same proposal_id. warnings lists sessions landing on a weekday saved in availability.avoid_days, with their date and fact; it warns, never refuses, and the runner may allow an exception.',
 		annotations: { ...WRITE, idempotentHint: false },
 		input: z.object({
 			summary: z.string().trim().min(1).max(300).describe('Why, in one sentence in the runner\'s language. It is kept with each changed session.'),
@@ -332,12 +349,12 @@ function build(author: string): McpServer {
 		})
 	}, ({ summary, changes, adapted_to, proposal_id }) => {
 		const { id, changes: stored } = propose(summary, changes, author, { addTo: proposal_id, adaptedTo: adapted_to });
-		return { proposal_id: id, changes: stored.length, status: 'pending', next: 'Check the changes against the constraints below, and correct them if needed. Then ask the runner for a yes before calling decide_plan_change.', constraints: constraints() };
+		return { proposal_id: id, changes: stored.length, status: 'pending', next: 'Check the changes against the constraints and warnings below, and correct them if needed. Then ask the runner for a yes before calling decide_plan_change.', constraints: constraints(), warnings: proposalWarnings(stored) };
 	});
 
 	tool('get_plan_proposal', {
 		title: t('Relire une proposition'),
-		description: 'What a proposal holds, whoever made it. A short one comes whole, with the current version of each session it changes. A long one comes as an outline by week: pass from and to for the sessions of a period. Changes nothing.',
+		description: 'What a proposal holds, whoever made it, including avoid_days warnings. A short one comes whole, with the current version of each session it changes. A long one comes as an outline by week: pass from and to for the sessions of a period. Changes nothing.',
 		annotations: READ,
 		input: z.object({
 			proposal_id: z.number().int().describe('Listed by get_today under pending_proposals'),
@@ -346,10 +363,11 @@ function build(author: string): McpServer {
 	}, ({ proposal_id, from, to }) => {
 		const proposal = getProposal(proposal_id);
 		if (!proposal) throw new PlanError(`No proposal ${proposal_id}.`);
-		if (!from && !to) return viewProposal(proposal);
+		const warnings = proposalWarnings(proposal.changes).filter(({ date }) => (!from || date >= from) && (!to || date <= to));
+		if (!from && !to) return { ...viewProposal(proposal), warnings };
 		if (!from || !to) throw new PlanError('Pass both from and to.');
 		checkRange({ from, to }, 70);
-		return viewProposal(proposal, { from, to });
+		return { ...viewProposal(proposal, { from, to }), warnings };
 	});
 
 	tool('decide_plan_change', {
@@ -463,7 +481,7 @@ function build(author: string): McpServer {
 
 	tool('get_nutrition', {
 		title: t('Nutrition'),
-		description: 'Products with stock and test history, every nutrition test, the best rate the gut took well, and the next level to try.',
+		description: 'Products with stock, test history, symptoms and symptom_counts ({ symptom, tests }), every nutrition test with sodium_mg only when all items have a known sodium content, the best rate the gut took well, and the next level to try.',
 		annotations: READ, input: z.object({})
 	}, () => {
 		const tests = fuelTests();
@@ -536,15 +554,17 @@ function build(author: string): McpServer {
 
 	tool('remember', {
 		title: t('Retenir une information sur le coureur'),
-		description: 'Saves one lasting fact, in the runner\'s words: a past injury even years old (body part, side, what triggers it), equipment, terrain nearby, available days, tastes. One fact per call. Pass fact_id to correct one. A current pain goes in log_issue.',
+		description: 'Saves one lasting fact, in the runner\'s words: a past injury even years old (body part, side, what triggers it), equipment, terrain nearby, available days, tastes. One fact per call. Pass fact_id to correct one. A current pain goes in log_issue. For availability only, avoid_days lists weekdays when the runner cannot train: 1 is Monday, 7 Sunday.',
 		annotations: { ...WRITE, idempotentHint: false },
 		input: z.object({
 			kind: z.enum(FACT_KINDS).describe('history = past injuries and operations, health = lasting conditions, life = work, family, constraints'),
 			text: z.string().trim().min(1).max(500),
 			since: z.string().trim().max(40).optional().describe('When it dates from. Turn "5 years ago" into a year.'),
+			avoid_days: z.array(z.number().int().min(1).max(7)).max(7).optional().describe('Availability only. With fact_id, leave it out to keep the current days; [] clears them.'),
 			fact_id: z.number().int().optional()
 		})
 	}, ({ fact_id, ...fact }) => {
+		if (fact.avoid_days !== undefined && fact.kind !== 'availability') throw new PlanError('avoid_days is only for availability facts.');
 		const saved = remember(fact, fact_id);
 		if (!saved) throw new PlanError(`No fact ${fact_id}.`);
 		return { saved, next: 'Does this change the coming sessions or strength circuits? If so, propose it.' };

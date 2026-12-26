@@ -1,6 +1,6 @@
 /** Export and import of everything the runner or their assistant wrote. Watch data is synced again instead. */
 import * as z from 'zod';
-import { FACT_KINDS, ISSUE_KINDS, PRODUCT_KINDS } from '../types.js';
+import { BODY_PARTS, EFFORT_LEVELS, FACT_KINDS, ISSUE_KINDS, ISSUE_SIDES, PRODUCT_KINDS, SESSION_TAGS } from '../types.js';
 import { circuitSchema, listCircuits, saveCircuit } from './circuits.js';
 import { all, get, getSetting, run, setSetting, transaction, upsert } from './db.js';
 import { saveEasyCap } from './effort.js';
@@ -38,7 +38,10 @@ const savedSession = sessionSchema.omit({ planned_gh: true, fuel_plan: true }).e
 	done: z.union([z.literal(0), z.literal(1)]).optional(),
 	auto: z.union([z.literal(0), z.literal(1)]).optional(),
 	actual_min: num, km: num, gain_m: num, rating: num,
-	feeling: str, context: str, companions: z.array(z.string().min(1).max(60)).max(20).optional(), coach: str, logged_by: str,
+	effort: z.enum(EFFORT_LEVELS).nullish(),
+	feeling: str, context: str,
+	tags: z.array(z.enum(SESSION_TAGS)).max(15).optional(),
+	companions: z.array(z.string().min(1).max(60)).max(20).optional(), coach: str, logged_by: str,
 	fuel: fuelSchema.nullish(),
 	/** The end of this session was already shown. */
 	seen: z.object({ kinds: z.array(z.string().max(40)).max(40), at: z.number().int() }).nullish()
@@ -64,7 +67,10 @@ export const exportSchema = z.object({
 	days: z.array(z.object({
 		date: dateSchema, nap_min: z.number().int().nullish(), steps_manual: z.number().int().nullish(), worn_part: z.union([z.literal(0), z.literal(1)]).nullish()
 	})).optional(),
-	facts: z.array(z.object({ kind: z.enum(FACT_KINDS), text: z.string().min(1).max(500), since: z.string().max(40).nullish() })).default([]),
+	facts: z.array(z.object({
+		kind: z.enum(FACT_KINDS), text: z.string().min(1).max(500), since: z.string().max(40).nullish(),
+		avoid_days: z.array(z.number().int().min(1).max(7)).max(7).optional()
+	})).default([]),
 	weeks: z.array(weekSchema).default([]),
 	week_reviews: z.array(z.object({
 		start: dateSchema, text: z.string().min(1).max(4000), adjust: str, author: str, written_at: z.number().int()
@@ -78,6 +84,7 @@ export const exportSchema = z.object({
 	circuits: z.array(circuitSchema.extend({ note: str })).default([]),
 	issues: z.array(z.object({
 		kind: z.enum(ISSUE_KINDS), label: z.string().min(1).max(200), start: dateSchema, end: dateSchema.nullish(),
+		body_part: z.enum(BODY_PARTS).nullish(), side: z.enum(ISSUE_SIDES).nullish(),
 		log: z.array(z.object({ date: dateSchema, severity: num, note: str })).default([])
 	})).default([]),
 	guides: z.array(z.object({ title: z.string().min(1).max(120), body: z.string().min(1).max(8000) })).default([])
@@ -108,7 +115,7 @@ export function exportAll() {
 			`select date, nap_min, steps_manual, worn_part from day
 			 where nap_min is not null or steps_manual is not null or worn_part is not null order by date`
 		).map(without),
-		facts: listFacts().map(({ kind, text, since }) => without({ kind, text, since })),
+		facts: listFacts().map(({ kind, text, since, avoid_days }) => without({ kind, text, since, avoid_days: avoid_days.length ? avoid_days : undefined })),
 		weeks: all<object>('select * from week order by start').map(without),
 		week_reviews: listWeekReviews().map(without),
 		sessions: sessionsBetween('0000-01-01', '9999-12-31').map(({ id, position: _, ...s }) => {
@@ -121,7 +128,7 @@ export function exportAll() {
 		}),
 		products: listProducts().map(({ id: _, ...p }) => without(p)),
 		circuits: listCircuits().map(without),
-		issues: listIssues().map(({ id: _, log, ...i }) => ({ ...without(i), log: log.map(without) })),
+		issues: listIssues().map(({ id: _, log, earlier: __, ...i }) => ({ ...without(i), log: log.map(without) })),
 		guides: listGuides()
 	};
 }
@@ -150,13 +157,14 @@ export function importAll(data: Export) {
 			run('delete from week_review');
 			data.week_reviews.forEach((r) => upsert('week_review', 'start', without(r) as Record<string, string | number>));
 		}
-		for (const { fuel, original, reason, done, auto, actual_min, km, gain_m, rating, feeling, context, companions, coach, logged_by, seen: told, ...planned } of data.sessions) {
+		for (const { fuel, original, reason, done, auto, actual_min, km, gain_m, rating, effort, feeling, context, tags, companions, coach, logged_by, seen: told, ...planned } of data.sessions) {
 			const id = addSession(planned);
 			run(
 				`update session set original = ?, reason = ?, done = ?, auto = ?, actual_min = ?, km = ?, gain_m = ?, rating = ?,
-				 feeling = ?, context = ?, companions = ?, coach = ?, logged_by = ? where id = ?`,
+				 effort = ?, feeling = ?, context = ?, tags = ?, companions = ?, coach = ?, logged_by = ? where id = ?`,
 				original ? JSON.stringify(original) : null, reason ?? null, done ?? 0, auto ?? 1, actual_min ?? null, km ?? null,
-				gain_m ?? null, rating ?? null, feeling ?? null, context ?? null, JSON.stringify(companions ?? []), coach ?? null, logged_by ?? null, id
+				gain_m ?? null, rating ?? null, effort ?? null, feeling ?? null, context ?? null, JSON.stringify([...new Set(tags)]),
+				JSON.stringify(companions ?? []), coach ?? null, logged_by ?? null, id
 			);
 			if (fuel) saveFuel(id, without(fuel));
 			const shown = told ?? remembered.get(sameSession(planned));
@@ -176,7 +184,7 @@ export function importAll(data: Export) {
 		data.facts.forEach((f) => remember(f));
 		data.circuits.forEach((c) => saveCircuit({ ...c, note: c.note ?? undefined }));
 		for (const issue of data.issues) {
-			const id = openIssue(issue.kind, issue.label, issue.start);
+			const id = openIssue(issue.kind, issue.label, issue.start, null, issue.body_part ?? null, issue.side ?? null);
 			issue.log.forEach((l) => logIssue(id, l.date, l.severity ?? null, l.note ?? null));
 			if (issue.end) closeIssue(id, issue.end);
 		}

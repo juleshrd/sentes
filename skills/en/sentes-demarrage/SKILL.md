@@ -34,7 +34,7 @@ If they want to get up earlier or more regularly, save the steps with `save_prof
 
 Pain that lasts or changes their stride needs to be seen by a health professional before any load is added.
 
-Save each answer separately with `remember`, in the right category: every later conversation, with any assistant, will build on it. A current pain goes in `log_issue`.
+Save each answer separately with `remember`, in the right category: every later conversation, with any assistant, will build on it. For days they cannot run, use `kind: 'availability'` and `avoid_days` (1 = Monday, 7 = Sunday). A current pain goes in `log_issue`, with `body_part` and `side` when known.
 
 ## 4. Build the plan
 
@@ -48,7 +48,7 @@ Save each answer separately with `remember`, in the right category: every later 
 - Give each week a phase and a goal in a few words.
 - On long runs, add `planned_gh` if the runner is training their gut (see the `sentes-nutrition` skill).
 
-Present the outline in the conversation: phases, a typical week, the key long runs. Adjust, then send it all with `propose_plan_change`. For a long plan, send it in batches with the same `proposal_id`, then read it all back with `get_plan_proposal`: missing weeks, duplicates, the load of each week. Call `decide_plan_change` only after a clear yes.
+Present the outline in the conversation: phases, a typical week, the key long runs. Adjust, then send it all with `propose_plan_change`. For a long plan, send it in batches with the same `proposal_id`, then read it all back with `get_plan_proposal`: missing weeks, duplicates, the load of each week and `warnings` across the whole proposal. A session on an `avoid_days` weekday is flagged, not refused; ask whether the runner accepts that exception. Call `decide_plan_change` only after a clear yes.
 
 ## 5. Build the habit
 

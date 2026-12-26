@@ -1,10 +1,11 @@
 /** The training plan: its shape, how it changes, and the proposals an assistant makes. */
 import { t, tn } from '../i18n/index.js';
 import * as z from 'zod';
-import { addDays, isDate, longDate, weekStart } from '../dates.js';
+import { addDays, isDate, isoWeekday, longDate, weekStart } from '../dates.js';
 import { BLOCK_KINDS, SESSION_TYPES, type Block, type Session } from '../types.js';
 import { all, get, run, transaction, upsert } from './db.js';
 import { deleteFuel, dropFuelTarget, saveFuel } from './nutrition.js';
+import { listFacts } from './profile.js';
 import { fillFromActivities, getSession, sessionsBetween, sessionMoved } from './sessions.js';
 
 export const dateSchema = z.string().refine(isDate, 'Expected YYYY-MM-DD').describe('YYYY-MM-DD');
@@ -172,6 +173,48 @@ export function propose(summary: string, asked: Change[], author: string, { addT
 		Date.now(), summary, JSON.stringify(changes), author, adaptedTo ?? null
 	);
 	return getProposal(Number(lastInsertRowid))!;
+}
+
+export interface PlanWarning { date: string; title: string; fact_id: number; fact: string }
+
+/**
+ * Sessions that would land on an avoided weekday once every change is applied, in the order decide() applies them:
+ * one added then shifted counts where it ends up. These warn, but never refuse the proposal.
+ */
+export function proposalWarnings(changes: Change[]): PlanWarning[] {
+	const facts = listFacts().filter((fact) => fact.kind === 'availability' && fact.avoid_days.length);
+	if (!facts.length) return [];
+	type Planned = Pick<Session, 'date' | 'type' | 'title'> & { landed: boolean };
+	const plan = new Map<number | string, Planned>();
+	for (const { id, done, date, type, title } of sessionsBetween('0000-01-01', '9999-12-31')) {
+		if (!done) plan.set(id, { date, type, title, landed: false });
+	}
+	changes.forEach((change, index) => {
+		if (change.op === 'add') {
+			const { date, type, title } = change.session;
+			plan.set(`added ${index}`, { date, type, title, landed: true });
+		} else if (change.op === 'update') {
+			const session = plan.get(change.session_id);
+			if (!session) return;
+			const { date = session.date, type = session.type, title = session.title } = change.set;
+			// A rest day that becomes a run asks for that day as much as a run moved to it.
+			const landed = session.landed || date !== session.date || (session.type === 'Repos' && type !== 'Repos');
+			plan.set(change.session_id, { date, type, title, landed });
+		} else if (change.op === 'delete') plan.delete(change.session_id);
+		else if (change.op === 'shift') {
+			for (const session of plan.values()) {
+				if (session.date < change.from || session.date > change.to) continue;
+				session.date = addDays(session.date, change.days);
+				session.landed = true;
+			}
+		}
+	});
+	return [...plan.values()]
+		.filter((session) => session.landed && session.type !== 'Repos')
+		.flatMap(({ date, title }) =>
+			facts.filter((fact) => fact.avoid_days.includes(isoWeekday(date))).map((fact) => ({ date, title, fact_id: fact.id, fact: fact.text }))
+		)
+		.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title) || a.fact_id - b.fact_id);
 }
 
 export function decide(id: number, accept: boolean): Proposal {

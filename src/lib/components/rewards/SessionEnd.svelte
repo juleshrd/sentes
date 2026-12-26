@@ -3,7 +3,7 @@
 	import { refreshAll } from '$app/navigation';
 	import { addDays, capitalize, longDate, weekdayDay } from '#lib/dates.js';
 	import { duration, num } from '#lib/format.js';
-	import { countdown } from '#lib/labels.js';
+	import { countdown } from '#lib/labels-base.js';
 	import { levelText, SKILL_LABELS, upcoming, type DayStatus, type Reward } from '#lib/rewards.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import Counter from './Counter.svelte';

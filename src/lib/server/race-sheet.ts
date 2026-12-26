@@ -124,7 +124,7 @@ export const clockAt = (start: string, after_min: number) => {
 };
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-const okTests = (tests: FuelTest[]) => tests.filter((test) => test.done && test.gh !== null && test.gut !== null && test.gut >= GUT_OK && !test.symptoms?.length);
+const okTests = (tests: FuelTest[]) => tests.filter((test) => test.done && test.gh && test.gut !== null && test.gut >= GUT_OK && !test.symptoms?.length);
 
 /** What the tests really showed: the best rate that went down well, and for how long it was held. */
 export function testedRate(tests = fuelTests()) {

@@ -74,6 +74,58 @@ describe('products', () => {
 		expect(fuelTests()[0]).toMatchObject({ carbs_g: null, gh: null });
 	});
 
+	it('counts electrolytes without carbs as zero, but not another unknown product', () => {
+		saveProduct({ name: 'Tablets', kind: 'electrolytes', sodium_mg: 400, stock: 10 });
+		const id = session();
+		saveFuel(id, { items: [{ product: 'Tablets', quantity: 2 }] });
+		expect(fuelTests()[0]).toMatchObject({ carbs_g: 0, gh: 0, sodium_mg: 800 });
+		expect(listProducts()[0].stock).toBe(8);
+		saveFuel(id, { items: [{ product: 'Tablets', quantity: 1 }, { product: 'Mystère', quantity: 1 }] });
+		expect(fuelTests()[0]).toMatchObject({ carbs_g: null, sodium_mg: null });
+	});
+
+	it('does not take a run with tablets alone for a carb test', () => {
+		saveProduct({ name: 'Drink', kind: 'drink', carbs_g: 60 });
+		saveProduct({ name: 'Tablets', kind: 'electrolytes' });
+		saveFuel(session(), { items: [{ product: 'Drink', quantity: 1 }], gut: 9, symptoms: [], minutes: 60 });
+		const before = nextLevel(fuelTests(), 90);
+		saveFuel(session(), { items: [{ product: 'Tablets', quantity: 2 }], gut: 9, symptoms: [], minutes: 60 });
+		expect(fuelTests().map((t) => t.gh)).toEqual([60, 0]);
+		expect(nextLevel(fuelTests(), 90)).toEqual(before);
+		expect(bestRate(fuelTests())).toBe(60);
+		expect(bestRate(fuelTests().slice(1))).toBeNull();
+	});
+
+	it('keeps the total the runner gave when an item is unknown', () => {
+		const id = session();
+		saveFuel(id, { carbs_g: 60 });
+		saveFuel(id, { items: [{ product: 'Mystère', quantity: 1 }] });
+		expect(fuelTests()[0].carbs_g).toBe(60);
+	});
+
+	it('gives sodium only when every item has a known content', () => {
+		saveProduct({ name: 'Tablets', kind: 'electrolytes', sodium_mg: 400 });
+		saveProduct({ name: 'Gel', kind: 'gel', carbs_g: 25 });
+		const id = session();
+		saveFuel(id, { items: [{ product: 'Tablets', quantity: 1 }, { product: 'Gel', quantity: 1 }] });
+		expect(fuelTests()[0].sodium_mg).toBeNull();
+		saveFuel(id, { items: [{ product: 'Tablets', quantity: 2 }] });
+		expect(fuelTests()[0].sodium_mg).toBe(800);
+	});
+
+	it('counts each symptom per product and keeps free text distinct', () => {
+		saveProduct({ name: 'Gel', kind: 'gel', carbs_g: 25 });
+		for (const symptoms of [['bloating', 'nausea'], ['bloating'], ['Bloating']]) {
+			const id = session();
+			saveFuel(id, { items: [{ product: 'Gel', quantity: 1 }], symptoms });
+		}
+		const record = productRecords()[0];
+		expect(record.symptoms).toEqual(['bloating', 'nausea', 'Bloating']);
+		expect(record.symptom_counts).toEqual(expect.arrayContaining([
+			{ symptom: 'bloating', tests: 2 }, { symptom: 'nausea', tests: 1 }, { symptom: 'Bloating', tests: 1 }
+		]));
+	});
+
 	it('does not count the carbs of items it did not keep', () => {
 		saveProduct({ name: 'Gel', kind: 'gel', carbs_g: 25 });
 		saveProduct({ name: 'Mystère', kind: 'bar' });

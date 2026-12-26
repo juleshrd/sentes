@@ -215,6 +215,20 @@ export const MIGRATIONS = [
 	update race set result_time = result_min;
 	alter table race drop column result_min;
 	alter table race rename column result_time to result_min;
+	`,
+	// How hard a session felt, and what the runner said about it, as closed-list codes.
+	`
+	alter table session add column effort text;
+	alter table session add column tags text not null default '[]';
+	`,
+	// Where a pain is, so that a later follow-up can be linked to earlier ones.
+	`
+	alter table issue add column body_part text;
+	alter table issue add column side text;
+	`,
+	// Weekdays when this runner cannot train, on availability facts only.
+	`
+	alter table fact add column avoid_days text not null default '[]';
 	`
 ];
 

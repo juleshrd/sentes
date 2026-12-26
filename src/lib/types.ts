@@ -158,13 +158,27 @@ export interface Session {
 	km: number | null;
 	gain_m: number | null;
 	rating: number | null;
+	/** How hard it felt, as the runner said. Not the same as `rating`. */
+	effort: EffortLevel | null;
 	feeling: string | null;
 	context: string | null;
+	/** What the runner said about the session, as closed-list codes. */
+	tags: SessionTag[];
 	/** Who came along, in the runner's words. */
 	companions: string[];
 	coach: string | null;
 	logged_by: string | null;
 }
+
+export const EFFORT_LEVELS = ['very_easy', 'easy', 'moderate', 'hard', 'very_hard'] as const;
+export type EffortLevel = (typeof EFFORT_LEVELS)[number];
+
+export const SESSION_TAGS = [
+	'legs_fresh', 'legs_heavy', 'legs_sore', 'breath_easy', 'breath_short', 'heart_high',
+	'tired', 'hard_to_start', 'too_fast', 'held_back', 'soft_ground', 'cut_short',
+	'extended', 'interrupted', 'busy_day'
+] as const;
+export type SessionTag = (typeof SESSION_TAGS)[number];
 
 export const FACT_KINDS = ['history', 'equipment', 'terrain', 'availability', 'preference', 'level', 'health', 'life'] as const;
 /** Something lasting about the runner, that plans must respect. */
@@ -174,6 +188,8 @@ export interface Fact {
 	text: string;
 	/** When it dates from, as told: `2021`, `mars 2024`… */
 	since: string | null;
+	/** ISO weekdays, 1 Monday to 7 Sunday. Availability facts only. */
+	avoid_days: number[];
 	created_at: string;
 }
 
@@ -191,6 +207,11 @@ export interface Circuit {
 	exercises: CircuitExercise[];
 	note: string | null;
 }
+
+export const SYMPTOM_CODES = [
+	'nausea', 'vomiting', 'bloating', 'stomach_cramps', 'reflux', 'urgent_toilet', 'side_stitch', 'taste_fatigue'
+] as const;
+export type SymptomCode = (typeof SYMPTOM_CODES)[number];
 
 export const PRODUCT_KINDS = ['drink', 'gel', 'bar', 'fruit', 'savoury', 'electrolytes', 'other'] as const;
 export interface Product {
@@ -235,13 +256,22 @@ export interface Fuel {
 }
 
 export const ISSUE_KINDS = ['pain', 'illness', 'fatigue', 'other'] as const;
+export const BODY_PARTS = [
+	'foot', 'ankle', 'achilles', 'calf', 'shin', 'knee', 'quad', 'hamstring', 'groin', 'hip', 'glute', 'lower_back', 'upper_body'
+] as const;
+export type BodyPart = (typeof BODY_PARTS)[number];
+export const ISSUE_SIDES = ['left', 'right', 'both'] as const;
+export type IssueSide = (typeof ISSUE_SIDES)[number];
 export interface Issue {
 	id: number;
 	kind: (typeof ISSUE_KINDS)[number];
 	label: string;
 	start: string;
 	end: string | null;
+	body_part: BodyPart | null;
+	side: IssueSide | null;
 	log: { date: string; severity: number | null; note: string | null }[];
+	earlier: { id: number; start: string; end: string | null }[];
 }
 
 export interface Week {

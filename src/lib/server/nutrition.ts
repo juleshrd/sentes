@@ -38,12 +38,25 @@ export type FuelInput = Partial<Omit<Fuel, 'session_id'>>;
 export function carbsOf(items: Fuel['items'], products: Product[]): number | null {
 	let total = 0;
 	for (const item of items) {
-		const each = products.find((p) => same(p.name, item.product))?.carbs_g;
-		const carbs = item.carbs_g ?? (each == null ? null : each * item.quantity);
+		const product = products.find((p) => same(p.name, item.product));
+		const each = product?.carbs_g;
+		const carbs = item.carbs_g ?? (each == null ? (product?.kind === 'electrolytes' ? 0 : null) : each * item.quantity);
 		if (carbs === null) return null;
 		total += carbs;
 	}
 	return items.length ? Math.round(total) : null;
+}
+
+/** Sodium from the items, only when every one of them has a known content. */
+export function sodiumOf(items: Fuel['items'], products: Product[]): number | null {
+	if (!items.length) return null;
+	let total = 0;
+	for (const item of items) {
+		const sodium = products.find((p) => same(p.name, item.product))?.sodium_mg;
+		if (sodium === null || sodium === undefined) return null;
+		total += sodium * item.quantity;
+	}
+	return Math.round(total);
 }
 
 /** Returns the fields that already held something else, which are kept unless `overwrite`. */
@@ -55,7 +68,10 @@ export function saveFuel(sessionId: number, input: FuelInput, overwrite = true):
 	// Carbohydrates worked out from items that will not be saved would describe neither list.
 	const keepsItems = !overwrite && before?.items.length && JSON.stringify(before.items) !== JSON.stringify(values.items);
 	if (values.items && values.carbs_g === undefined && !keepsItems) {
-		values.carbs_g = carbsOf(values.items, listProducts()) ?? undefined;
+		const products = listProducts();
+		// Unknown now: a total worked out from the earlier items goes with them, one the runner gave stays.
+		const outdated = before?.items.length && before.carbs_g !== null && before.carbs_g === carbsOf(before.items, products);
+		values.carbs_g = carbsOf(values.items, products) ?? (outdated ? null : undefined);
 	}
 	for (const [key, value] of Object.entries(values)) {
 		if (value === undefined) continue;
@@ -78,7 +94,7 @@ export function dropFuelTarget(sessionId: number) {
 	run('update fuel set planned_gh = null, plan = null where session_id = ?', sessionId);
 }
 
-export type FuelTest = Fuel & { date: string; title: string; done: 0 | 1; planned_min: number | null; actual_min: number | null; gh: number | null };
+export type FuelTest = Fuel & { date: string; title: string; done: 0 | 1; planned_min: number | null; actual_min: number | null; gh: number | null; sodium_mg: number | null };
 
 export const actualRate = (fuel: Pick<Fuel, 'carbs_g' | 'minutes'>, sessionMinutes: number | null): number | null => {
 	const minutes = fuel.minutes ?? sessionMinutes;
@@ -86,19 +102,23 @@ export const actualRate = (fuel: Pick<Fuel, 'carbs_g' | 'minutes'>, sessionMinut
 };
 
 export function fuelTests(): FuelTest[] {
-	return all<Row & Omit<FuelTest, keyof Fuel | 'gh'>>(
+	const products = listProducts();
+	return all<Row & Omit<FuelTest, keyof Fuel | 'gh' | 'sodium_mg'>>(
 		`select f.*, s.date, s.title, s.done, s.planned_min, s.actual_min
 		 from fuel f join session s on s.id = f.session_id where s.type != 'Repos' or ${WAS_TAKEN} order by s.date, s.position`
-	).map((row) => ({ ...parse(row), gh: actualRate(row, row.actual_min) }));
+	).map((row) => {
+		const fuel = parse(row);
+		return { ...fuel, gh: actualRate(fuel, row.actual_min), sodium_mg: sodiumOf(fuel.items, products) };
+	});
 }
 
 export const fuelGoal = () => Number(getSetting('fuel_goal') ?? DEFAULT_GOAL);
 
 export interface NextLevel { gh: number; verdict: 'start' | 'up' | 'hold' | 'goal'; why: string }
 
-/** The level the next test should aim for. `tests` are in date order; those without a gut score are ignored. */
+/** The level the next test should aim for. `tests` are in date order; those without a gut score, or with tablets alone, are ignored. */
 export function nextLevel(tests: Pick<FuelTest, 'planned_gh' | 'gh' | 'gut' | 'symptoms'>[], goal: number): NextLevel {
-	const rated = tests.filter((t) => t.gut !== null && (t.gh ?? t.planned_gh) !== null);
+	const rated = tests.filter((t) => t.gut !== null && t.gh !== 0 && (t.gh ?? t.planned_gh) !== null);
 	const last = rated.at(-1);
 	if (!last) return { gh: Math.min(FIRST_LEVEL, goal), verdict: 'start', why: t('Premier test : on commence bas.') };
 	// Going past the target once does not skip a level.
@@ -125,7 +145,7 @@ export function nextLevel(tests: Pick<FuelTest, 'planned_gh' | 'gh' | 'gut' | 's
 /** The highest rate the gut has taken well. */
 export const bestRate = (tests: Pick<FuelTest, 'gh' | 'gut' | 'symptoms'>[]) =>
 	tests.reduce<number | null>(
-		(best, t) => (t.gh !== null && t.gut !== null && t.gut >= GUT_OK && !t.symptoms?.length ? Math.max(best ?? 0, t.gh) : best),
+		(best, t) => (t.gh && t.gut !== null && t.gut >= GUT_OK && !t.symptoms?.length ? Math.max(best ?? 0, t.gh) : best),
 		null
 	);
 
@@ -157,18 +177,26 @@ export interface ProductRecord extends Product {
 	last: string | null;
 	gut: number | null;
 	symptoms: string[];
+	symptom_counts: { symptom: string; tests: number }[];
 }
 /** Each product with what the tests said about it. */
 export function productRecords(tests = fuelTests()): ProductRecord[] {
 	return listProducts().map((product) => {
 		const used = tests.filter((t) => quantity(t.items, product.name) > 0);
 		const guts = used.flatMap((t) => t.gut ?? []);
+		const counts = new Map<string, number>();
+		for (const test of used) {
+			for (const symptom of new Set(test.symptoms ?? [])) counts.set(symptom, (counts.get(symptom) ?? 0) + 1);
+		}
 		return {
 			...product,
 			tests: used.length,
 			last: used.at(-1)?.date ?? null,
 			gut: guts.length ? Math.round((guts.reduce((a, b) => a + b, 0) / guts.length) * 10) / 10 : null,
-			symptoms: [...new Set(used.flatMap((t) => t.symptoms ?? []))]
+			symptoms: [...new Set(used.flatMap((t) => t.symptoms ?? []))],
+			symptom_counts: [...counts]
+				.map(([symptom, tests]) => ({ symptom, tests }))
+				.sort((a, b) => b.tests - a.tests || a.symptom.localeCompare(b.symptom))
 		};
 	});
 }

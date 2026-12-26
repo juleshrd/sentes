@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { locale, t, tn } from '#lib/i18n/index.js';
-	import { shortDate } from '#lib/dates.js';
+	import { fullDate, shortDate } from '#lib/dates.js';
 	import { bucketLabel, DAILY_VIEWS, ticksOf, TRAINING_VIEWS } from '#lib/history.js';
 	import { change, clock, duration, exact, num, percent } from '#lib/format.js';
-	import { ISSUE_LABELS } from '#lib/labels.js';
+	import { BODY_PART_LABELS, ISSUE_LABELS, SIDE_LABELS, TAG_LABELS } from '#lib/labels.js';
 	import { MEASURES, type Measure } from '#lib/measures.js';
 	import type { fitness, openMeasure } from '#lib/server/fitness.js';
 	import Ask from './Ask.svelte';
@@ -73,13 +73,23 @@
 			</div>
 		</section>
 	{/each}
+	{#if data.recurring_tags.length}
+		<section class="card">
+			<h2>{t('Ce qui revient')}</h2>
+			<div class="rows lines">
+				{#each data.recurring_tags as { tag, count } (tag)}
+					<LinkRow href="/seances?note={tag}" title={t(TAG_LABELS[tag])} sub={tn(count, '{n} séance en six semaines', '{n} séances en six semaines')} />
+				{/each}
+			</div>
+		</section>
+	{/if}
 	{#if data.issues.length}
 		<section class="card" id="suivi">
 			<h2>{t('Douleurs et maladies')}</h2>
 			<div class="rows lines">
 				{#each data.issues as issue (issue.id)}
 					<details>
-						<summary class="row"><span><span class="strong">{issue.label}</span><span class="small muted">{t(ISSUE_LABELS[issue.kind])}, {issue.end ? t('du {from} au {to}', { from: shortDate(issue.start), to: shortDate(issue.end) }) : t('depuis le {date}', { date: shortDate(issue.start) })}</span></span><span class="pill {issue.end ? 'rec' : 'effort'}">{issue.end ? t('terminé') : t('en cours')}</span></summary>
+						<summary class="row"><span><span class="strong">{issue.label}</span><span class="small muted">{t(ISSUE_LABELS[issue.kind])}, {issue.end ? t('du {from} au {to}', { from: shortDate(issue.start), to: shortDate(issue.end) }) : t('depuis le {date}', { date: shortDate(issue.start) })}</span>{#if issue.body_part}<span class="small muted">{t(BODY_PART_LABELS[issue.body_part])}{issue.side ? `, ${t(SIDE_LABELS[issue.side])}` : ''}</span>{/if}{#if issue.earlier.length}<span class="small muted">{t('Suivi précédent : {date}', { date: fullDate(issue.earlier.at(-1)!.start) })}</span>{/if}</span><span class="pill {issue.end ? 'rec' : 'effort'}">{issue.end ? t('terminé') : t('en cours')}</span></summary>
 						<ul class="small muted">{#each issue.log as l (l.date)}<li>{shortDate(l.date)}{l.severity !== null ? `, ${exact(l.severity)}/10` : ''}{l.note ? `${locale() === 'fr' ? '\u00a0:' : ':'} ${l.note}` : ''}</li>{/each}</ul>
 					</details>
 				{/each}

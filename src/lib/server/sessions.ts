@@ -1,14 +1,15 @@
 import { isRun } from '../sports.js';
-import type { Activity, Session, Week } from '../types.js';
+import type { Activity, EffortLevel, Session, SessionTag, Week } from '../types.js';
 import { tidyCompanions } from './companions.js';
 import { all, get, run } from './db.js';
 
-type Row = Omit<Session, 'blocks' | 'companions' | 'original'> & { blocks: string; companions: string; original: string | null };
+type Row = Omit<Session, 'blocks' | 'companions' | 'original' | 'tags'> & { blocks: string; companions: string; original: string | null; tags: string };
 const parse = (row: Row): Session => ({
 	...row,
 	blocks: JSON.parse(row.blocks),
 	companions: JSON.parse(row.companions),
-	original: row.original && JSON.parse(row.original)
+	original: row.original && JSON.parse(row.original),
+	tags: JSON.parse(row.tags)
 });
 
 export const sessionsBetween = (from: string, to: string) =>
@@ -132,8 +133,11 @@ export function sessionMoved(id: number, to: string) {
 export interface Feedback {
 	done?: boolean;
 	rating?: number;
+	effort?: EffortLevel;
 	feeling?: string;
 	context?: string;
+	/** Codes from SESSION_TAGS. Added to the list unless overwrite; [] with overwrite empties it. */
+	tags?: SessionTag[];
 	/** Everyone who came along. Empty when the runner was alone after all. */
 	companions?: string[];
 	coach?: string;
@@ -143,7 +147,8 @@ export interface Feedback {
 	blocks?: { index: number; done_reps?: number; done_minutes?: number; done_note?: string }[];
 }
 const FIGURES = ['actual_min', 'km', 'gain_m'] as const;
-const FEEDBACK_FIELDS = ['rating', 'feeling', 'context', 'coach', ...FIGURES] as const;
+const FEEDBACK_FIELDS = ['rating', 'effort', 'feeling', 'context', 'coach', ...FIGURES] as const;
+const AUTHORED_FIELDS = ['rating', 'feeling', 'context', 'coach', ...FIGURES] as const;
 
 /**
  * Saves what the runner said about a session. A value given earlier is kept, and
@@ -159,6 +164,9 @@ export function logFeedback(session: Session, feedback: Feedback, author: string
 		if (session[field] !== null && session[field] !== value && !overwrite && !fromWatch) kept.push(field);
 		else values[field] = value;
 	}
+	if (feedback.tags) {
+		values.tags = JSON.stringify([...new Set([...(overwrite ? [] : session.tags), ...feedback.tags])]);
+	}
 	if (feedback.companions) {
 		const companions = JSON.stringify(tidyCompanions(feedback.companions, overwrite));
 		const before = JSON.stringify(session.companions);
@@ -170,11 +178,13 @@ export function logFeedback(session: Session, feedback: Feedback, author: string
 		if (blocks[index]) Object.assign(blocks[index], done);
 	}
 	const edited = FIGURES.some((f) => f in values) || feedback.done === false;
+	const addsWords = AUTHORED_FIELDS.some((field) => feedback[field] !== undefined);
+	const loggedBy = wasTold(session) && !addsWords ? session.logged_by : author;
 	run(
 		`update session set ${Object.keys(values).map((c) => `${c} = ?, `).join('')}
 		 blocks = ?, done = ?, auto = ?, logged_by = ? where id = ?`,
 		...Object.values(values), JSON.stringify(blocks), feedback.done === false ? 0 : 1,
-		edited ? 0 : session.auto, author, session.id
+		edited ? 0 : session.auto, loggedBy, session.id
 	);
 	return { session: getSession(session.id)!, kept };
 }

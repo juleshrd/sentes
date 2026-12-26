@@ -34,7 +34,7 @@ S'il veut se lever plus tôt ou plus régulièrement, enregistre ses paliers ave
 
 Une douleur qui dure ou qui modifie la foulée se montre à un professionnel de santé avant de charger.
 
-Enregistre chaque réponse à part avec `remember`, dans la bonne catégorie : toutes les conversations suivantes, avec n'importe quel assistant, s'appuieront dessus. Une douleur en cours va dans `log_issue`.
+Enregistre chaque réponse à part avec `remember`, dans la bonne catégorie : toutes les conversations suivantes, avec n'importe quel assistant, s'appuieront dessus. Pour les jours où il ne peut pas courir, utilise `kind: 'availability'` et `avoid_days` (1 = lundi, 7 = dimanche). Une douleur en cours va dans `log_issue`, avec `body_part` et `side` quand ils sont connus.
 
 ## 4. Construire le plan
 
@@ -48,7 +48,7 @@ Enregistre chaque réponse à part avec `remember`, dans la bonne catégorie : t
 - Donne à chaque semaine une phase et un objectif en quelques mots.
 - Sur les sorties longues, ajoute `planned_gh` si le coureur entraîne sa nutrition (voir le skill `sentes-nutrition`).
 
-Présente les grandes lignes dans la conversation : phases, semaine type, sorties longues clés. Ajuste, puis envoie le tout avec `propose_plan_change`. Pour un plan long, envoie-le par lots en repassant le même `proposal_id`, puis relis le tout avec `get_plan_proposal` : semaines manquantes, doublons, charge de chaque semaine. N'appelle `decide_plan_change` qu'après un oui clair.
+Présente les grandes lignes dans la conversation : phases, semaine type, sorties longues clés. Ajuste, puis envoie le tout avec `propose_plan_change`. Pour un plan long, envoie-le par lots en repassant le même `proposal_id`, puis relis le tout avec `get_plan_proposal` : semaines manquantes, doublons, charge de chaque semaine et `warnings` de bout en bout. Une séance sur un jour `avoid_days` est signalée, pas refusée ; demande si le coureur accepte cette exception. N'appelle `decide_plan_change` qu'après un oui clair.
 
 ## 5. Installer l'habitude
 

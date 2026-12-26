@@ -5,8 +5,8 @@ import { all, resetForTests, run as sql } from '#lib/server/db.js';
 import { openIssue } from '#lib/server/issues.js';
 import { fuelTests, getFuel, saveFuel } from '#lib/server/nutrition.js';
 import { viewSessions, weekSummary } from '#lib/server/overview.js';
-import { addSession, decide, PlanError, propose, pendingProposals } from '#lib/server/plan.js';
-import { constraints, remember, signals } from '#lib/server/profile.js';
+import { addSession, decide, PlanError, propose, pendingProposals, proposalWarnings, type Change } from '#lib/server/plan.js';
+import { constraints, listFacts, remember, signals } from '#lib/server/profile.js';
 import { markSeen } from '#lib/server/rewards/index.js';
 import { fillFromActivities, getSession, logFeedback, saveRounds } from '#lib/server/sessions.js';
 import { exportAll, exportSchema, importAll } from '#lib/server/transfer.js';
@@ -356,6 +356,85 @@ it('counts strength rounds without touching the rating', () => {
 	saveRounds(getSession(id)!, [{ index: 0, done_reps: 2 }]);
 	expect(getSession(id)).toMatchObject({ done: 1, rating: null, logged_by: null });
 	expect(circuitsOf(getSession(id)!.blocks)[0].done).toBe(2);
+});
+
+describe('days the runner cannot train', () => {
+	it('keeps, clears and exports avoid_days only on availability facts', () => {
+		expect(() => remember({ kind: 'history', text: 'Old injury', avoid_days: [2] })).toThrow('only for availability');
+		const fact = remember({ kind: 'availability', text: 'Never on Tuesdays', avoid_days: [2, 2, 1] })!;
+		expect(fact.avoid_days).toEqual([1, 2]);
+		expect(remember({ kind: 'availability', text: 'Never on Tuesdays' }, fact.id)!.avoid_days).toEqual([1, 2]);
+		expect(remember({ kind: 'availability', text: 'Never on Tuesdays', avoid_days: [] }, fact.id)!.avoid_days).toEqual([]);
+		remember({ kind: 'availability', text: 'Never on Tuesdays', avoid_days: [2] }, fact.id);
+		remember({ kind: 'history', text: 'Old injury' });
+		const file = JSON.parse(JSON.stringify(exportAll()));
+		resetForTests();
+		importAll(exportSchema.parse(file));
+		expect(listFacts()).toMatchObject([
+			{ kind: 'availability', avoid_days: [2] },
+			{ kind: 'history', avoid_days: [] }
+		]);
+		for (const fact of file.facts) delete fact.avoid_days;
+		resetForTests();
+		importAll(exportSchema.parse(file));
+		expect(listFacts().every((fact) => fact.avoid_days.length === 0)).toBe(true);
+	});
+
+	it('forgets the days of a fact that is no longer about availability, so that its export can be imported', () => {
+		const { id } = remember({ kind: 'availability', text: 'Tuesdays are busy', avoid_days: [2] })!;
+		expect(remember({ kind: 'life', text: 'Tuesdays are busy' }, id)!.avoid_days).toEqual([]);
+		const file = JSON.parse(JSON.stringify(exportAll()));
+		importAll(exportSchema.parse(file));
+		expect(listFacts()).toMatchObject([{ kind: 'life', avoid_days: [] }]);
+	});
+
+	it('warns for adds, moved updates and every shifted session, but never rest days', () => {
+		const fact = remember({ kind: 'availability', text: 'Never on Tuesdays', avoid_days: [2] })!;
+		const warned = (changes: Change[]) => proposalWarnings(changes).map(({ date, title }) => `${date} ${title}`);
+		const monday = run('2030-01-07', { title: 'Monday' });
+		const wednesday = run('2030-01-09', { title: 'Wednesday' });
+		run('2030-01-08', { title: 'Tuesday' });
+		const rest = addSession({ date: '2030-01-08', type: 'Repos', title: 'Rest' });
+		addSession({ date: '2030-01-07', type: 'Repos', title: 'Rest too' });
+		const add: Change = { op: 'add', session: { date: '2030-01-08', type: 'EF', title: 'Added' } };
+		expect(proposalWarnings([add])).toEqual([{ date: '2030-01-08', title: 'Added', fact_id: fact.id, fact: 'Never on Tuesdays' }]);
+		expect(warned([{ op: 'update', session_id: wednesday, set: { date: '2030-01-08' } }])).toEqual(['2030-01-08 Wednesday']);
+		expect(warned([{ op: 'shift', from: '2030-01-07', to: '2030-01-09', days: 1 }])).toEqual(['2030-01-08 Monday']);
+		expect(warned([{ op: 'shift', from: '2030-01-07', to: '2030-01-09', days: 7 }])).toEqual(['2030-01-15 Tuesday']);
+		expect(warned([{ op: 'update', session_id: rest, set: { type: 'EF', title: 'Run after all' } }])).toEqual(['2030-01-08 Run after all']);
+		expect(warned([{ op: 'update', session_id: monday, set: { planned_min: 20 } }])).toEqual([]);
+		expect(warned([add, add])).toHaveLength(2);
+	});
+
+	it('warns about where sessions end up once the whole proposal is applied', () => {
+		remember({ kind: 'availability', text: 'Never on Tuesdays', avoid_days: [2] });
+		const monday = run('2030-01-07', { title: 'Monday' });
+		const changes: Change[] = [
+			{ op: 'add', session: { date: '2030-01-08', type: 'EF', title: 'Added' } },
+			{ op: 'update', session_id: monday, set: { date: '2030-01-08', title: 'Moved update' } },
+			{ op: 'shift', from: '2030-01-07', to: '2030-01-08', days: 1 }
+		];
+		expect(proposalWarnings(changes.slice(0, 2)).map((w) => w.title)).toEqual(['Added', 'Moved update']);
+		expect(proposalWarnings(changes)).toEqual([]);
+		expect(proposalWarnings([{ op: 'add', session: { date: '2030-01-14', type: 'EF', title: 'Later' } }, { op: 'shift', from: '2030-01-14', to: '2030-01-14', days: 1 }])).toMatchObject([{ date: '2030-01-15', title: 'Later' }]);
+		expect(proposalWarnings([{ op: 'update', session_id: monday, set: { date: '2030-01-08' } }, { op: 'delete', session_id: monday }])).toEqual([]);
+		const { id } = propose('Checked against the real thing', changes, 'Claude');
+		decide(id, true);
+		expect(all<{ date: string }>('select date from session')).toEqual([{ date: '2030-01-09' }, { date: '2030-01-09' }]);
+	});
+});
+
+it('keeps the first author when only structured fields are added to an existing debrief', () => {
+	const id = run('2030-01-07');
+	logFeedback(getSession(id)!, { rating: 8, feeling: 'First', context: 'Original', coach: 'Coach', actual_min: 40 }, 'First');
+	logFeedback(getSession(id)!, { effort: 'hard', tags: ['legs_heavy'], companions: ['Zoé'] }, 'Second');
+	logFeedback(getSession(id)!, {}, 'Second');
+	expect(getSession(id)).toMatchObject({
+		logged_by: 'First', rating: 8, feeling: 'First', context: 'Original', coach: 'Coach', actual_min: 40,
+		effort: 'hard', tags: ['legs_heavy'], companions: ['Zoé']
+	});
+	logFeedback(getSession(id)!, { feeling: 'Corrected' }, 'Second', true);
+	expect(getSession(id)).toMatchObject({ logged_by: 'Second', feeling: 'Corrected' });
 });
 
 describe('signals', () => {

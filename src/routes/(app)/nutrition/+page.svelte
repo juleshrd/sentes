@@ -2,7 +2,7 @@
 	import { t, tn } from '#lib/i18n/index.js';
 	import { capitalize, longDate, shortDate } from '#lib/dates.js';
 	import { exact as n, num } from '#lib/format.js';
-	import { PRODUCT_LABELS } from '#lib/labels.js';
+	import { PRODUCT_LABELS, symptomLabel } from '#lib/labels.js';
 	import Ask from '#lib/components/Ask.svelte';
 	import Bars from '#lib/components/Bars.svelte';
 	import Header from '#lib/components/Header.svelte';
@@ -33,7 +33,7 @@
 			<div class="rows">
 				{#each data.done as test (test.session_id)}
 					<a class="row" href="/seance/{test.session_id}">
-						<span><span class="strong">{test.gh !== null ? `${test.gh} g/h` : t('débit non noté')}{test.planned_gh ? `, ${t('visé {n}', { n: n(test.planned_gh) })}` : ''}</span><span class="small muted">{shortDate(test.date)}, {test.title}{test.symptoms?.length ? `. ${capitalize(test.symptoms.join(', '))}` : ''}</span></span>
+						<span><span class="strong">{test.gh !== null ? `${test.gh} g/h` : t('débit non noté')}{test.planned_gh ? `, ${t('visé {n}', { n: n(test.planned_gh) })}` : ''}</span><span class="small muted">{shortDate(test.date)}, {test.title}{test.symptoms?.length ? `. ${capitalize(test.symptoms.map(symptomLabel).join(', '))}` : ''}</span></span>
 						<span class="pill {test.gut === null ? '' : test.gut >= 6 ? 'rec' : 'effort'}">{test.gut !== null ? t('ventre {n}', { n: n(test.gut) }) : t('sans note')}</span>
 					</a>
 				{:else}<p class="muted" style="padding-top: 14px">{t('Après ta prochaine sortie longue, raconte à ton assistant ce que tu as pris et comment ton ventre a suivi.')}</p>{/each}
@@ -55,7 +55,7 @@
 					{#each data.products as p (p.id)}
 						<details>
 							<summary class="row">
-								<span><span class="strong">{p.name}</span><span class="small muted">{[t(PRODUCT_LABELS[p.kind]), p.brand, p.carbs_g !== null ? t('{n} g de glucides', { n: n(p.carbs_g) }) : t('glucides à compléter')].filter(Boolean).join(', ')}</span></span>
+								<span><span class="strong">{p.name}</span><span class="small muted">{[t(PRODUCT_LABELS[p.kind]), p.brand, p.carbs_g !== null ? t('{n} g de glucides', { n: n(p.carbs_g) }) : p.kind === 'electrolytes' ? '' : t('glucides à compléter')].filter(Boolean).join(', ')}</span></span>
 								<span class="right">
 									{#if p.gut !== null}<span class="pill food">{t('ventre {n}', { n: n(p.gut) })}</span>{:else}<span class="pill">{p.tests ? t('testé') : t('à tester')}</span>{/if}
 									{#if p.stock !== null}<span class="small muted">{p.stock ? t('reste {n}', { n: num(p.stock, p.stock % 1 ? 1 : 0) }) : t('épuisé')}</span>{/if}
@@ -68,7 +68,7 @@
 									p.sodium_mg !== null ? t('{n} mg de sodium', { n: num(p.sodium_mg) }) : '',
 									p.caffeine_mg ? t('{n} mg de caféine', { n: num(p.caffeine_mg) }) : '',
 									p.tests ? tn(p.tests, '{n} test, dernier le {date}', '{n} tests, dernier le {date}', { date: shortDate(p.last!) }) : t('Jamais testé en sortie'),
-									p.symptoms.length ? t('symptômes : {list}', { list: p.symptoms.join(', ') }) : ''
+									p.symptom_counts.length ? t('symptômes : {list}', { list: p.symptom_counts.map(({ symptom, tests }) => (tests > 1 ? t('{symptom} ({n} tests)', { symptom: symptomLabel(symptom), n: tests }) : symptomLabel(symptom))).join(', ') }) : ''
 								].filter(Boolean).join('. ')}.
 								{p.note ?? ''}
 							</p>

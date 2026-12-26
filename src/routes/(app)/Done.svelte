@@ -3,7 +3,7 @@
 	import type { Snippet } from 'svelte';
 	import { t, tn } from '#lib/i18n/index.js';
 	import { duration, list, num } from '#lib/format.js';
-	import { typeLabel } from '#lib/labels.js';
+	import { typeLabel } from '#lib/labels-base.js';
 	import type { Reward } from '#lib/rewards.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import LinkRow from '#lib/components/LinkRow.svelte';

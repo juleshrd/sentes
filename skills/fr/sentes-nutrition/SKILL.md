@@ -25,7 +25,9 @@ Pour une sortie longue avec une cible, donne la recette : total de glucides, qua
 Dans `log_session`, remplis `fuel` : produits et quantités, volume bu, électrolytes, rythme des prises, repas d'avant, ventre sur 10 (10 = parfait), symptômes, goût.
 
 - `symptoms: []` veut dire « aucun symptôme ». S'il n'en a pas parlé, demande-lui, ou laisse le champ vide.
-- L'app calcule les g/h à partir des produits et de la durée.
+- Codes de `symptoms` : `nausea`, `vomiting`, `bloating`, `stomach_cramps`, `reflux`, `urgent_toilet`, `side_stitch`, `taste_fatigue`. Utilise le code qui correspond exactement à ses mots ; sinon garde son texte, sans inventer de code. `Bloating`, `bloating` et « ventre gonflé » ne doivent pas rester trois symptômes différents : range-les avec lui.
+- Un produit d'électrolytes enregistré va dans `items`, comme les autres produits : son stock et son sodium sont alors suivis. `electrolytes` en texte ne sert qu'à ce qui ne peut pas être compté. Sans glucides renseignés, un produit de kind `electrolytes` compte pour 0 g, pas pour un total inconnu.
+- L'app calcule les g/h à partir des produits et de la durée. Elle donne `sodium_mg` seulement quand chaque item a un sodium connu, sans objectif ni conseil automatique. `symptom_counts` compte les tests par symptôme et par produit.
 
 ## Monter en charge
 

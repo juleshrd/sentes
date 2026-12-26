@@ -2,16 +2,16 @@
 import { tn } from '../i18n/index.js';
 import { findExercise } from '../exercises.js';
 import { FILTERS, MAIN_FILTERS, type Filter, type JournalEntry, type JournalMonth } from '../journal.js';
-import { sportLabel, typeLabel } from '../labels.js';
+import { sportLabel, typeLabel } from '../labels-base.js';
 import { isIndoor } from '../sports.js';
-import type { Activity, Session, SessionType } from '../types.js';
+import type { Activity, Session, SessionTag, SessionType } from '../types.js';
 import { circuitsOf } from './circuits.js';
 import { samePerson } from './companions.js';
 import { listRaces } from './races.js';
 import { shapesOf } from './routes.js';
 import { activitiesBetween, isRun, isStrength, matchActivities, sessionsBetween, wasTold } from './sessions.js';
 
-type Item = Omit<JournalEntry, 'path' | 'waiting'> & { at: string; run: boolean; activity: Activity | null; companions: string[] };
+type Item = Omit<JournalEntry, 'path' | 'waiting'> & { at: string; run: boolean; activity: Activity | null; companions: string[]; tags: SessionTag[] };
 
 const BY_TYPE: Partial<Record<SessionType, Filter>> = {
 	Course: 'competitions', 'Sortie longue': 'sorties-longues', Qualité: 'qualite', Escaliers: 'escaliers'
@@ -85,7 +85,7 @@ function readItems(): Item[] {
 				seconds: a.duration_s, distance_m: a.distance_m, gain_m: a.gain_m, rating: session?.rating ?? null,
 				count: session ? counted(session) : null, filters: [...filters],
 				exercise: session?.type === 'Renfo' ? illustration(session) : null, run: isRun(a.sport), activity: a,
-				companions: session?.companions ?? []
+				companions: session?.companions ?? [], tags: session?.tags ?? []
 			});
 		}
 		for (const { session: s, figures } of told) {
@@ -95,20 +95,24 @@ function readItems(): Item[] {
 				key: `s${s.id}`, href: `/seance/${s.id}`, date, at: `${date} 12:0${s.position}`, title: s.title || typeLabel(s.type), place: null,
 				seconds: figures && s.actual_min ? s.actual_min * 60 : null, distance_m: figures && s.km ? s.km * 1000 : null, gain_m: figures ? s.gain_m : null,
 				rating: s.rating, count: counted(s), filters: run ? ['course-a-pied', ...(type ? [type] : [])] : ['renfo'],
-				exercise: run ? null : illustration(s), run, activity: null, companions: s.companions
+				exercise: run ? null : illustration(s), run, activity: null, companions: s.companions, tags: s.tags
 			});
 		}
 	}
 	return items.sort((a, b) => b.at.localeCompare(a.at));
 }
 
-/** The latest `limit` entries, by month, with how many there are for each filter. `companion` shows only what was done with them. */
-export function journal(limit: number, filter: Filter | null = null, companion: string | null = null) {
+/** The latest `limit` entries, by month, with how many there are for each filter. `companion` and `note` narrow what was done or said. */
+export function journal(limit: number, filter: Filter | null = null, companion: string | null = null, note: SessionTag | null = null) {
 	const items = readItems();
 	const counts = (Object.keys(FILTERS) as Filter[])
 		.map((id) => ({ id, count: items.filter((i) => i.filters.includes(id)).length }))
 		.filter(({ id, count }) => count || id === filter || MAIN_FILTERS.includes(id));
-	const kept = items.filter((i) => (!filter || i.filters.includes(filter)) && (!companion || i.companions.some((c) => samePerson(c, companion))));
+	const kept = items.filter((i) =>
+		(!filter || i.filters.includes(filter)) &&
+		(!companion || i.companions.some((c) => samePerson(c, companion))) &&
+		(!note || i.tags.includes(note))
+	);
 	const shown = kept.slice(0, limit);
 	const shapes = shapesOf(shown.flatMap((i) => i.activity ?? []));
 	const inMonth = Map.groupBy(kept, (i) => i.date.slice(0, 7));
@@ -122,7 +126,7 @@ export function journal(limit: number, filter: Filter | null = null, companion: 
 				sessions: all.length, seconds: sum((i) => i.seconds),
 				run_m: sum((i) => (i.run ? i.distance_m : 0)), other_m: sum((i) => (i.run ? 0 : i.distance_m))
 			},
-			entries: list.map(({ at, run, activity, companions, ...entry }) => {
+			entries: list.map(({ at, run, activity, companions, tags: _, ...entry }) => {
 				const shape = shapes.get(entry.key);
 				return { ...entry, path: shape?.path ?? null, waiting: shape?.missing === 'waiting' && !entry.filters.includes('natation') };
 			})

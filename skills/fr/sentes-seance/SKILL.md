@@ -28,18 +28,33 @@ Range chaque information à sa place :
 | Ce qu'il dit | Où |
 | --- | --- |
 | Note sur 10 | `rating` |
-| Jambes, souffle, moral | `feeling` |
+| À quel point c'était dur (`very_easy`, `easy`, `moderate`, `hard`, `very_hard`) | `effort` |
+| Jambes lourdes, souffle court, parti trop vite… (codes de la liste) | `tags` |
+| Jambes, souffle, moral (texte libre) | `feeling` |
 | Météo, tapis, terrain, contrainte | `context` |
 | Avec qui il était | `companions`, une entrée par personne |
 | Répétitions, montées ou tours réellement faits | `blocks` |
 | Boisson, gels, ventre, symptômes | `fuel` |
-| Douleur ou maladie | `log_issue`, jamais dans `feeling` |
+| Douleur ou maladie | `log_issue`, jamais dans `feeling` ; pour une douleur, `body_part` et `side` |
 | Blessure passée, goût, contrainte durable | `remember` |
 
 - Ne recopie pas l'allure, la fréquence cardiaque ou les zones : la montre les fournit.
 - L'outil garde ce que le coureur avait déjà saisi et te le signale dans `kept`. Ne passe `overwrite` à vrai que s'il te demande de corriger.
+- `effort` est la difficulté ressentie, pas la note : une séance peut être `very_hard` et 9/10. Ne le déduis jamais de la fréquence cardiaque.
+- `tags` sont des codes anglais en liste fermée : `legs_fresh`, `legs_heavy`, `legs_sore`, `breath_easy`, `breath_short`, `heart_high`, `tired`, `hard_to_start`, `too_fast`, `held_back`, `soft_ground`, `cut_short`, `extended`, `interrupted`, `busy_day`. Ils s'ajoutent d'un appel à l'autre ; avec `overwrite`, la liste est remplacée et `[]` la vide. Ce qui ne rentre dans aucun code reste dans `feeling` ou `context`.
 - Avec qui : garde ses mots, prénom ou « ma sœur », pour que cela se lise bien après « avec ». Quelqu'un figure déjà dans `companions` de `get_today` ? Reprends exactement ce nom, même s'il l'appelle autrement cette fois (« ma copine » pour « ma conjointe »), sauf si tu as un doute. Ne demande pas avec qui il était, et n'enregistre rien s'il n'en parle pas. Pour ajouter ou retirer quelqu'un, renvoie la liste entière avec `overwrite`.
 - Une douleur déjà suivie : ajoute une entrée à son suivi avec son `issue_id`. Finie : `closed`.
+- Pour une douleur, renseigne `body_part` (`foot`, `ankle`, `achilles`, `calf`, `shin`, `knee`, `quad`, `hamstring`, `groin`, `hip`, `glute`, `lower_back`, `upper_body`) et `side` (`left`, `right`, `both`) quand il les a dits. `earlier` relie les suivis passés de même zone et de côté compatible, sans comparer les libellés. Si l'outil refuse un doublon ouvert, réutilise l'`issue_id` qu'il donne.
+
+Exemples de dictée :
+
+| Phrase | Appel |
+| --- | --- |
+| « 8/10, jambes lourdes » | `log_session` avec `rating: 8` et `tags: ['legs_heavy']` |
+| « C’était dur, 9/10, avec ma sœur » | `log_session` avec `effort: 'hard'`, `rating: 9` et `companions: ['ma sœur']` |
+| « Parti trop vite, je ne me souviens plus de la note » | `log_session` avec `tags: ['too_fast']`, sans `rating` : ne pas l’inventer |
+
+« Il pleuvait » reste dans `context` : il n’y a pas de code météo.
 
 ## 4. Faire le feedback
 
@@ -67,3 +82,11 @@ Un seul chiffre par coureur, en bpm de moyenne sur une sortie facile : `easy_cap
 4. Après un oui clair, enregistre avec `save_profile` (`easy_hr_cap`). Toutes les sorties, passées comprises, sont alors comparées à ce plafond.
 
 Il hésite ? Garde le repère de la montre, n'insiste pas.
+
+## 6. Ranger ce qui a déjà été dit
+
+Quand le coureur veut structurer son historique, y compris avec la phrase à copier dans Réglages :
+
+- Ne traite que des séances déjà terminées (`done`). Lis le passé avec `get_plan`, par périodes de 70 jours au maximum, et les douleurs avec `get_issues`. `log_session` marque une séance comme faite : ne l’utilise pas pour en trier une qui ne l’est pas.
+- Repère seulement ce que le texte dit clairement : `effort` et `tags`, les `companions` restés dans `context`, les `symptoms` dans `fuel`, et `body_part` avec `side` des anciennes douleurs dans `log_issue`. Pour une douleur déjà suivie, utilise son `issue_id`. Ne déduis rien d’une note, d’une fréquence cardiaque ou d’un passage ambigu.
+- Montre un court résumé des ajouts envisagés et attends un oui. Ensuite seulement, envoie les champs structurés, sans renvoyer `feeling`, `context`, `coach`, `rating`, `actual_min`, `km` ou `gain_m` : ils restent tels quels, et le premier auteur du retour est conservé. Pas de formulaire ni de série de questions.
