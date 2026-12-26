@@ -83,18 +83,19 @@
 	/** Opened from the phone's own copy: what it says may be hours old, so it shows once refreshed. */
 	onMount(() => {
 		const { dataset } = document.documentElement;
-		if (dataset.saved === undefined) return saveLaunch();
+		if (dataset.saved === undefined) return saveLaunch(false);
 		const show = () => { delete dataset.saved; };
 		let gone = false;
 		const timer = setTimeout(show, PATIENCE_MS);
-		void refreshAll().then(async () => {
+		void refreshAll().then(tick).then(() => {
 			if (gone) return;
-			// The server has moved on to a newer version than this copy.
-			if (updated.current) return location.reload();
-			await tick();
 			show();
-			saveLaunch();
-		}, show);
+			saveLaunch(true);
+		}).catch(() => {
+			// Just after an update, this copy may not understand the new server. Otherwise it goes on, and the next launch is new.
+			if (updated.current) location.reload();
+			else show();
+		});
 		return () => { gone = true; clearTimeout(timer); show(); };
 	});
 

@@ -79,9 +79,7 @@ async function launch(): Promise<Response | undefined> {
 	const saved = await caches.match('/', { cacheName: PAGES });
 	if (!saved) return;
 	const html = await saved.text();
-	// Saved by another version, it would ask for files that are not here.
-	const files = html.match(/\/_app\/immutable\/[\w./-]+/g) ?? [];
-	if (!files.length || !files.every((path) => known.has(path))) return;
+	if (!isOurs(html)) return;
 	launchedAt = Date.now();
 	const headers = new Headers(saved.headers);
 	headers.delete('content-encoding');
@@ -89,9 +87,19 @@ async function launch(): Promise<Response | undefined> {
 	return new Response(html.replace('<html ', '<html data-saved '), { headers });
 }
 
+/** A page made by another version asks for files that are not kept here. */
+function isOurs(html: string) {
+	const files = html.match(/\/_app\/immutable\/[\w./-]+/g) ?? [];
+	return files.length > 0 && files.every((path) => known.has(path));
+}
+
 /** Signed out, a page answers with the sign-in screen: that one must not take its place. */
 async function keep(request: Request | string, response: Response) {
-	if (response.ok && !response.redirected) await (await caches.open(PAGES)).put(request, response.clone());
+	if (!response.ok || response.redirected) return;
+	const copy = response.clone();
+	// Right after an update, the copy that opens at once stays until the new worker has everything it needs.
+	if (new URL(response.url).pathname === '/' && !isOurs(await response.clone().text())) return;
+	await (await caches.open(PAGES)).put(request, copy);
 }
 
 /** Pages: network-first with cache fallback, so fresh data wins when online. */
