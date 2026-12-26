@@ -34,7 +34,7 @@ If they want to get up earlier or more regularly, save the steps with `save_prof
 
 Pain that lasts or changes their stride needs to be seen by a health professional before any load is added.
 
-Save each answer separately with `remember`, in the right category: every later conversation, with any assistant, will build on it. A current pain goes in `log_issue`.
+Save each answer separately with `remember`, in the right category: every later conversation, with any assistant, will build on it. A current pain goes in `log_issue`, with `body_part` and `side` when known.
 
 ## 4. Build the plan
 

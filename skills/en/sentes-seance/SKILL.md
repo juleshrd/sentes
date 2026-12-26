@@ -35,7 +35,7 @@ Put each piece of information in its place:
 | Who they were with | `companions`, one entry per person |
 | Reps, climbs or rounds actually done | `blocks` |
 | Drink, gels, gut, symptoms | `fuel` |
-| Pain or illness | `log_issue`, never in `feeling` |
+| Pain or illness | `log_issue`, never in `feeling`; for pain, `body_part` and `side` |
 | Past injury, taste, lasting constraint | `remember` |
 
 - Do not copy pace, heart rate or zones: the watch provides them.
@@ -45,6 +45,7 @@ Put each piece of information in its place:
 - Examples: "heavy legs" → `tags: ['legs_heavy']`; "started too fast, heavy legs" → `tags: ['too_fast', 'legs_heavy']`; "it was hard but great" → `effort: 'hard'`, `rating: 9`; "it was raining" → `context` (no weather code).
 - Who came along: keep their words, a first name or “my sister”, so that it reads well after “with”. Is the person already in `companions` in `get_today`? Reuse that exact name, even if the runner calls them something else this time (“my girlfriend” for “my partner”), unless you are unsure. Do not ask who they were with, and save nothing if they do not mention it. To add or remove someone, send the whole list again with `overwrite`.
 - A pain already being followed: add an entry with its `issue_id`. Over: `closed`.
+- For pain, fill `body_part` (`foot`, `ankle`, `achilles`, `calf`, `shin`, `knee`, `quad`, `hamstring`, `groin`, `hip`, `glute`, `lower_back`, `upper_body`) and `side` (`left`, `right`, `both`) when they said them. `earlier` links past follow-ups with the same area and a compatible side, never by comparing labels. If the tool refuses an open duplicate, reuse the `issue_id` it gives.
 
 ## 4. Give the debrief
 

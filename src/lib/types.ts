@@ -254,13 +254,22 @@ export interface Fuel {
 }
 
 export const ISSUE_KINDS = ['pain', 'illness', 'fatigue', 'other'] as const;
+export const BODY_PARTS = [
+	'foot', 'ankle', 'achilles', 'calf', 'shin', 'knee', 'quad', 'hamstring', 'groin', 'hip', 'glute', 'lower_back', 'upper_body'
+] as const;
+export type BodyPart = (typeof BODY_PARTS)[number];
+export const ISSUE_SIDES = ['left', 'right', 'both'] as const;
+export type IssueSide = (typeof ISSUE_SIDES)[number];
 export interface Issue {
 	id: number;
 	kind: (typeof ISSUE_KINDS)[number];
 	label: string;
 	start: string;
 	end: string | null;
+	body_part: BodyPart | null;
+	side: IssueSide | null;
 	log: { date: string; severity: number | null; note: string | null }[];
+	earlier: { id: number; start: string; end: string | null }[];
 }
 
 export interface Week {

@@ -3,7 +3,7 @@
 	import { shortDate } from '#lib/dates.js';
 	import { bucketLabel, DAILY_VIEWS, ticksOf, TRAINING_VIEWS } from '#lib/history.js';
 	import { change, clock, duration, exact, num, percent } from '#lib/format.js';
-	import { ISSUE_LABELS, TAG_LABELS } from '#lib/labels.js';
+	import { BODY_PART_LABELS, ISSUE_LABELS, SIDE_LABELS, TAG_LABELS } from '#lib/labels.js';
 	import { MEASURES, type Measure } from '#lib/measures.js';
 	import type { fitness, openMeasure } from '#lib/server/fitness.js';
 	import Ask from './Ask.svelte';
@@ -90,6 +90,8 @@
 				{#each data.issues as issue (issue.id)}
 					<details>
 						<summary class="row"><span><span class="strong">{issue.label}</span><span class="small muted">{t(ISSUE_LABELS[issue.kind])}, {issue.end ? t('du {from} au {to}', { from: shortDate(issue.start), to: shortDate(issue.end) }) : t('depuis le {date}', { date: shortDate(issue.start) })}</span></span><span class="pill {issue.end ? 'rec' : 'effort'}">{issue.end ? t('terminé') : t('en cours')}</span></summary>
+						{#if issue.body_part}<p class="small muted">{t(BODY_PART_LABELS[issue.body_part])}{issue.side ? ` · ${t(SIDE_LABELS[issue.side])}` : ''}</p>{/if}
+						{#if issue.earlier.length}<p class="small muted">{t('Suivi précédent : {date}', { date: shortDate(issue.earlier.at(-1)!.start) })}</p>{/if}
 						<ul class="small muted">{#each issue.log as l (l.date)}<li>{shortDate(l.date)}{l.severity !== null ? `, ${exact(l.severity)}/10` : ''}{l.note ? `${locale() === 'fr' ? '\u00a0:' : ':'} ${l.note}` : ''}</li>{/each}</ul>
 					</details>
 				{/each}

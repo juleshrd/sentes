@@ -1,6 +1,6 @@
 /** Export and import of everything the runner or their assistant wrote. Watch data is synced again instead. */
 import * as z from 'zod';
-import { EFFORT_LEVELS, FACT_KINDS, ISSUE_KINDS, PRODUCT_KINDS, SESSION_TAGS } from '../types.js';
+import { BODY_PARTS, EFFORT_LEVELS, FACT_KINDS, ISSUE_KINDS, ISSUE_SIDES, PRODUCT_KINDS, SESSION_TAGS } from '../types.js';
 import { circuitSchema, listCircuits, saveCircuit } from './circuits.js';
 import { all, get, getSetting, run, setSetting, transaction, upsert } from './db.js';
 import { saveEasyCap } from './effort.js';
@@ -81,6 +81,7 @@ export const exportSchema = z.object({
 	circuits: z.array(circuitSchema.extend({ note: str })).default([]),
 	issues: z.array(z.object({
 		kind: z.enum(ISSUE_KINDS), label: z.string().min(1).max(200), start: dateSchema, end: dateSchema.nullish(),
+		body_part: z.enum(BODY_PARTS).nullish(), side: z.enum(ISSUE_SIDES).nullish(),
 		log: z.array(z.object({ date: dateSchema, severity: num, note: str })).default([])
 	})).default([]),
 	guides: z.array(z.object({ title: z.string().min(1).max(120), body: z.string().min(1).max(8000) })).default([])
@@ -124,7 +125,7 @@ export function exportAll() {
 		}),
 		products: listProducts().map(({ id: _, ...p }) => without(p)),
 		circuits: listCircuits().map(without),
-		issues: listIssues().map(({ id: _, log, ...i }) => ({ ...without(i), log: log.map(without) })),
+		issues: listIssues().map(({ id: _, log, earlier: __, ...i }) => ({ ...without(i), log: log.map(without) })),
 		guides: listGuides()
 	};
 }
@@ -180,7 +181,7 @@ export function importAll(data: Export) {
 		data.facts.forEach((f) => remember(f));
 		data.circuits.forEach((c) => saveCircuit({ ...c, note: c.note ?? undefined }));
 		for (const issue of data.issues) {
-			const id = openIssue(issue.kind, issue.label, issue.start);
+			const id = openIssue(issue.kind, issue.label, issue.start, null, issue.body_part ?? null, issue.side ?? null);
 			issue.log.forEach((l) => logIssue(id, l.date, l.severity ?? null, l.note ?? null));
 			if (issue.end) closeIssue(id, issue.end);
 		}

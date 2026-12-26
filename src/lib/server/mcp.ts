@@ -5,13 +5,13 @@ import { addDays, daysBetween, today, weekStart } from '../dates.js';
 import { EXERCISES } from '../exercises.js';
 import { splitsOf, isHilly, SURFACES } from '../terrain.js';
 import { clock } from '../format.js';
-import { EFFORT_LEVELS, FACT_KINDS, ISSUE_KINDS, PRODUCT_KINDS, SESSION_TAGS, type Day, type Track } from '../types.js';
+import { BODY_PARTS, EFFORT_LEVELS, FACT_KINDS, ISSUE_KINDS, ISSUE_SIDES, PRODUCT_KINDS, SESSION_TAGS, type Day, type Track } from '../types.js';
 import { listCompanions } from './companions.js';
 import { circuitSchema, deleteCircuit, listCircuits, saveCircuit } from './circuits.js';
 import { setSetting, transaction, upsert } from './db.js';
 import { easyCap, saveEasyCap } from './effort.js';
 import { pastImport, syncNow, syncStatus } from './watch/sync.js';
-import { closeIssue, listIssues, logIssue, openIssue, reopenIssue } from './issues.js';
+import { closeIssue, compatibleArea, listIssues, logIssue, openIssue, reopenIssue, setIssueArea } from './issues.js';
 import { bestRate, deleteProduct, fuelGoal, fuelsBetween, fuelTests, getFuel, nextLevel, productRecords, saveFuel, saveProduct } from './nutrition.js';
 import { overview, viewSessions, wasWorn, weekSummary } from './overview.js';
 import { addSession, changeSchema, dateSchema, decide, getProposal, pendingProposals, PlanError, propose, refill, sessionSchema, timeSchema } from './plan.js';
@@ -297,23 +297,35 @@ function build(author: string): McpServer {
 
 	tool('log_issue', {
 		title: t('Suivre une douleur ou une maladie'),
-		description: 'Opens, updates or closes the follow-up of a pain, illness or fatigue. Pass issue_id for one that get_today or get_issues lists, else kind and label to open one.',
+		description: 'Opens, updates or closes the follow-up of a pain, illness or fatigue. Pass issue_id for one that get_today or get_issues lists, else kind and label to open one. body_part and side are for pain only and can be added to an existing follow-up. earlier links past follow-ups with the same body part and a compatible side, never the label text. Opening a second open pain for the same area returns the issue_id to use instead.',
 		annotations: WRITE,
 		input: z.object({
 			issue_id: z.number().int().optional(),
 			kind: z.enum(ISSUE_KINDS).optional(),
 			label: z.string().trim().min(1).max(120).optional().describe('E.g. right Achilles tendon'),
+			body_part: z.enum(BODY_PARTS).optional().describe('Where the pain is. For pain only.'),
+			side: z.enum(ISSUE_SIDES).optional().describe('left, right or both. For pain only.'),
 			date: dateSchema.optional().describe('Defaults to the same day as get_today'),
 			severity: score('0 is nothing, 10 is the worst. As the runner said.').optional(),
 			note: z.string().trim().min(1).max(600).optional(),
 			closed: z.boolean().optional().describe('True once it is over')
 		})
-	}, ({ issue_id, kind, label, date = runnerDay().date, severity, note, closed }) => transaction(() => {
+	}, ({ issue_id, kind, label, body_part, side, date = runnerDay().date, severity, note, closed }) => transaction(() => {
 		let id = issue_id;
 		if (id === undefined) {
 			if (!kind || !label) throw new PlanError('Pass issue_id, or kind and label to open a new follow-up.');
-			id = openIssue(kind, label, date);
-		} else if (!listIssues().some((i) => i.id === id)) throw new PlanError(`No issue ${id}.`);
+			if (kind !== 'pain' && (body_part !== undefined || side !== undefined)) throw new PlanError('body_part and side are only for pain.');
+			if (kind === 'pain' && body_part !== undefined) {
+				const duplicate = listIssues(true).find((issue) => issue.kind === 'pain' && compatibleArea({ body_part, side: side ?? null }, issue));
+				if (duplicate) throw new PlanError(`A pain follow-up is already open for this body part and side: pass issue_id ${duplicate.id} to add to it.`);
+			}
+			id = openIssue(kind, label, date, null, body_part ?? null, side ?? null);
+		} else {
+			const existing = listIssues().find((issue) => issue.id === id);
+			if (!existing) throw new PlanError(`No issue ${id}.`);
+			if (existing.kind !== 'pain' && (body_part !== undefined || side !== undefined)) throw new PlanError('body_part and side are only for pain.');
+			setIssueArea(id, body_part, side);
+		}
 		if (severity !== undefined || note) logIssue(id, date, severity ?? null, note ?? null);
 		if (closed) closeIssue(id, date);
 		if (closed === false) reopenIssue(id);

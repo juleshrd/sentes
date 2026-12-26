@@ -34,7 +34,7 @@ S'il veut se lever plus tôt ou plus régulièrement, enregistre ses paliers ave
 
 Une douleur qui dure ou qui modifie la foulée se montre à un professionnel de santé avant de charger.
 
-Enregistre chaque réponse à part avec `remember`, dans la bonne catégorie : toutes les conversations suivantes, avec n'importe quel assistant, s'appuieront dessus. Une douleur en cours va dans `log_issue`.
+Enregistre chaque réponse à part avec `remember`, dans la bonne catégorie : toutes les conversations suivantes, avec n'importe quel assistant, s'appuieront dessus. Une douleur en cours va dans `log_issue`, avec `body_part` et `side` quand ils sont connus.
 
 ## 4. Construire le plan
 

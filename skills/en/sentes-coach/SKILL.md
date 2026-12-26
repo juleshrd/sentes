@@ -61,7 +61,7 @@ Make a single proposal that covers both the break and the return. After more tha
 ### Depending on the reason
 
 - **Illness**: `log_issue`, then rest. No running with a fever. Start again 24 to 48 hours after symptoms end, with two or three easy runs before any intensity. Lost sessions stay lost.
-- **Pain**: `log_issue` with a severity out of 10, and a new entry each time they bring it up. More than three days, or a changed stride: stop, and they see a professional.
+- **Pain**: `log_issue` with a severity out of 10, `body_part` and `side` when known, and a new entry each time they bring it up. Read `earlier` to find a past follow-up of the same area; never rely on the label alone. More than three days, or a changed stride: stop, and they see a professional.
 - **Fatigue or a bad night**: swap intensity for easy running, or shorten.
 - **A constraint, or a run with someone**: move rather than delete, and avoid two big sessions in a row.
 - **Secondary races**: they are part of the plan. A tune-up race replaces the week's big session, with a clear aim (pace, fuelling, kit) and a few light days after.

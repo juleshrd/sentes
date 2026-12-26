@@ -337,6 +337,39 @@ describe('structured nutrition', () => {
 	});
 });
 
+describe('pain that comes back', () => {
+	it('links earlier follow-ups and refuses a second open pain with the issue_id to reuse', async () => {
+		const first = await call('log_issue', { kind: 'pain', label: 'Left knee', date: '2030-01-01', body_part: 'knee', side: 'left', severity: 3 });
+		await call('log_issue', { issue_id: first.id, date: '2030-01-05', closed: true });
+		const second = await call('log_issue', { kind: 'pain', label: 'Knee pain again', date: '2030-02-01', body_part: 'knee', side: 'left' });
+		const earlier = [{ id: first.id, start: '2030-01-01', end: '2030-01-05' }];
+		expect(second.earlier).toEqual(earlier);
+		expect((await call('get_issues')).find((issue: { id: number }) => issue.id === second.id).earlier).toEqual(earlier);
+		expect((await call('get_today', { date: '2030-02-01' })).issues).toMatchObject([{ id: second.id, earlier }]);
+		expect(await call('log_issue', { kind: 'pain', label: 'Left knee', date: '2030-02-02', body_part: 'knee', side: 'left' })).toContain(`issue_id ${second.id}`);
+		expect(await call('get_issues')).toHaveLength(2);
+	});
+
+	it('adds an area to an existing follow-up, refuses it for illness, and survives export and old files', async () => {
+		expect(await call('log_issue', { kind: 'illness', label: 'Flu', body_part: 'knee' })).toContain('only for pain');
+		expect(await call('log_issue', { kind: 'pain', label: 'Knee', body_part: 'toe' })).toContain('Invalid');
+		const opened = await call('log_issue', { kind: 'pain', label: 'Knee', date: '2030-01-01' });
+		const updated = await call('log_issue', { issue_id: opened.id, body_part: 'knee', side: 'both' });
+		expect(updated).toMatchObject({ body_part: 'knee', side: 'both' });
+		expect(await call('log_issue', { issue_id: opened.id, body_part: 'knee', side: 'both' })).toMatchObject({ body_part: 'knee', side: 'both' });
+		const file = JSON.parse(JSON.stringify(exportAll()));
+		resetForTests();
+		importAll(exportSchema.parse(file));
+		expect(await call('get_issues')).toMatchObject([{ body_part: 'knee', side: 'both' }]);
+		for (const issue of file.issues) { delete issue.body_part; delete issue.side; }
+		resetForTests();
+		importAll(exportSchema.parse(file));
+		const [old] = await call('get_issues');
+		expect(old.body_part ?? null).toBeNull();
+		expect(old.side ?? null).toBeNull();
+	});
+});
+
 describe('log_session refused call', () => {
 	it('leaves the plan unchanged when a block does not exist', async () => {
 		const args = { unplanned: { date: '2030-01-07', type: 'EF', title: 'Run' }, blocks: [{ index: 0, done_reps: 3 }] };

@@ -219,6 +219,11 @@ export const MIGRATIONS = [
 	`
 	alter table session add column effort text;
 	alter table session add column tags text not null default '[]';
+	`,
+	// Where a pain is, so that a later follow-up can be linked to earlier ones.
+	`
+	alter table issue add column body_part text;
+	alter table issue add column side text;
 	`
 ];
 

@@ -35,7 +35,7 @@ Range chaque information à sa place :
 | Avec qui il était | `companions`, une entrée par personne |
 | Répétitions, montées ou tours réellement faits | `blocks` |
 | Boisson, gels, ventre, symptômes | `fuel` |
-| Douleur ou maladie | `log_issue`, jamais dans `feeling` |
+| Douleur ou maladie | `log_issue`, jamais dans `feeling` ; pour une douleur, `body_part` et `side` |
 | Blessure passée, goût, contrainte durable | `remember` |
 
 - Ne recopie pas l'allure, la fréquence cardiaque ou les zones : la montre les fournit.
@@ -45,6 +45,7 @@ Range chaque information à sa place :
 - Examples : « jambes lourdes » → `tags: ['legs_heavy']` ; « parti trop vite, jambes lourdes » → `tags: ['too_fast', 'legs_heavy']` ; « c'était dur mais super » → `effort: 'hard'`, `rating: 9` ; « il pleuvait » → `context` (pas de code météo).
 - Avec qui : garde ses mots, prénom ou « ma sœur », pour que cela se lise bien après « avec ». Quelqu'un figure déjà dans `companions` de `get_today` ? Reprends exactement ce nom, même s'il l'appelle autrement cette fois (« ma copine » pour « ma conjointe »), sauf si tu as un doute. Ne demande pas avec qui il était, et n'enregistre rien s'il n'en parle pas. Pour ajouter ou retirer quelqu'un, renvoie la liste entière avec `overwrite`.
 - Une douleur déjà suivie : ajoute une entrée à son suivi avec son `issue_id`. Finie : `closed`.
+- Pour une douleur, renseigne `body_part` (`foot`, `ankle`, `achilles`, `calf`, `shin`, `knee`, `quad`, `hamstring`, `groin`, `hip`, `glute`, `lower_back`, `upper_body`) et `side` (`left`, `right`, `both`) quand il les a dits. `earlier` relie les suivis passés de même zone et de côté compatible, sans comparer les libellés. Si l'outil refuse un doublon ouvert, réutilise l'`issue_id` qu'il donne.
 
 ## 4. Faire le feedback
 

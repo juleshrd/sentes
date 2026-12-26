@@ -1,6 +1,6 @@
 import { exact, metres } from './format.js';
 import { locale, t, tn, type Message } from './i18n/index.js';
-import type { Block, EffortLevel, Fact, Issue, Product, SessionTag, SessionType, SymptomCode } from './types.js';
+import type { Block, BodyPart, EffortLevel, Fact, Issue, IssueSide, Product, SessionTag, SessionType, SymptomCode } from './types.js';
 
 const TYPES: Record<SessionType, [Message, '' | 'rec' | 'sleep' | 'effort']> = {
 	Repos: ['Repos', ''],
@@ -44,6 +44,12 @@ export const symptomLabel = (symptom: string) =>
 export const ISSUE_LABELS: Record<Issue['kind'], Message> = {
 	pain: 'Douleur', illness: 'Maladie', fatigue: 'Fatigue', other: 'Suivi'
 };
+export const BODY_PART_LABELS: Record<BodyPart, Message> = {
+	foot: 'Pied', ankle: 'Cheville', achilles: 'Tendon d’Achille', calf: 'Mollet', shin: 'Tibia', knee: 'Genou',
+	quad: 'Quadriceps', hamstring: 'Ischio-jambiers', groin: 'Aine', hip: 'Hanche', glute: 'Fessier',
+	lower_back: 'Bas du dos', upper_body: 'Haut du corps'
+};
+export const SIDE_LABELS: Record<IssueSide, Message> = { left: 'Gauche', right: 'Droit', both: 'Des deux côtés' };
 export const EFFORT_LABELS: Record<EffortLevel, Message> = {
 	very_easy: 'Très facile', easy: 'Facile', moderate: 'Modéré', hard: 'Difficile', very_hard: 'Très difficile'
 };

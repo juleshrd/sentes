@@ -240,7 +240,9 @@ export async function seedDemo() {
 		saveRace({ name: say('Trail des Sapins', 'Fir Tree Trail'), date: addDays(start, 12), distance_km: 16, gain_m: 400, status: say('Terminé', 'Finished') });
 		saveRace({ name: say('La Ronde du Lac', 'Round the Lake'), date: addDays(start, 8 * 7 + 6), distance_km: 21.1, gain_m: 60, target_min: 116, status: say('Inscrit', 'Entered') });
 		saveRace({ name: say('10 km des Quais', 'Riverside 10K'), date: addDays(date, -58), distance_km: 10, gain_m: 25, result: '52:24', result_min: 52.4 });
-		logIssue(openIssue('pain', say('Tendon d’Achille droit', 'Right Achilles tendon'), addDays(date, -2)), addDays(date, -1), 2, say('Raide au réveil, passe en marchant.', 'Stiff on waking, eases off when walking.'));
+		const earlierAchilles = openIssue('pain', say('Tendon d’Achille droit', 'Right Achilles tendon'), addDays(date, -400), addDays(date, -380), 'achilles', 'right');
+		logIssue(earlierAchilles, addDays(date, -399), 3, say('Douloureux au réveil.', 'Painful on waking.'));
+		logIssue(openIssue('pain', say('Tendon d’Achille droit', 'Right Achilles tendon'), addDays(date, -2), null, 'achilles', 'right'), addDays(date, -1), 2, say('Raide au réveil, passe en marchant.', 'Stiff on waking, eases off when walking.'));
 		saveWeekReview({
 			week: addDays(date, -7),
 			text: say('Semaine complète : le seuil et la sortie longue sont passés sans forcer, et tu les as bien notés. Tes nuits les plus courtes sont tombées avant les escaliers, là où tes jambes étaient les plus lourdes.', 'A full week: the threshold session and the long run went by without forcing, and you rated them well. Your shortest nights came before the stairs, just where your legs felt heaviest.'),
