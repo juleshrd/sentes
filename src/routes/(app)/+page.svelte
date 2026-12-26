@@ -112,7 +112,6 @@
 </script>
 
 <svelte:head><title>{t('Aujourd’hui')} · Sentes</title></svelte:head>
-<svelte:document onvisibilitychange={() => { if (!document.hidden && !celebrating) void refreshAll(); }} />
 
 <header>
 	<div><h1>{t('Aujourd’hui')}</h1><p class="muted">{capitalize(longDate(data.date))}</p></div>

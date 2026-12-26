@@ -2,6 +2,7 @@
 import { addDays, daysBetween, weekStart } from '../dates.js';
 import { findExercise, MUSCLES, type Muscle } from '../exercises.js';
 import { TRAINING_VIEWS, type Span, type View } from '../history.js';
+import { isIndoor } from '../sports.js';
 import type { Activity } from '../types.js';
 import { getCircuit } from './circuits.js';
 import { all, get } from './db.js';
@@ -98,7 +99,6 @@ const STEPS: Partial<Record<View, number>> = { mois: 7, annee: 28, tout: 56 };
 const STEP = 14;
 const MIN_RUNS = 3;
 
-const isIndoor = (sport: string) => /treadmill|indoor|virtual/.test(sport);
 /** A run that no session explains is taken as easy when nothing in it looks like a hard effort. */
 const isSteady = (a: Activity) => a.hr !== null && (a.hr_max ?? a.hr) - a.hr <= 26 && (a.te_anaerobic ?? 0) < 0.5;
 const isHilly = (a: Activity) => (a.gain_m ?? 0) > ((a.distance_m ?? 0) / 1000) * 15;
@@ -121,7 +121,7 @@ export function easyHistory(params: URLSearchParams) {
 	const { view, span } = period;
 	const views = viewSessions(addDays(span.from, -PERIOD), end);
 	const zones = heartZones();
-	const max = zones?.max ?? get<{ hr: number | null }>("select max(hr_max) hr from activity where sport like '%running'")!.hr;
+	const max = zones?.max ?? get<{ hr: number | null }>("select max(hr_max) hr from activity where is_run(sport)")!.hr;
 	const rest = zones?.resting ?? get<{ hr: number | null }>('select avg(rhr) hr from (select rhr from day where rhr is not null order by date desc limit 30)')!.hr;
 	const found = easyRuns(views);
 	const cap = easyCap();

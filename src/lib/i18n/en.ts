@@ -31,6 +31,7 @@ export default {
 	'Voir plus': 'Show more',
 	'indisponible': 'unavailable',
 	'Pas encore assez de données.': 'Not enough data yet.',
+	'Sans réseau : écran du {when}': 'No network: screen from {when}',
 
 	// Session types, sports and other labels
 	'Repos': 'Rest',

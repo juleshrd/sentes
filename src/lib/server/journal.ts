@@ -3,6 +3,7 @@ import { tn } from '../i18n/index.js';
 import { findExercise } from '../exercises.js';
 import { FILTERS, MAIN_FILTERS, type Filter, type JournalEntry, type JournalMonth } from '../journal.js';
 import { sportLabel, typeLabel } from '../labels-base.js';
+import { isIndoor } from '../sports.js';
 import type { Activity, Session, SessionTag, SessionType } from '../types.js';
 import { circuitsOf } from './circuits.js';
 import { samePerson } from './companions.js';
@@ -17,7 +18,7 @@ const BY_TYPE: Partial<Record<SessionType, Filter>> = {
 };
 
 function sportFilters(sport: string): Filter[] {
-	if (isRun(sport)) return /treadmill|indoor/.test(sport) ? ['course-a-pied', 'tapis'] : ['course-a-pied'];
+	if (isRun(sport)) return isIndoor(sport) ? ['course-a-pied', 'tapis'] : ['course-a-pied'];
 	if (isStrength(sport)) return ['renfo'];
 	if (/stair/.test(sport)) return ['escaliers'];
 	if (/hiking|walking/.test(sport)) return ['marche'];

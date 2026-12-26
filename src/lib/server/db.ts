@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
+import { isIndoor, isRun } from '../sports.js';
 
 /** Each entry runs once, in order. Never edit one that has shipped: add another. */
 export const MIGRATIONS = [
@@ -244,6 +245,8 @@ export function open(path: string, migrations: readonly string[] = MIGRATIONS): 
 	if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
 	const db = new DatabaseSync(path);
 	try {
+		db.function('is_run', { deterministic: true }, (sport) => Number(isRun(String(sport))));
+		db.function('is_indoor', { deterministic: true }, (sport) => Number(isIndoor(String(sport))));
 		db.exec(`pragma journal_mode = wal;
 			pragma synchronous = normal;
 			pragma foreign_keys = on;

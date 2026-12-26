@@ -214,7 +214,7 @@ export async function seedDemo() {
 				}
 			});
 		}
-		run(`update day set run_m = (select cast(sum(distance_m) as int) from activity where date = day.date and sport like '%running') where date >= ?`, start);
+		run(`update day set run_m = (select cast(sum(distance_m) as int) from activity where date = day.date and is_run(sport)) where date >= ?`, start);
 		run('update day set run_s = cast(run_m / 2.6 as int), climb_m = cast(run_m * 0.012 as int) where run_m is not null');
 		run('update day set distance_m = coalesce(run_m, 0) + cast(steps * 0.45 as int), steps = steps + cast(coalesce(run_m, 0) * 0.5 as int)');
 		const other = { source: 'demo', place: null, loss_m: null, hr_max: null, speed: null, gap_speed: null, cadence: null, power: null, te: null, te_anaerobic: null, z1: null, z2: null, z3: null, z4: null, z5: null };
