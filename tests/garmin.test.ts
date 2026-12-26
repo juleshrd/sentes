@@ -7,7 +7,7 @@ import { saveKey } from '#lib/server/garmin/client.js';
 import { readFit, readZip } from '#lib/server/watch/fit.js';
 import { getLine, listOutings, toGpx } from '#lib/server/routes.js';
 import { heartZones } from '#lib/server/zones.js';
-import { sync, syncStatus } from '#lib/server/watch/sync.js';
+import { importPast, sync, syncStatus } from '#lib/server/watch/sync.js';
 
 /** A recording made with Garmin's own encoder. */
 function fitFile(records = 400): Uint8Array {
@@ -81,6 +81,7 @@ it('imports days, activities and elevation, once', async () => {
 	expect(getSetting('garmin_key')).not.toContain('good');
 	await sync();
 	await sync();
+	for (let i = 0; i < 30; i++) await importPast();
 	expect(getSetting('sync_error')).toBeUndefined();
 	expect(get('select * from day where date = ?', today())).toMatchObject({ rhr: 48, steps: 9000, distance_m: 7100, run_m: null, sleep_score: 82, hrv: 51, hrv_high: 63, bed: '23:05', vo2max: null });
 	const activities = all<{ id: string; track: string }>('select id, track from activity');

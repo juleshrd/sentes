@@ -36,7 +36,7 @@ One SvelteKit app, one SQLite file, one container. The MCP server and its OAuth 
 
 The app asks the watch account for news when it is opened, when the assistant asks about the day or a session, and every 30 minutes in the background. Feedback given before the recording arrives is saved at once, and the figures fill in later.
 
-The first sync reads four months. The next ones go back to the first day in the watch account, about a year each, jumping over years without a watch. Routes follow, 100 per sync. When the brand says it has had enough requests, the past waits six hours.
+The first sync reads four months. Older days and activities come next, back to the first one in the watch account, jumping over years without a watch, and their routes last. This past comes in small steps, every 30 seconds, on a timer: opening the app only asks for fresh data. When the brand says it has had enough requests, the past waits six hours.
 
 No brand calls personal apps when an activity arrives. While at least one device has notifications on, the app sends one small request every 5 minutes from 6:00 to 22:00 (server time zone) to look for a new activity, and runs the full background sync every hour instead of every 30 minutes. In all, the brand gets about as many requests either way.
 

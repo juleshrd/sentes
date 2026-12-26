@@ -1,3 +1,4 @@
+import { setTimeout as rest } from 'node:timers/promises';
 import { addDays, today } from '../../dates.js';
 import { buildTrack } from '../climbs.js';
 import { coros } from '../coros/source.js';
@@ -13,8 +14,9 @@ import { BRANDS, type ActivityRow, type Brand, type DayRow, WatchError, type Wat
 const HISTORY_DAYS = 120;
 const RECHECK_DAYS = 7;
 const CHUNK_DAYS = 28;
-/** The past goes back to the first day with this watch account, about a year per sync. */
-const PAST_CHUNKS_PER_SYNC = 14;
+/** Older files per tick, a second apart: the past must never slow the app down, nor tire the brand. */
+const PAST_FILES = 10;
+const FILE_PAUSE_MS = 1000;
 /** After a year without anything, ask for the next older activity instead of going month by month. */
 const PAST_EMPTY_CHUNKS = 13;
 /** For a brand that cannot say, the past ends after five years without anything. */
@@ -124,6 +126,7 @@ export function startSchedule() {
 function tick() {
 	syncIfStale(hasDevices() ? BACKGROUND_MINUTES_LOOKING : BACKGROUND_MINUTES);
 	void lookForActivity();
+	void importPast().catch((error) => console.error('[sync]', error));
 	void sendNotices().catch((error) => console.error('[notices]', error));
 }
 
@@ -164,8 +167,22 @@ async function doSync(source: WatchSource, replaced: () => boolean) {
 	extras.forEach(saveDay);
 	setSetting('sync_day', end);
 	setSetting('sync_at', String(startedAt));
-	await syncTracks(source, replaced);
-	await syncPast(source, replaced, end);
+	await syncTracks(source, replaced, { from, limit: TRACKS_PER_SYNC });
+}
+
+let importing = false;
+/** One small step into the past, days and activities first, then their routes. Only ever called by the clock: opening the app asks for fresh data alone. */
+export async function importPast() {
+	const source = watch();
+	const end = getSetting('sync_day');
+	if (!source || !end || running || importing || Date.now() < pastPausedUntil) return;
+	const replaced = () => watch() !== source;
+	importing = true;
+	try {
+		if (!(await syncPast(source, replaced, end))) await syncTracks(source, replaced, { from: PAST_FLOOR, limit: PAST_FILES, pause: FILE_PAUSE_MS });
+	} finally {
+		importing = false;
+	}
 }
 
 async function syncDays(source: WatchSource, from: string, to: string) {
@@ -222,87 +239,90 @@ function saveRuns(date: string, activities: Pick<ActivityRow, 'sport' | 'distanc
  * Goes back in time for days and activities, latest first, and picks up where it stopped.
  * What happened before Sentes is history: nothing is announced.
  */
-async function syncPast(source: WatchSource, replaced: () => boolean, end: string) {
-	if (Date.now() < pastPausedUntil) return;
-	for (let i = 0; i < PAST_CHUNKS_PER_SYNC; i++) {
-		const reached = getSetting('past_day');
-		const empty = Number(getSetting('past_empty') ?? 0);
-		if (empty >= PAST_END_CHUNKS || (reached && reached <= PAST_FLOOR)) return;
-		if (reached && empty === PAST_EMPTY_CHUNKS) {
-			if (!(await skipHole(source, reached))) return;
-			continue;
-		}
-		const to = reached ? addDays(reached, -1) : end;
-		const from = addDays(to, 1 - CHUNK_DAYS);
-		try {
-			const days = await syncDays(source, from, to);
-			const activities: ActivityRow[] = [];
-			for await (const page of source.activities(from, to)) activities.push(...page);
-			if (replaced()) return;
-			transaction(() => {
-				for (const [date, ofDay] of Map.groupBy(activities, (a) => a.date)) {
-					// A day already told by another watch would count twice.
-					if (get('select 1 from activity where date = ? and source != ?', date, source.brand)) continue;
-					ofDay.forEach(saveActivity);
-					fillFromActivities(date);
-					saveRuns(date, activitiesBetween(date, date));
-				}
-				setSetting('past_day', from);
-				const isInside = ({ date }: { date?: string }) => date !== undefined && date >= from && date <= to;
-				const isLived = activities.some(isInside) || days.some((d) => isInside(d) && (d.steps || d.rhr || d.sleep_s));
-				setSetting('past_empty', String(isLived ? 0 : empty + 1));
-				deleteSetting('past_tries');
-			});
-		} catch (error) {
-			console.warn(`[sync] no history from ${from}:`, error instanceof Error ? error.message : error);
-			const isAboutThisPeriod = error instanceof WatchError && error.status < 500 && error.status !== 429 && !error.isKeyRefused;
-			if (!isAboutThisPeriod) {
-				if (error instanceof WatchError && error.status === 429) pastPausedUntil = Date.now() + PAST_PAUSE_MS;
-				return;
-			}
-			const tries = Number(getSetting('past_tries') ?? 0) + 1;
-			// Once a period has been refused for good, the ones before it are asked once each.
-			if (!empty && tries < PAST_TRIES) return void setSetting('past_tries', String(tries));
-			// The brand will never give this period: leave a hole and go on.
-			setSetting('past_day', from);
-			setSetting('past_empty', String(empty + 1));
-			deleteSetting('past_tries');
-		}
+async function syncPast(source: WatchSource, replaced: () => boolean, end: string): Promise<boolean> {
+	const reached = getSetting('past_day');
+	const empty = Number(getSetting('past_empty') ?? 0);
+	if (empty >= PAST_END_CHUNKS || (reached && reached <= PAST_FLOOR)) return false;
+	if (reached && empty === PAST_EMPTY_CHUNKS) {
+		await skipHole(source, reached);
+		return true;
 	}
+	const to = reached ? addDays(reached, -1) : end;
+	const from = addDays(to, 1 - CHUNK_DAYS);
+	try {
+		const days = await syncDays(source, from, to);
+		const activities: ActivityRow[] = [];
+		for await (const page of source.activities(from, to)) activities.push(...page);
+		if (replaced()) return true;
+		transaction(() => {
+			for (const [date, ofDay] of Map.groupBy(activities, (a) => a.date)) {
+				// A day already told by another watch would count twice.
+				if (get('select 1 from activity where date = ? and source != ?', date, source.brand)) continue;
+				ofDay.forEach(saveActivity);
+				fillFromActivities(date);
+				saveRuns(date, activitiesBetween(date, date));
+			}
+			setSetting('past_day', from);
+			const isInside = ({ date }: { date?: string }) => date !== undefined && date >= from && date <= to;
+			const isLived = activities.some(isInside) || days.some((d) => isInside(d) && (d.steps || d.rhr || d.sleep_s));
+			setSetting('past_empty', String(isLived ? 0 : empty + 1));
+			deleteSetting('past_tries');
+		});
+	} catch (error) {
+		console.warn(`[sync] no history from ${from}:`, error instanceof Error ? error.message : error);
+		const isAboutThisPeriod = error instanceof WatchError && error.status < 500 && error.status !== 429 && !error.isKeyRefused;
+		if (!isAboutThisPeriod) {
+			pastPausedUntil = Date.now() + (error instanceof WatchError && error.status === 429 ? PAST_PAUSE_MS : BACKGROUND_MINUTES * 60_000);
+			return true;
+		}
+		const tries = Number(getSetting('past_tries') ?? 0) + 1;
+		// Once a period has been refused for good, the ones before it are asked once each.
+		if (!empty && tries < PAST_TRIES) {
+			setSetting('past_tries', String(tries));
+			return true;
+		}
+		// The brand will never give this period: leave a hole and go on.
+		setSetting('past_day', from);
+		setSetting('past_empty', String(empty + 1));
+		deleteSetting('past_tries');
+	}
+	return true;
 }
 
-/** Jumps over years without a watch, to the activity before them. False when the past is over, or must wait. */
-async function skipHole(source: WatchSource, reached: string): Promise<boolean> {
+/** Jumps over years without a watch, to the activity before them, or to the end of the past. */
+async function skipHole(source: WatchSource, reached: string): Promise<void> {
 	try {
 		const page = await source.activities(PAST_FLOOR, addDays(reached, -1), 1).next();
 		const older = page.done ? undefined : page.value.find((a) => a.date < reached);
-		if (!older) {
-			setSetting('past_day', PAST_FLOOR);
-			return false;
-		}
+		if (!older) return void setSetting('past_day', PAST_FLOOR);
 		// With the weeks after it, when the watch was still worn.
 		const from = addDays(older.date, CHUNK_DAYS);
 		setSetting('past_day', from < reached ? from : reached);
 		setSetting('past_empty', '0');
-		return true;
 	} catch (error) {
-		if (!(error instanceof WatchError) || error.isKeyRefused || error.status === 429 || error.status >= 500) return false;
+		if (!(error instanceof WatchError) || error.isKeyRefused || error.status === 429 || error.status >= 500) {
+			pastPausedUntil = Date.now() + PAST_PAUSE_MS;
+			return;
+		}
 		// Such a long period is refused: go on month by month.
 		setSetting('past_empty', String(PAST_EMPTY_CHUNKS + 1));
-		return true;
 	}
 }
 
+interface Batch { from: string; limit: number; /** Between two files, for the older ones. */ pause?: number }
+
 /** Elevation profiles and routes come from the original files, a few at a time, latest first. */
-async function syncTracks(source: WatchSource, replaced: () => boolean) {
+async function syncTracks(source: WatchSource, replaced: () => boolean, { from, limit, pause }: Batch) {
 	const waiting = all<{ id: string; source_id: string; date: string }>(
-		`select id, source_id, date from activity a where source = ? and track_tries < ${TRACK_TRIES} and distance_m > ${ROUTE_FROM_M}
+		`select id, source_id, date from activity a where source = ? and date >= ? and track_tries < ${TRACK_TRIES} and distance_m > ${ROUTE_FROM_M}
 		 and sport not like '%treadmill%' and sport not like '%indoor%'
-		 and not exists (select 1 from route where activity_id = a.id) order by start desc limit ?`, source.brand, Math.min(source.filesLeft(), TRACKS_PER_SYNC)
+		 and not exists (select 1 from route where activity_id = a.id) order by start desc limit ?`, source.brand, from, Math.min(source.filesLeft(), limit)
 	);
 	let refusals = 0;
-	for (const { id, source_id, date } of waiting) {
-		if (replaced()) return;
+	for (const [i, { id, source_id, date }] of waiting.entries()) {
+		if (pause && i) await rest(pause);
+		// Fresh data goes first.
+		if (replaced() || (pause && running)) return;
 		try {
 			const { samples, totals } = await source.file(source_id);
 			refusals = 0;
@@ -322,9 +342,11 @@ async function syncTracks(source: WatchSource, replaced: () => boolean) {
 				continue;
 			}
 			// Their trouble, or ours: no outing should lose its tries over it.
-			setSetting('track_error', '1');
+			if (!pause) setSetting('track_error', '1');
 			const stop = error instanceof WatchError && (error.isKeyRefused || error.status === 429);
-			if (stop || ++refusals === REFUSALS_IN_A_ROW) return;
+			if (!stop && ++refusals < REFUSALS_IN_A_ROW) continue;
+			if (pause) pastPausedUntil = Date.now() + PAST_PAUSE_MS;
+			return;
 		}
 	}
 }
