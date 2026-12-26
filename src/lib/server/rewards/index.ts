@@ -9,7 +9,7 @@ import { syncStatus } from '../watch/sync.js';
 import { listIssues } from '../issues.js';
 import { fuelTests } from '../nutrition.js';
 import { viewSessions } from '../overview.js';
-import { flatRuns } from '../recording.js';
+import { flatRuns, type Best } from '../recording.js';
 import { listRaces } from '../races.js';
 import { getActivity, isRated, isRun, isStrength, isTraining } from '../sessions.js';
 import { isDone, isPlanned, type Entry, type Pause } from './entry.js';
@@ -26,8 +26,8 @@ const PROFILE_POINTS = 60;
 export interface RecordedEntry extends Entry { session: Session | null; activities: Activity[] }
 export interface Source { entries: RecordedEntry[]; pauses: Pause[] }
 
-/** The whole plan, with what was done outside it. */
-export function readEntries(date: string): Source {
+/** The whole plan, with what was done outside it. In quick mode, what only a reward recap reads is left out. */
+export function readEntries(date: string, quick = false): Source {
 	// The plan's first day, or the watch's for someone who has no plan yet.
 	const first = get<{ date: string | null }>('select coalesce((select min(date) from session), (select min(date) from activity)) date')!.date;
 	const last = get<{ date: string | null }>('select max(date) date from session')!.date ?? date;
@@ -36,8 +36,8 @@ export function readEntries(date: string): Source {
 	source.pauses = listIssues().filter((i) => i.kind === 'illness' || i.kind === 'pain');
 	if (!first) return source;
 
-	const { sessions, extra } = viewSessions(first, last > end ? last : end);
-	const bests = new Map(flatRuns(first, end).map((a) => [a.id, a.best]));
+	const { sessions, extra } = viewSessions(first, last > end ? last : end, quick);
+	const bests = quick ? new Map<string, Best>() : new Map(flatRuns(first, end).map((a) => [a.id, a.best]));
 	const fuels = new Map(fuelTests().map((f) => [f.session_id, f]));
 	for (const s of sessions) {
 		const runs = s.activities.filter((a) => isRun(a.sport));
@@ -47,9 +47,9 @@ export function readEntries(date: string): Source {
 			key, date: s.date, at: s.activities[0]?.start ?? `${s.date} 12:0${s.position}`,
 			type: s.type, strength: s.type === 'Renfo', planned_min: s.planned_min,
 			done: Boolean(s.done), minutes: s.actual_min, km: s.km, gain_m: s.gain_m,
-			hr: averageHr(runs.length ? runs : s.activities), easy: s.easy,
-			best: s.type === 'Qualité' || s.type === 'Course' ? (runs.map((a) => bests.get(a.id)).find(Boolean) ?? null) : null,
-			indoor: runs.some((a) => /treadmill|indoor/.test(a.sport)), fuel: fuels.get(s.id) ?? null,
+			hr: quick ? null : averageHr(runs.length ? runs : s.activities), easy: s.easy,
+			best: quick ? null : (s.type === 'Qualité' || s.type === 'Course' ? (runs.map((a) => bests.get(a.id)).find(Boolean) ?? null) : null),
+			indoor: quick ? false : runs.some((a) => /treadmill|indoor/.test(a.sport)), fuel: fuels.get(s.id) ?? null,
 			goals: goalsOf(s, fuels.get(s.id) ?? null)
 		});
 	}
@@ -59,8 +59,8 @@ export function readEntries(date: string): Source {
 			session: null, activities: [a],
 			key, date: a.date, at: a.start, type: null, strength: isStrength(a.sport), planned_min: null,
 			done: true, minutes: Math.round(a.duration_s / 60), km: isRun(a.sport) && a.distance_m ? a.distance_m / 1000 : null,
-			gain_m: isRun(a.sport) ? a.gain_m : null, hr: a.hr, easy: null, best: null,
-			indoor: /treadmill|indoor/.test(a.sport), fuel: null, goals: []
+			gain_m: isRun(a.sport) ? a.gain_m : null, hr: quick ? null : a.hr, easy: null, best: null,
+			indoor: quick ? false : /treadmill|indoor/.test(a.sport), fuel: null, goals: []
 		});
 	}
 	source.entries.sort((a, b) => a.at.localeCompare(b.at));
@@ -134,20 +134,27 @@ function buildReward(entry: RecordedEntry, { entries, pauses }: Source): Reward 
 
 /** For the Day screen: the levels, the streak, and a recent session not celebrated yet. */
 export function rewardsOn(date: string): { skills: Skill[]; count: WeekCount; streak: Streak | null; reward: Reward | null } {
-	const source = readEntries(date);
+	const quick = readEntries(date, true);
 	const seen = new Set(all<{ key: string }>('select key from reward').map((r) => r.key));
 	// Told to the assistant before the watch synced: the figures will be here in a moment.
 	const { connected } = syncStatus();
 	const waiting = (e: RecordedEntry) => connected && e.date === date && !e.activities.length;
 	const from = addDays(date, -FRESH_DAYS);
-	const pending = source.entries.filter(e => e.date >= from && e.date <= date && isDone(e) && !seen.has(e.key) && !waiting(e));
+	const pending = quick.entries.filter(e => e.date >= from && e.date <= date && isDone(e) && !seen.has(e.key) && !waiting(e));
 	// Start with the latest day, preserving the order of multiple sessions on that day.
 	const fresh = pending.find(e => e.date === pending.at(-1)?.date);
+	// The recap reads the whole history: only pay for it when there is one to show.
+	let reward: Reward | null = null;
+	if (fresh) {
+		const source = readEntries(date);
+		const entry = source.entries.find((e) => e.key === fresh.key && isDone(e));
+		if (entry) reward = buildReward(entry, source);
+	}
 	return {
-		skills: skillsOn(source.entries, source.pauses, date),
-		count: countWeek(source.entries, source.pauses, date, date),
-		streak: computeStreak(source.entries, source.pauses, date),
-		reward: fresh ? buildReward(fresh, source) : null
+		skills: skillsOn(quick.entries, quick.pauses, date),
+		count: countWeek(quick.entries, quick.pauses, date, date),
+		streak: computeStreak(quick.entries, quick.pauses, date),
+		reward
 	};
 }
 

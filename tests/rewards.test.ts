@@ -6,7 +6,7 @@ import { openIssue } from '#lib/server/issues.js';
 import { saveFuel } from '#lib/server/nutrition.js';
 import { addSession } from '#lib/server/plan.js';
 import { saveRace } from '#lib/server/races.js';
-import { markSeen, progressOn, rewardFor, rewardsOn, weekToShare } from '#lib/server/rewards/index.js';
+import { markSeen, progressOn, readEntries, rewardFor, rewardsOn, weekToShare } from '#lib/server/rewards/index.js';
 import type { Entry } from '#lib/server/rewards/entry.js';
 import { pickFacts, pickTip, summitPassed } from '#lib/server/rewards/facts.js';
 import { computeSkills, goalsOf } from '#lib/server/rewards/skills.js';
@@ -280,5 +280,76 @@ describe('levels from the log', () => {
 		logFeedback(getSession(id)!, { rating: 7 }, 'Claude');
 		expect(weekToShare(on(3))).toMatchObject({ start: MONDAY, total: { sessions: 1 }, skills: [{ passed: 1, levels: [{ fresh: true }, { fresh: false }] }] });
 		vi.useRealTimers();
+	});
+});
+
+describe('quick read matches full read', () => {
+	beforeEach(resetForTests);
+
+	it('gives identical levels, streak, week and pending over several made-up years', () => {
+		// Three years of plan, with a main race each spring and summer.
+		for (let year = 0; year < 3; year++) {
+			const base = on(year * 365);
+			saveRace({ date: addDays(base, 120), name: `Printemps ${year}`, main: true });
+			saveRace({ date: addDays(base, 240), name: `Été ${year}` });
+			for (let week = 0; week < 52; week++) {
+				WEEK.forEach((type, i) => {
+					if (type === 'Repos') return;
+					const date = addDays(base, week * 7 + i);
+					const id = addSession({ date, type, title: type, planned_min: type === 'Sortie longue' ? 60 + week : 40 });
+					// Most sessions done, a few missed (jokers), some shortened.
+					if ((week * 7 + i + year) % 11 === 0) return;
+					if ((week + i) % 7 === 0) activity({ id: `${year}-${week}-${i}`, date, duration_s: 1200 });
+					else activity({ id: `${year}-${week}-${i}`, date });
+					fillFromActivities(date);
+					if ((week * 7 + i) % 13 === 0) logFeedback(getSession(id)!, { rating: 7 }, 'Claude');
+				});
+			}
+		}
+		// An illness that freezes the streak, reported afterwards.
+		openIssue('illness', 'Grippe', on(200), on(210));
+		// Outings outside the plan.
+		activity({ id: 'extra-1', date: on(500), sport: 'running' });
+		activity({ id: 'extra-2', date: on(700), sport: 'strength_training', distance_m: null, duration_s: 1800 });
+		activity({ id: 'extra-3', date: on(900), sport: 'hiking', distance_m: 12000, duration_s: 14400 });
+
+		const date = on(1000);
+		const quick = readEntries(date, true);
+		const full = readEntries(date, false);
+
+		// Same entries, same order.
+		expect(quick.entries.map((e) => e.key)).toEqual(full.entries.map((e) => e.key));
+		// Every field that levels, streak, week count and the pending filter read is identical.
+		for (const [i, q] of quick.entries.entries()) {
+			const f = full.entries[i];
+			expect(q.date).toBe(f.date);
+			expect(q.at).toBe(f.at);
+			expect(q.type).toBe(f.type);
+			expect(q.done).toBe(f.done);
+			expect(q.minutes).toBe(f.minutes);
+			expect(q.goals).toEqual(f.goals);
+			expect(q.activities.length).toBe(f.activities.length);
+			expect(q.fuel).toEqual(f.fuel);
+		}
+		expect(quick.pauses).toEqual(full.pauses);
+
+		// The computations that the Day screen does on the quick source give the same results.
+		expect(computeStreak(quick.entries, quick.pauses, date)).toEqual(computeStreak(full.entries, full.pauses, date));
+		expect(countWeek(quick.entries, quick.pauses, date, date)).toEqual(countWeek(full.entries, full.pauses, date, date));
+
+		// rewardsOn (which reads quick) agrees with what the full source gives for streak and week.
+		const result = rewardsOn(date);
+		expect(result.streak).toEqual(computeStreak(full.entries, full.pauses, date));
+		expect(result.count).toEqual(countWeek(full.entries, full.pauses, date, date));
+	});
+
+	it('still builds the full recap when a fresh session is pending', () => {
+		const ids = WEEK.map((type, i) => type === 'Repos' ? 0 : addSession({ date: on(i), type, title: type, planned_min: 40 }));
+		activity({ id: '1', date: on(1) });
+		fillFromActivities(on(1));
+		const { reward } = rewardsOn(on(1));
+		expect(reward).toMatchObject({ key: `s${ids[1]}`, type: 'EF', km: 8, rated: false });
+		expect(reward!.facts.length).toBeGreaterThan(0);
+		expect(reward!.skills.length).toBeGreaterThan(0);
 	});
 });
