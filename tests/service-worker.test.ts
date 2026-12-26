@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isProtectedPage, pagesToDrop, staleMapPaths } from '#lib/service-worker.js';
+import { earlyAnswer, isDataOf, isProtectedPage, pagesToDrop, staleMapPaths } from '#lib/service-worker.js';
 
 const SHELL = ['/', '/plan', '/forme', '/course'];
 const SHEET = /^\/course\/\d+$/;
@@ -39,5 +39,49 @@ describe('stale map library files', () => {
 	});
 	it('empties the cache when the manifest has no map library', () => {
 		expect(staleMapPaths(['/_app/immutable/assets/maplibre-gl.mjs'], new Set())).toEqual(['/_app/immutable/assets/maplibre-gl.mjs']);
+	});
+});
+
+describe('launch data prefetch matching', () => {
+	it.each(['/__data.json', '/__data.json?x-sveltekit-invalidated=01'])('matches the data of / for %s', (path) => {
+		expect(isDataOf(at(path), '/')).toBe(true);
+	});
+	it.each(['/plan/__data.json', '/course/12/__data.json', '/', '/plan', '/__data.json?semaine=2030-01-07'])(
+		'does not match the data of / for %s', (path) => expect(isDataOf(at(path), '/')).toBe(false));
+	it('matches the data of another page', () => {
+		expect(isDataOf(at('/plan/__data.json'), '/plan')).toBe(true);
+		expect(isDataOf(at('/plan/__data.json?x-sveltekit-invalidated=01'), '/plan')).toBe(true);
+	});
+});
+
+describe('an answer asked for ahead of its page', () => {
+	it('serves the page it was asked for, once', () => {
+		const early = earlyAnswer<string>(1000);
+		early.keep('launch', 'data', 0);
+		expect(early.take('launch', 500)).toBe('data');
+		expect(early.take('launch', 500)).toBeUndefined();
+	});
+	it('is not given to another window, and stays for its own', () => {
+		const early = earlyAnswer<string>(1000);
+		early.keep('launch', 'data', 0);
+		expect(early.take('other', 500)).toBeUndefined();
+		expect(early.take('launch', 500)).toBe('data');
+	});
+	it('is dropped once too old', () => {
+		const early = earlyAnswer<string>(1000);
+		early.keep('launch', 'data', 0);
+		expect(early.take('launch', 1000)).toBeUndefined();
+		expect(early.take('launch', 10)).toBeUndefined();
+	});
+	it('is replaced by the one of the next launch', () => {
+		const early = earlyAnswer<string>(1000);
+		early.keep('first', 'old', 0);
+		early.keep('second', 'new', 10);
+		expect(early.take('second', 20)).toBe('new');
+	});
+	it('still works where the browser does not name the page a navigation opens', () => {
+		const early = earlyAnswer<string>(1000);
+		early.keep('', 'data', 0);
+		expect(early.take('launch', 500)).toBe('data');
 	});
 });
