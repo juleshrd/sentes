@@ -16,19 +16,12 @@
 	// The sheets of the coming races must open where there is no network.
 	onMount(() => void keepOffline([data.main, ...data.others].flatMap((r) => (r?.sheet ? `/course/${r.id}` : []))));
 	const main = $derived(data.main);
-	const has = (key: string) => data.skills.some((s) => s.key === key);
 	const passed = $derived(data.skills.reduce((n, s) => n + s.passed, 0));
 	const stats = $derived(main ? [
 		...(main.distance_km ? [{ value: num(main.distance_km), unit: 'km', label: t('distance') }] : []),
 		...(main.gain_m ? [{ value: num(main.gain_m), unit: 'm', label: t('D+') }] : []),
 		...(main.time_limit_min ? [{ value: duration(main.time_limit_min * 60), label: t('barrière') }] : [])
 	] : []);
-	const goals = $derived(data.progress ? [
-		{ key: 'endurance', label: t('Plus longue sortie'), tone: 'effort', ...data.progress.longest, show: (v: number) => duration(v * 60) },
-		{ key: 'week', label: t('Plus grosse semaine'), tone: 'effort', ...data.progress.week, show: (v: number) => duration(v * 60) },
-		{ key: 'fuel', label: t('Nutrition bien passée'), tone: 'food', ...data.progress.fuel, show: (v: number) => `${v} g/h` }
-		// The levels already say it.
-	].filter((g) => g.target && !(g.key === 'endurance' && has('endurance')) && !(g.key === 'fuel' && has('fuel'))) : []);
 	const link = (url: string | null) => (url && /^https?:\/\//.test(url) ? url : null);
 </script>
 
@@ -72,19 +65,6 @@
 				</div>
 				{#if data.shareable}<a class="btn plain" href="/paliers/{data.shareable}"><Icon name="share" size={19} />{t('Partager mes paliers')}</a>{/if}
 			</section>
-		{/if}
-		{#if main}
-			{#if goals.length}
-				<section class="card">
-					<div class="head"><h2>{t('Es-tu prêt ?')}</h2><span>{t('face au pic prévu')}</span></div>
-					{#each goals as g (g.label)}
-						<div class={g.tone}>
-							<div class="head"><span>{g.label}</span><span><strong style="font-size: 15px; color: var(--ink)">{g.now ? g.show(g.now) : '–'}</strong> {t('sur {n}', { n: g.show(g.target) })}</span></div>
-							<div class="meter" style="margin-top: 6px"><span style:width="{Math.min(100, (100 * g.now) / g.target)}%"></span></div>
-						</div>
-					{/each}
-				</section>
-			{/if}
 		{/if}
 		<section class="card">
 			<div class="rows lines">

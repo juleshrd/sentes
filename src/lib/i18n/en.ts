@@ -471,9 +471,6 @@ export default {
 
 	// Goals
 	'barrière': 'cut-off',
-	'Plus longue sortie': 'Longest run',
-	'Plus grosse semaine': 'Biggest week',
-	'Nutrition bien passée': 'Fuel that went down well',
 	'Objectif principal': 'Main goal',
 	'Prochaine course': 'Next race',
 	'jour': 'day',
@@ -482,8 +479,6 @@ export default {
 	'Environ {time} visées.': 'Aiming for about {time}.',
 	'Environ {time} visées, soit {pace} /km arrêts compris.': 'Aiming for about {time}, or {pace} /km stops included.',
 	'Site de la course': 'Race website',
-	'face au pic prévu': 'against the planned peak',
-	'sur {n}': 'of {n}',
 	'Revivre mes courses': 'Relive my races',
 	'Semaine complète': 'Full week',
 	'Aussi au programme': 'Also coming up',
@@ -1005,7 +1000,6 @@ export default {
 	'À accepter ou à refuser': 'Accept it or turn it down',
 	'{n} jour de série': '{n} day streak',
 	'{n} jours de série': '{n} day streak',
-	'Es-tu prêt ?': 'Are you ready?',
 	'Ajouter une course': 'Add a race',
 	'J’ai une nouvelle course à ajouter dans Sentes, voici le lien ou la date :': 'I have a new race to add in Sentes, here is the link or the date:',
 	'En g/h. Couleur pleine : ventre à 6/10 ou plus.': 'In g/h. Full colour: gut at 6/10 or more.',
