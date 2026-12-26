@@ -5,6 +5,7 @@
 	import { capitalize, monthYear } from '#lib/dates.js';
 	import { duration, num } from '#lib/format.js';
 	import { FILTERS, type Filter, type JournalMonth } from '#lib/journal.js';
+	import { TAG_LABELS } from '#lib/labels.js';
 	import CalendarTabs from '#lib/components/CalendarTabs.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Header from '#lib/components/Header.svelte';
@@ -12,8 +13,8 @@
 	import JournalCard from '#lib/components/JournalCard.svelte';
 	let { data } = $props();
 	const waiting = $derived(data.months.some((m) => m.entries.some((e) => e.waiting)));
-	const address = (filter: Filter | null, pages?: number, companion?: string | null) => {
-		const query = new URLSearchParams({ ...(filter && { type: filter }), ...(companion && { avec: companion }), ...(pages && { pages: String(pages) }) }).toString();
+	const address = (filter: Filter | null, pages?: number, companion?: string | null, note?: string | null) => {
+		const query = new URLSearchParams({ ...(filter && { type: filter }), ...(companion && { avec: companion }), ...(note && { note }), ...(pages && { pages: String(pages) }) }).toString();
 		return `/seances${query && `?${query}`}`;
 	};
 	const summary = ({ sessions, seconds, run_m, other_m }: JournalMonth['total']) => [
@@ -39,9 +40,9 @@
 	});
 </script>
 
-{#snippet chip(filter: Filter | null, label: string, count: number, companion: string | null = null)}
-	{const chosen = $derived(data.filter === filter && data.companion === companion)}
-	<a href={address(filter, undefined, companion)} aria-current={chosen ? 'true' : undefined} data-sveltekit-noscroll data-sveltekit-replacestate data-sveltekit-keepfocus {@attach reveal(chosen)}>
+{#snippet chip(filter: Filter | null, label: string, count: number, companion: string | null = null, note: string | null = null)}
+	{const chosen = $derived(data.filter === filter && data.companion === companion && data.note === note)}
+	<a href={address(filter, undefined, companion, note)} aria-current={chosen ? 'true' : undefined} data-sveltekit-noscroll data-sveltekit-replacestate data-sveltekit-keepfocus {@attach reveal(chosen)}>
 		{label}<span>{num(count)}</span>
 	</a>
 {/snippet}
@@ -60,6 +61,7 @@
 	<nav class="filters" aria-label={t('Filtrer les séances')}>
 		{@render chip(null, t('Toutes'), data.total)}
 		{#if data.companion}{@render chip(null, t('Avec {names}', { names: data.companion }), data.matching, data.companion)}{/if}
+		{#if data.note}{@render chip(null, t(TAG_LABELS[data.note]), data.matching, null, data.note)}{/if}
 		{#each data.counts as { id, count } (id)}{@render chip(id, t(FILTERS[id]), count)}{/each}
 	</nav>
 {/if}
@@ -91,7 +93,7 @@
 		</div>
 	{/each}
 </div>
-{#if data.next}<a class="btn plain" href={address(data.filter, data.next, data.companion)} data-sveltekit-noscroll data-sveltekit-replacestate>{t('Voir plus')}</a>{/if}
+{#if data.next}<a class="btn plain" href={address(data.filter, data.next, data.companion, data.note)} data-sveltekit-noscroll data-sveltekit-replacestate>{t('Voir plus')}</a>{/if}
 
 <style>
 	.atlas { flex-direction: row; align-items: center; gap: 14px; padding: 8px 14px 8px 8px; text-decoration: none; }

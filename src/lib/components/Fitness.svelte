@@ -3,7 +3,7 @@
 	import { shortDate } from '#lib/dates.js';
 	import { bucketLabel, DAILY_VIEWS, ticksOf, TRAINING_VIEWS } from '#lib/history.js';
 	import { change, clock, duration, exact, num, percent } from '#lib/format.js';
-	import { ISSUE_LABELS } from '#lib/labels.js';
+	import { ISSUE_LABELS, TAG_LABELS } from '#lib/labels.js';
 	import { MEASURES, type Measure } from '#lib/measures.js';
 	import type { fitness, openMeasure } from '#lib/server/fitness.js';
 	import Ask from './Ask.svelte';
@@ -73,6 +73,16 @@
 			</div>
 		</section>
 	{/each}
+	{#if data.recurring_tags.length}
+		<section class="card">
+			<h2>{t('Ce qui revient')}</h2>
+			<div class="rows lines">
+				{#each data.recurring_tags as { tag, count } (tag)}
+					<LinkRow href="/seances?note={tag}" title={t(TAG_LABELS[tag])} sub={tn(count, '{n} séance en six semaines', '{n} séances en six semaines')} />
+				{/each}
+			</div>
+		</section>
+	{/if}
 	{#if data.issues.length}
 		<section class="card" id="suivi">
 			<h2>{t('Douleurs et maladies')}</h2>

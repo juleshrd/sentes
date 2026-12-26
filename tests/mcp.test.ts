@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDays, today } from '#lib/dates.js';
 import { get, resetForTests, run } from '#lib/server/db.js';
+import { fitness } from '#lib/server/fitness.js';
 import { saveDay } from '#lib/server/watch/sync.js';
 import { mcp } from '#lib/server/mcp.js';
 import { knownSteps } from '#lib/server/overview.js';
@@ -11,6 +12,7 @@ import { exportAll, exportSchema, importAll } from '#lib/server/transfer.js';
 import { morningTime, saveWakeSteps, wakeTarget } from '#lib/server/wake.js';
 import { readZones, saveZones } from '#lib/server/zones.js';
 import type { Day } from '#lib/types.js';
+import { activity } from './helpers.js';
 
 beforeEach(resetForTests);
 
@@ -271,6 +273,42 @@ describe('effort and tags on a session', () => {
 		const { sessions } = await call('get_plan', { from: day(1), to: day(1) });
 		expect(sessions[0].effort ?? null).toBeNull();
 		expect(sessions[0].tags ?? []).toEqual([]);
+	});
+});
+
+describe('what recurring tags say', () => {
+	it('counts said tags, flags hard easy runs and compares both sides without inferring a cause', async () => {
+		vi.useFakeTimers({ now: new Date('2030-01-31T12:00:00Z'), toFake: ['Date'] });
+		try {
+			const log = async (date: string, tags: string[], rating: number, hr: number, effort?: string) => {
+				const session_id = addSession({ date, type: 'EF', title: `Endurance ${date}`, planned_min: 40 });
+				activity({ id: `run-${session_id}`, date, hr, duration_s: 2400 });
+				await call('log_session', { session_id, tags, rating, ...(effort && { effort }) });
+			};
+			await log('2030-01-20', ['legs_heavy'], 8, 140, 'hard');
+			await log('2030-01-22', ['legs_heavy'], 6, 150);
+			await log('2030-01-24', ['legs_heavy'], 10, 160);
+			await log('2030-01-21', [], 6, 130);
+			await log('2030-01-23', [], 8, 135);
+			await log('2030-01-25', [], 8, 140);
+			const { signals } = await call('get_today', { date: '2030-01-31' });
+			expect(signals.said).toEqual([{
+				tag: 'legs_heavy', count: 3, dates: ['2030-01-20', '2030-01-22', '2030-01-24'], before: 0,
+				easy: { with: { runs: 3, rating: 8, hr: 150 }, without: { runs: 3, rating: 7.3, hr: 135 } }
+			}]);
+			expect(signals.easy_felt_hard).toEqual([{ date: '2030-01-20', title: 'Endurance 2030-01-20' }]);
+			expect(fitness().recurring_tags).toEqual([{ tag: 'legs_heavy', count: 3 }]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('leaves the comparison out below three runs on either side', async () => {
+		for (const [date, tags] of [['2030-01-20', ['legs_heavy']], ['2030-01-21', ['legs_heavy']], ['2030-01-22', []]] as const) {
+			await call('log_session', { unplanned: { date, type: 'EF', title: 'Endurance' }, tags, rating: 8 });
+		}
+		const { signals } = await call('get_today', { date: '2030-01-31' });
+		expect(signals.said).toEqual([{ tag: 'legs_heavy', count: 2, dates: ['2030-01-20', '2030-01-21'], before: 0 }]);
 	});
 });
 

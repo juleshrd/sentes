@@ -78,6 +78,16 @@ it('gives the planned run to the run, not to a longer hike', () => {
 	expect(entries(10)).toMatchObject([{ key: 'hike', title: 'Randonnée', filters: ['marche'], rating: null }, { key: 'r', title: 'EF 40 min' }]);
 });
 
+it('filters the journal by a session tag', () => {
+	const heavy = addSession({ date: DAY, type: 'EF', title: 'Heavy' });
+	const fresh = addSession({ date: '2030-01-08', type: 'EF', title: 'Fresh' });
+	told(heavy, { tags: ['legs_heavy'] });
+	told(fresh, { tags: ['legs_fresh'] });
+	expect(journal(10, null, null, 'legs_heavy')).toMatchObject({ matching: 1, total: 2 });
+	expect(entries(10, null, null, 'legs_heavy').map((e) => e.title)).toEqual(['Heavy']);
+	expect(entries(10, null, null, 'legs_fresh').map((e) => e.title)).toEqual(['Fresh']);
+});
+
 it('counts every filter and gives whole months whatever the page', () => {
 	for (let d = 1; d <= 5; d++) activity({ id: String(d), date: `2030-01-0${d}` });
 	activity({ id: 'g', date: '2030-01-05', ...gym });

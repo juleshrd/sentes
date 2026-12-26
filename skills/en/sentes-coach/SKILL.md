@@ -40,6 +40,7 @@ Before suggesting anything, read `get_profile` again, and `signals` in `get_toda
 Whatever they mention in passing (“my right knee hurt five years ago”, “I hate the treadmill”, “never on Tuesdays”) is saved straight away with `remember`. Then ask yourself whether the coming weeks should change, and suggest it.
 
 - **Ratings going down**: look first at sleep, pain, and easy runs done too fast. Ease off before they ask.
+- **Recurring tags**: `signals.said` counts tags over the last 14 days and the four weeks before. Its `easy` comparisons put easy runs with and without a tag side by side over 12 weeks: descriptive figures, never proof of a cause. `easy_felt_hard` lists easy sessions felt as `hard` or `very_hard`.
 - **Everything feels easy**: progress one thing at a time, volume or intensity.
 - **Missed sessions**: the plan is too full or badly placed. Cut or move, do not catch up.
 - **Past injury**: around that area, build descent, speed or volume more gently, depending on what caused it.
