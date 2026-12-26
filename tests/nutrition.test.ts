@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetForTests } from '#lib/server/db.js';
+import { resetForTests, run as sql } from '#lib/server/db.js';
 import { bestRate, fuelsBetween, fuelTests, listProducts, nextLevel, productRecords, saveFuel, saveProduct } from '#lib/server/nutrition.js';
 import { addSession } from '#lib/server/plan.js';
 import { getSession, logFeedback } from '#lib/server/sessions.js';
@@ -55,6 +55,18 @@ describe('products', () => {
 		const id = session();
 		saveFuel(id, { items: [{ product: 'Gel', quantity: 2 }], gut: 8, symptoms: [] });
 		expect(listProducts()[0].stock).toBe(18);
+	});
+
+	it('ignores the case of accented letters too', () => {
+		saveProduct({ name: 'Électrolytes', kind: 'drink', stock: 10 });
+		saveProduct({ name: 'électrolytes', kind: 'drink', stock: 4 });
+		expect(listProducts()).toMatchObject([{ name: 'Électrolytes', stock: 4 }]);
+	});
+
+	it('updates the right product when an older database holds both spellings', () => {
+		for (const name of ['Gel', 'gel']) sql("insert into product (name, kind, stock) values (?, 'gel', 10)", name);
+		saveProduct({ name: 'gel', kind: 'gel', stock: 3 });
+		expect(Object.fromEntries(listProducts().map((p) => [p.name, p.stock]))).toEqual({ Gel: 10, gel: 3 });
 	});
 
 	it('leaves carbohydrates empty when a product is unknown', () => {

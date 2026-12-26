@@ -144,9 +144,11 @@ function useStock(before: Fuel['items'], after: Fuel['items']) {
 export const listProducts = () => all<Product>('select * from product order by kind, name');
 export type ProductInput = Partial<Omit<Product, 'id'>> & { name: string; kind: string };
 export const saveProduct = (p: ProductInput) => {
-	const existing = get<{ name: string }>('select name from product where name = ? collate nocase', p.name);
+	// The exact name first: an older database can hold both spellings. SQLite's nocase stops at accents, same() does not.
+	const names = listProducts().map(({ name }) => name);
+	const name = names.find((n) => n === p.name) ?? names.find((n) => same(n, p.name)) ?? p.name;
 	const row = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) as Record<string, string | number | null>;
-	upsert('product', 'name', existing ? { ...row, name: existing.name } : row);
+	upsert('product', 'name', { ...row, name });
 };
 export const deleteProduct = (name: string) => run('delete from product where name = ? collate nocase', name).changes > 0;
 
