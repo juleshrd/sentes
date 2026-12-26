@@ -23,11 +23,11 @@ import { countWeek } from './week.js';
 const FRESH_DAYS = 3;
 const PROFILE_POINTS = 60;
 
-interface RecordedEntry extends Entry { session: Session | null; activities: Activity[] }
-interface Source { entries: RecordedEntry[]; pauses: Pause[] }
+export interface RecordedEntry extends Entry { session: Session | null; activities: Activity[] }
+export interface Source { entries: RecordedEntry[]; pauses: Pause[] }
 
 /** The whole plan, with what was done outside it. */
-function readEntries(date: string): Source {
+export function readEntries(date: string): Source {
 	// The plan's first day, or the watch's for someone who has no plan yet.
 	const first = get<{ date: string | null }>('select coalesce((select min(date) from session), (select min(date) from activity)) date')!.date;
 	const last = get<{ date: string | null }>('select max(date) date from session')!.date ?? date;
@@ -159,8 +159,8 @@ export function rewardFor(key: string, date: string): Reward | null {
 }
 
 /** The week of `date`: what it adds up to, and the levels at its end. Null before its first session. */
-export function weekToShare(date: string): { start: string; skills: Skill[]; total: Total } | null {
-	const { entries, pauses } = readEntries(date);
+export function weekToShare(date: string, source?: Source): { start: string; skills: Skill[]; total: Total } | null {
+	const { entries, pauses } = source ?? readEntries(date);
 	const start = weekStart(date);
 	const end = addDays(start, 6);
 	const now = today();
@@ -177,8 +177,8 @@ export function weekToShare(date: string): { start: string; skills: Skill[]; tot
 }
 
 /** For the Race screen: every level, and the races to live again. */
-export function progressOn(date: string) {
-	const { entries, pauses } = readEntries(date);
+export function progressOn(date: string, source?: Source) {
+	const { entries, pauses } = source ?? readEntries(date);
 	const finishes = entries.flatMap(e => e.session?.type === 'Course' && isDone(e) && e.date <= date
 		? [{ id: e.session.id, title: e.session.title, date: e.date }] : []);
 	return { skills: skillsOn(entries, pauses, date), finishes: finishes.reverse() };
