@@ -43,6 +43,8 @@ const looking = new Set<string>();
 let retryAt = 0, version = 0;
 /** Changes when new names have arrived. */
 export const placesVersion = () => version;
+/** A square the service answered 4xx for: the square itself is bad, not the service. Skipping it is safe. */
+class BadTile extends Error {}
 async function fetchTiles(table: 'place_tile' | 'way_tile', column: 'places' | 'ways', lines: Lines, read: (tile: Uint8Array, x: number, y: number) => unknown[]) {
 	if (looking.has(table) || Date.now() < retryAt) return;
 	const known = new Set(all<{ tile: string }>(`select tile from ${table}`).map((r) => r.tile));
@@ -53,8 +55,24 @@ async function fetchTiles(table: 'place_tile' | 'way_tile', column: 'places' | '
 		const { tiles: [address] } = z.object({ tiles: z.array(z.url({ protocol: /^https$/ })).min(1) }).parse(await (await ask(SOURCE)).json());
 		for (const tile of missing) {
 			const [x, y] = tile.split('/');
-			const response = await ask(address.replace('{z}', String(ZOOM)).replace('{x}', x).replace('{y}', y));
-			upsert(table, 'tile', { tile, [column]: JSON.stringify(read(new Uint8Array(await response.arrayBuffer()), Number(x), Number(y))) });
+			let response: Response;
+			try {
+				response = await ask(address.replace('{z}', String(ZOOM)).replace('{x}', x).replace('{y}', y));
+			} catch (error) {
+				// A square that fails on its own (4xx) is skipped; a network failure or a 5xx stops the batch.
+				if (error instanceof BadTile) { console.warn('[places]', error.message); continue; }
+				throw error;
+			}
+			const data = new Uint8Array(await response.arrayBuffer());
+			let parsed: unknown[];
+			try {
+				parsed = read(data, Number(x), Number(y));
+			} catch (error) {
+				// A square that cannot be parsed is skipped too; the batch goes on.
+				console.warn('[places]', error instanceof Error ? error.message : error);
+				continue;
+			}
+			upsert(table, 'tile', { tile, [column]: JSON.stringify(parsed) });
 		}
 	} catch (error) {
 		retryAt = Date.now() + RETRY_MS;
@@ -67,7 +85,10 @@ async function fetchTiles(table: 'place_tile' | 'way_tile', column: 'places' | '
 
 async function ask(url: string) {
 	const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-	if (!response.ok) throw new Error(`OpenFreeMap answered ${response.status}`);
+	if (!response.ok) {
+		if (response.status < 500) throw new BadTile(`OpenFreeMap answered ${response.status}`);
+		throw new Error(`OpenFreeMap answered ${response.status}`);
+	}
 	return response;
 }
 
