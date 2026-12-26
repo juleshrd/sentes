@@ -30,7 +30,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-it('skips a square that answers 4xx and goes on with the batch', async () => {
+it('skips a square that does not exist and goes on with the batch', async () => {
 	const requested: string[] = [];
 	vi.stubGlobal('fetch', async (input: string) => {
 		const url = new URL(input);
@@ -61,16 +61,33 @@ it('skips a square that cannot be parsed and goes on with the batch', async () =
 	expect(all<{ tile: string }>('select tile from place_tile').length).toBe(requested.length - 1);
 });
 
-it('stops the batch when the service answers 5xx, so it is not hammered', async () => {
+it('leaves a bad square alone for a day', async () => {
+	let requests = 0;
+	vi.stubGlobal('fetch', async (input: string) => {
+		if (new URL(input).host === 'tiles.openfreemap.org') return Response.json({ tiles: ['https://tiles.example/{z}/{x}/{y}.pbf'] });
+		requests++;
+		return new Response('no', { status: 404 });
+	});
+	await findPlaces(LINES);
+	const first = requests;
+	expect(first).toBeGreaterThan(1);
+	await findPlaces(LINES);
+	expect(requests).toBe(first);
+	vi.setSystemTime((clock += 86_400_001));
+	await findPlaces(LINES);
+	expect(requests).toBe(2 * first);
+});
+
+it.each([429, 503])('stops the batch when the service answers %i, so it is not hammered', async (status) => {
 	const requested: string[] = [];
 	vi.stubGlobal('fetch', async (input: string) => {
 		const url = new URL(input);
 		if (url.host === 'tiles.openfreemap.org') return Response.json({ tiles: ['https://tiles.example/{z}/{x}/{y}.pbf'] });
 		requested.push(url.pathname);
-		return new Response('down', { status: 503 });
+		return new Response('down', { status });
 	});
 	await findPlaces(LINES);
-	// The first square failed with 5xx: the batch stopped right there, nothing was saved.
+	// The first square failed: the batch stopped right there, nothing was saved.
 	expect(requested.length).toBe(1);
 	expect(all<{ tile: string }>('select tile from place_tile').length).toBe(0);
 });
