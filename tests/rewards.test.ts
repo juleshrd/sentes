@@ -6,7 +6,7 @@ import { openIssue } from '#lib/server/issues.js';
 import { saveFuel } from '#lib/server/nutrition.js';
 import { addSession } from '#lib/server/plan.js';
 import { saveRace } from '#lib/server/races.js';
-import { markSeen, progressOn, rewardFor, rewardsOn, weekToShare } from '#lib/server/rewards/index.js';
+import { markSeen, progressOn, readEntries, rewardFor, rewardsOn, weekToShare } from '#lib/server/rewards/index.js';
 import type { Entry } from '#lib/server/rewards/entry.js';
 import { pickFacts, pickTip, summitPassed } from '#lib/server/rewards/facts.js';
 import { computeSkills, goalsOf } from '#lib/server/rewards/skills.js';
@@ -280,5 +280,61 @@ describe('levels from the log', () => {
 		logFeedback(getSession(id)!, { rating: 7 }, 'Claude');
 		expect(weekToShare(on(3))).toMatchObject({ start: MONDAY, total: { sessions: 1 }, skills: [{ passed: 1, levels: [{ fresh: true }, { fresh: false }] }] });
 		vi.useRealTimers();
+	});
+});
+
+describe('Today, which reads less than the recap', () => {
+	beforeEach(resetForTests);
+
+	/** Three years of plan, two races a year, and what goes with it: missed days, short ones, two sessions a day, illness, outings. */
+	function years() {
+		activity({ id: 'before', date: on(-20) });
+		for (let day = 0; day < 3 * 364; day++) {
+			const date = on(day), type = WEEK[day % 7], week = Math.floor(day / 7) % 26;
+			if (day % 182 === 170) {
+				saveRace({ date, name: `Course ${day}`, main: true });
+				addSession({ date, type: 'Course', title: 'Course', planned_min: 240 });
+			} else if (type === 'Renfo') {
+				addSession({ date, type, title: type, planned_min: 30, blocks: [{ kind: 'strength', label: 'A', circuit: 'A', reps: 2 + Math.floor(week / 9) }] as Block[] });
+			} else {
+				const blocks = day % 21 === 1 ? [{ kind: 'interval', label: 'Seuil', reps: 3 + (week % 6), minutes: 4 }] : [];
+				addSession({ date, type: blocks.length ? 'Qualité' : type, title: type, planned_min: type === 'Repos' ? undefined : type === 'Sortie longue' ? 60 + week * 3 : 40, blocks: blocks as Block[] });
+			}
+			if (day % 45 === 3) addSession({ date, type: 'Renfo', title: 'En plus', planned_min: 20 });
+			if (day % 35 === 4) activity({ id: `ride${day}`, date, sport: 'cycling', duration_s: day % 2 ? 300 : 5400 });
+			if (type === 'Repos' || day % 17 === 5 || (day > 400 && day < 412)) continue;
+			activity({ id: `run${day}`, date, sport: type === 'Renfo' ? 'strength_training' : 'running', duration_s: day % 23 === 0 ? 400 : 3600 + (week * 180), distance_m: 7000 + day });
+			fillFromActivities(date);
+		}
+		saveRace({ date: on(3 * 364 + 90), name: 'Prochaine', main: true });
+		openIssue('illness', 'Grippe', on(401), on(410));
+		openIssue('pain', 'Genou', on(700), on(702));
+	}
+	/** What the whole history gives. */
+	function whole(date: string) {
+		const { entries, pauses } = readEntries(date);
+		return { skills: progressOn(date).skills, count: countWeek(entries, pauses, date, date), streak: computeStreak(entries, pauses, date) };
+	}
+
+	it('gives the levels, the week, the streak and the recap of the whole history', () => {
+		years();
+		const dates = [0, 6, 169, 170, 171, 173, 200, 352, 353, 405, 411, 413, 701, 900, 1090, 1091, 1095].map(on);
+		for (const date of dates) {
+			const { reward, ...shown } = rewardsOn(date);
+			expect(shown, date).toEqual(whole(date));
+			if (reward) expect(reward, date).toEqual(rewardFor(reward.key, date));
+		}
+		// The cases above are not empty ones.
+		const last = rewardsOn(on(1091));
+		expect(last.streak!.best).toBeGreaterThan(last.streak!.count);
+		expect(last.skills.map((s) => s.key)).toEqual(expect.arrayContaining(['endurance', 'strength', 'pace']));
+		expect(last.reward).not.toBeNull();
+	});
+
+	it('gives the same without a plan, and with outings alone', () => {
+		activity({ id: 'a', date: on(0) });
+		const { reward, ...shown } = rewardsOn(on(1));
+		expect(shown).toEqual(whole(on(1)));
+		expect(reward).toEqual(rewardFor('aa', on(1)));
 	});
 });

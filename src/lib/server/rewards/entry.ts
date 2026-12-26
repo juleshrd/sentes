@@ -29,12 +29,15 @@ export interface Entry {
 	goals: Goal[];
 }
 
+/** What levels, streak and week look at. */
+export type PlanEntry = Pick<Entry, 'key' | 'date' | 'at' | 'type' | 'done' | 'minutes' | 'goals'>;
+
 /** Illness or pain. `end` is null while it lasts. */
 export interface Pause { start: string; end: string | null }
 
 /** Going out is enough: how long is the plan's business. */
 export const MIN_MINUTES = 10;
-export const isDone = (e: Entry) => e.done && e.type !== 'Repos' && (e.minutes === null || e.minutes >= MIN_MINUTES);
-export const isPlanned = (e: Entry) => e.type !== null && e.type !== 'Repos';
+export const isDone = (e: Pick<Entry, 'type' | 'done' | 'minutes'>) => e.done && e.type !== 'Repos' && (e.minutes === null || e.minutes >= MIN_MINUTES);
+export const isPlanned = (e: Pick<Entry, 'type'>) => e.type !== null && e.type !== 'Repos';
 export const isPaused = (date: string, pauses: Pause[]) =>
 	pauses.some((p) => p.start <= date && (p.end === null || date <= p.end));

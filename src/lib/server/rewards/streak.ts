@@ -1,7 +1,7 @@
 import { t } from '../../i18n/index.js';
 import { addDays } from '../../dates.js';
 import type { DayStatus, Streak } from '../../rewards.js';
-import { isDone, isPaused, isPlanned, type Entry, type Pause } from './entry.js';
+import { isDone, isPaused, isPlanned, type Pause, type PlanEntry } from './entry.js';
 
 export const JOKERS_PER_MONTH = 2;
 const MILESTONES = [7, 14, 30, 50, 75, 100, 150, 200, 250, 300, 365];
@@ -12,7 +12,7 @@ const nextMilestone = (count: number) => MILESTONES.find((m) => m > count) ?? (M
  * count, and a missed day uses a joker. It is worked out from the data each time, so an
  * illness reported three days late, or a watch synced late, repairs it by itself.
  */
-export function computeStreak(entries: Entry[], pauses: Pause[], today: string): Streak | null {
+export function computeStreak(entries: PlanEntry[], pauses: Pause[], today: string): Streak | null {
 	const planned = entries.filter((e) => e.type !== null).map((e) => e.date).sort();
 	const first = planned.at(0);
 	if (first === undefined || first > today) return null;
