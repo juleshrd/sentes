@@ -1,6 +1,7 @@
 /** The path of each outing: a light line for the map, and every recorded point for the GPX file. */
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { simplify, svgPath } from '../route.js';
+import { isIndoor } from '../sports.js';
 import type { Activity, LinePoint, Track } from '../types.js';
 import { all, get, upsert } from './db.js';
 import { FIT_EPOCH, type Sample } from './watch/fit.js';
@@ -86,7 +87,7 @@ interface Recorded { sport: string; source: string; distance_m: number | null; l
 const shapeOf = ({ sport, source, distance_m, line, track_tries }: Recorded): Shape => ({
 	path: line && thumbnail(JSON.parse(line)),
 	missing: line ? null
-		: /treadmill|indoor/.test(sport) ? 'indoor'
+		: isIndoor(sport) ? 'indoor'
 		: source in BRANDS && (distance_m ?? 0) > ROUTE_FROM_M && track_tries < TRACK_TRIES ? 'waiting' : 'gps'
 });
 

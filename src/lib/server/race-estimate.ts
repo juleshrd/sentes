@@ -7,6 +7,7 @@
  * stored: any day of the past can be worked out again, which is how the change over time is drawn.
  */
 import { addDays, daysBetween } from '../dates.js';
+import { isIndoor } from '../sports.js';
 import type { Race } from '../types.js';
 import { all } from './db.js';
 import { LONGEST_KM, roadHistory, roadOn, roundRoad, type RoadHistory } from './road.js';
@@ -57,7 +58,7 @@ export function listOutings(day: string): Outing[] {
 		`select a.id, a.date, a.name, a.sport, a.distance_m, a.gain_m, coalesce(a.moving_s, a.duration_s) / 60.0 min, s.title, s.type
 		from activity a left join session s on s.id = (select id from session where date = a.date and done = 1 and type not in ('Renfo', 'Repos') order by (type = 'Course') desc, position limit 1)
 		where a.date between ? and ? and a.distance_m > 0 and a.duration_s >= ?`, addDays(day, -365 * YEARS), day, MIN_RUN_S
-	).filter((a) => isRun(a.sport) && !/treadmill|indoor/.test(a.sport));
+	).filter((a) => isRun(a.sport) && !isIndoor(a.sport));
 	const longest = new Map<string, (typeof recorded)[number]>();
 	for (const a of recorded) if (a.distance_m > (longest.get(a.date)?.distance_m ?? 0)) longest.set(a.date, a);
 	const raceOn = new Map(races.map((r) => [r.date, r]));

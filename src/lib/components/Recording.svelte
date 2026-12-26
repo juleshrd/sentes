@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { t, tn } from '#lib/i18n/index.js';
 	import { clock, num, pace, percent } from '#lib/format.js';
-	import type { Activity, LinePoint, Track } from '#lib/types.js';
+	import { isIndoor, isRun } from '#lib/sports.js';
 	import { isHilly } from '#lib/terrain.js';
+	import type { Activity, LinePoint, Track } from '#lib/types.js';
 	import Icon from './Icon.svelte';
 	import LinkRow from './LinkRow.svelte';
 	import Profile from './Profile.svelte';
@@ -12,7 +13,8 @@
 
 	let { activity: a, track, line }: { activity: Activity; track: Track | null; line: LinePoint[] | null } = $props();
 	let at = $state<number | null>(null);
-	const running = $derived(/run/.test(a.sport));
+	const running = $derived(isRun(a.sport));
+	const indoor = $derived(isIndoor(a.sport));
 	/** On the flat, the pace tells the run. In the hills, the climbs do. */
 	const flat = $derived(running && !isHilly(a));
 	const splits = $derived(flat && track !== null);
@@ -23,7 +25,7 @@
 		{ value: pace(a.speed), unit: '/km', label: t('allure') },
 		...(a.hr ? [{ value: num(a.hr), unit: 'bpm', label: t('FC moyenne') }] : []),
 		{ value: clock(a.duration_s), label: t('durée') },
-		...(a.sport.includes('treadmill') ? [{ value: num(a.speed * 3.6, 1), unit: 'km/h', label: t('vitesse') }] : []),
+		...(indoor ? [{ value: num(a.speed * 3.6, 1), unit: 'km/h', label: t('vitesse') }] : []),
 		...(a.gain_m && !splits ? [{ value: num(a.gain_m), unit: 'm', label: t('D+') }] : []),
 		...(a.hr_max ? [{ value: num(a.hr_max), unit: 'bpm', label: t('FC max') }] : []),
 		...(a.te ? [{ value: num(a.te, 1), label: t('effet aérobie') }] : [])
@@ -33,7 +35,7 @@
 		...(a.gain_m ? [{ value: num(a.gain_m), unit: 'm', label: t('D+') }] : []),
 		...(running && a.speed ? [{ value: pace(a.speed), unit: '/km', label: t('allure') }] : []),
 		...(running && a.gap_speed && a.gain_m ? [{ value: pace(a.gap_speed), unit: '/km', label: t('ajustée à la pente') }] : []),
-		...(a.sport.includes('treadmill') && a.speed ? [{ value: num(a.speed * 3.6, 1), unit: 'km/h', label: t('vitesse') }] : []),
+		...(indoor && a.speed ? [{ value: num(a.speed * 3.6, 1), unit: 'km/h', label: t('vitesse') }] : []),
 		...(a.hr ? [{ value: num(a.hr), unit: 'bpm', label: t('FC moyenne') }] : []),
 		...(a.hr_max ? [{ value: num(a.hr_max), unit: 'bpm', label: t('FC max') }] : []),
 		...(a.te ? [{ value: num(a.te, 1), label: t('effet aérobie') }] : [])

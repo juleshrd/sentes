@@ -1,6 +1,7 @@
 import { capitalize } from '../dates.js';
 import { t, tn } from '../i18n/index.js';
 import { clock, duration, num, pace } from '../format.js';
+import { isRun } from '../sports.js';
 import { isHilly } from '../terrain.js';
 import type { Activity, ExploredMap } from '../types.js';
 
@@ -15,7 +16,7 @@ export function figuresOf(a: Recorded): Figure[] {
 		...(a.distance_m ? [{ key: 'distance', value: num(a.distance_m / 1000, 2), unit: 'km', label: t('Distance') } as const] : []),
 		{ key: 'duration', value: a.distance_m ? clock(a.duration_s) : duration(a.duration_s), unit: '', label: t('Durée') },
 		...(a.gain_m ? [{ key: 'gain', value: num(a.gain_m), unit: 'm', label: t('Dénivelé +') } as const] : []),
-		...(/run/.test(a.sport) && a.speed ? [{ key: 'pace', value: pace(a.speed), unit: '/km', label: t('Allure') } as const] : []),
+		...(isRun(a.sport) && a.speed ? [{ key: 'pace', value: pace(a.speed), unit: '/km', label: t('Allure') } as const] : []),
 		...(a.hr ? [{ key: 'hr', value: num(a.hr), unit: 'bpm', label: capitalize(t('FC moyenne')) } as const] : [])
 	];
 }

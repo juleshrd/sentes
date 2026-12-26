@@ -238,7 +238,7 @@ export function forgetExplored() {
 /** On foot only: a bike would uncover the map too fast. */
 const outings = () => all<{ id: string }>(
 	`select id from activity join route on activity_id = id
-	 where sport like '%running' or sport like '%run' or sport in ('hiking', 'walking', 'mountaineering') order by start, id`
+	 where (is_run(sport) and not is_indoor(sport)) or sport in ('hiking', 'walking', 'mountaineering') order by start, id`
 ).map((r) => r.id);
 function read(id: string): Route {
 	const row = get<{ date: string; line: string }>('select date, line from activity join route on activity_id = id where id = ?', id);
