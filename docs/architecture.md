@@ -39,6 +39,8 @@ The app asks the watch account for news when it is opened, when the assistant as
 
 The first sync reads four months. Older days and activities come next, back to the first one in the watch account, jumping over years without a watch, and their routes last. This past comes in small steps, every 30 seconds, on a timer: opening the app only asks for fresh data. When the brand says it has had enough requests, the past waits six hours.
 
+An activity deleted from the Garmin account within the last week leaves Sentes at the next sync. An empty answer or an error never counts as a deletion: two lists have to miss the activity, the longer one still holding an older activity known here, and its original file has to be gone. A session that only this recording had ticked is to do again. One the runner told stays done, with what they said.
+
 No brand calls personal apps when an activity arrives. While at least one device has notifications on, the app sends one small request every 5 minutes from 6:00 to 22:00 (server time zone) to look for a new activity, and runs the full background sync every hour instead of every 30 minutes. In all, the brand gets about as many requests either way.
 
 A brand is a `WatchSource` (`watch/source.ts`): days, activities and original files. To add one, write that object and list it in `watch/sync.ts`.

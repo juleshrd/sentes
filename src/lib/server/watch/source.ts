@@ -19,6 +19,8 @@ export interface WatchSource {
 	activities(from: string, to: string, size?: number): AsyncGenerator<ActivityRow[]>;
 	/** Once per sync, what does not depend on a period. */
 	extras(): Promise<DayRow[]>;
+	/** Whether an activity left the account. Without it, nothing is ever removed for this brand. */
+	isGone?(sourceId: string): Promise<boolean>;
 	/** How many original files may be asked for now. */
 	filesLeft(): number;
 	file(sourceId: string): Promise<Recording>;

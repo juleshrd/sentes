@@ -28,9 +28,14 @@ export const getActivity = (id: string) =>
 
 export const isRun = (sport: string) => /running|run$/.test(sport);
 export const isStrength = (sport: string) => /strength|cardio|yoga|pilates|core/.test(sport);
+/** What counts in the kilometres of a planned run. A trail is sometimes recorded as a hike. */
+export const isOnFoot = (sport: string) => isRun(sport) || /hiking|stair/.test(sport);
 export const isTraining = (sport: string) => isRun(sport) || isStrength(sport) || /cycling|biking|hiking|swimming|rowing|elliptical|stair/.test(sport);
 
-/** The activities of a day that belong to one of its sessions. Strength never goes into a run, nor a run into strength. */
+/**
+ * The activities of a day that belong to one of its sessions. Strength never goes into a run, nor a run into strength.
+ * A ride or a swim is no run either: it only stands for a recovery session, on a day without anything on foot.
+ */
 export function matchActivities(session: Session, siblings: Session[], activities: Activity[]): Activity[] {
 	const training = activities.filter((a) => isTraining(a.sport));
 	const active = siblings.filter((s) => s.type !== 'Repos');
@@ -38,11 +43,17 @@ export function matchActivities(session: Session, siblings: Session[], activitie
 	const wantsStrength = session.type === 'Renfo';
 	const sameKind = active.filter((s) => (s.type === 'Renfo') === wantsStrength);
 	// Two runs on one day are told apart by their order.
-	const kind = training.filter((a) => isStrength(a.sport) === wantsStrength);
+	const onFoot = training.filter((a) => isOnFoot(a.sport));
+	const isRecovery = sameKind.length === 1 && session.type === 'Récup';
+	const kind = wantsStrength ? training.filter((a) => isStrength(a.sport))
+		: onFoot.length || !isRecovery ? onFoot : training.filter((a) => !isStrength(a.sport));
 	if (sameKind.length === 1) return kind;
 	const index = sameKind.findIndex((s) => s.id === session.id);
 	return index === sameKind.length - 1 ? kind.slice(index) : kind.slice(index, index + 1);
 }
+
+/** Said by a person, or counted on the strength screen: more than ticked by the watch. */
+export const wasTold = (s: Session) => isRated(s) || s.logged_by !== null || !s.auto || s.blocks.some((b) => b.done_reps);
 
 /** Marks the day's sessions as done from the watch. Never touches what a person entered, nor any rating. */
 export function fillFromActivities(date: string) {
@@ -54,12 +65,14 @@ export function fillFromActivities(date: string) {
 		if (!matched.length) {
 			// Ticked from recordings of the other kind alone, before the two were told apart.
 			const others = Math.round(activities.filter((a) => isTraining(a.sport)).reduce((total, a) => total + a.duration_s, 0) / 60);
-			if (session.done && others && session.actual_min === others && !isRated(session) && session.logged_by === null) {
-				run('update session set done = 0, actual_min = null, km = null, gain_m = null where id = ?', session.id);
+			if (session.done && others && session.actual_min === others) {
+				if (!wasTold(session)) untick(session);
+				// The runner did it, but the distance was that of a ride.
+				else run('update session set km = null, gain_m = null where id = ?', session.id);
 			}
 			continue;
 		}
-		const runs = matched.filter((a) => a.distance_m);
+		const runs = matched.filter((a) => a.distance_m && isOnFoot(a.sport));
 		const sum = (pick: (a: Activity) => number | null) => runs.reduce((total, a) => total + (pick(a) ?? 0), 0);
 		run(
 			'update session set done = 1, actual_min = ?, km = ?, gain_m = ? where id = ?',
@@ -69,6 +82,30 @@ export function fillFromActivities(date: string) {
 			session.id
 		);
 	}
+}
+
+const untick = ({ id }: Session) => run('update session set done = 0, actual_min = null, km = null, gain_m = null where id = ?', id);
+
+/**
+ * Removes a recording that no longer exists in the watch account. A session it alone had ticked is to do again.
+ * One the runner told stays done, with its rating and its figures.
+ */
+export function removeActivity({ id, date }: Pick<Activity, 'id' | 'date'>) {
+	const matchedOn = () => {
+		const sessions = sessionsBetween(date, date);
+		const activities = activitiesBetween(date, date);
+		return sessions.filter((s) => matchActivities(s, sessions, activities).length);
+	};
+	const before = matchedOn();
+	run('delete from activity where id = ?', id);
+	const after = new Set(matchedOn().map((s) => s.id));
+	for (const session of before) {
+		if (after.has(session.id) || !session.done || wasTold(session)) continue;
+		untick(session);
+		// Done for good later, it deserves its ending.
+		run('delete from reward where key = ?', `s${session.id}`);
+	}
+	fillFromActivities(date);
 }
 
 export interface Feedback {

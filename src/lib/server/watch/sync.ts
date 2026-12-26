@@ -7,7 +7,7 @@ import { garmin } from '../garmin/source.js';
 import { accessRefused, accessWorks, announce, sendAccessNotice, sendNotices } from '../notices.js';
 import { hasDevices } from '../push.js';
 import { ROUTE_FROM_M, saveRoute, TRACK_TRIES } from '../routes.js';
-import { activitiesBetween, fillFromActivities, getActivity, isRun } from '../sessions.js';
+import { activitiesBetween, fillFromActivities, getActivity, isRun, removeActivity } from '../sessions.js';
 import type { Totals } from './fit.js';
 import { BRANDS, type ActivityRow, type Brand, type DayRow, WatchError, type WatchSource } from './source.js';
 
@@ -170,7 +170,8 @@ async function doSync(source: WatchSource, replaced: () => boolean) {
 		if (replaced()) return;
 	}
 	// The first import is history, not news.
-	await syncActivities(source, from, end, first !== undefined);
+	const listed = await syncActivities(source, from, end, first !== undefined);
+	if (first && !replaced()) await dropDeleted(source, replaced, from, end, listed);
 	const extras = await source.extras();
 	if (replaced()) return;
 	extras.forEach(saveDay);
@@ -214,7 +215,8 @@ export function saveActivity(activity: ActivityRow) {
 
 const isKnown = (id: string) => get('select 1 from activity where id = ?', id) !== undefined;
 
-async function syncActivities(source: WatchSource, from: string, to: string, news: boolean) {
+async function syncActivities(source: WatchSource, from: string, to: string, news: boolean): Promise<Set<string>> {
+	const listed = new Set<string>();
 	const dates = new Set<string>();
 	for await (const activities of source.activities(from, to)) {
 		transaction(() => {
@@ -223,6 +225,7 @@ async function syncActivities(source: WatchSource, from: string, to: string, new
 				saveActivity(activity);
 				if (isNew) announce(activity);
 				dates.add(activity.date);
+				listed.add(activity.id);
 			}
 		});
 	}
@@ -232,6 +235,38 @@ async function syncActivities(source: WatchSource, from: string, to: string, new
 			saveRuns(date, activitiesBetween(date, date));
 		}
 	});
+	return listed;
+}
+
+/**
+ * Removes recent activities that the runner deleted from the watch account. An empty or partial answer must never
+ * pass for that: a second, longer list has to miss the activity too while it still holds an older one known here,
+ * which also tells another account apart, and the brand has to say that the recording itself is gone.
+ */
+async function dropDeleted(source: WatchSource, replaced: () => boolean, from: string, to: string, listed: Set<string>) {
+	if (!source.isGone) return;
+	const missing = all<{ id: string; source_id: string; date: string }>(
+		'select id, source_id, date from activity where source = ? and date between ? and ?', source.brand, from, to
+	).filter((a) => !listed.has(a.id));
+	if (!missing.length) return;
+	try {
+		const longer = new Set<string>();
+		for await (const page of source.activities(addDays(to, -HISTORY_DAYS), to)) for (const a of page) longer.add(a.id);
+		const older = all<{ id: string }>('select id from activity where source = ? and date < ?', source.brand, from);
+		if (!older.some((a) => longer.has(a.id))) return;
+		for (const activity of missing) {
+			if (longer.has(activity.id) || !(await source.isGone(activity.source_id))) continue;
+			if (replaced()) return;
+			transaction(() => {
+				removeActivity(activity);
+				saveRuns(activity.date, activitiesBetween(activity.date, activity.date));
+			});
+			console.log(`[sync] ${activity.id} was deleted from the watch account`);
+		}
+	} catch (error) {
+		// Nothing is lost by asking again at the next sync.
+		console.warn('[sync] could not check for deleted activities:', error instanceof Error ? error.message : error);
+	}
 }
 
 function saveRuns(date: string, activities: Pick<ActivityRow, 'sport' | 'distance_m' | 'duration_s' | 'gain_m'>[]) {

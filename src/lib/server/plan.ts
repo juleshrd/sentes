@@ -4,7 +4,7 @@ import * as z from 'zod';
 import { addDays, isDate, longDate, weekStart } from '../dates.js';
 import { BLOCK_KINDS, SESSION_TYPES, type Block, type Session } from '../types.js';
 import { all, get, run, transaction, upsert } from './db.js';
-import { deleteFuel, saveFuel } from './nutrition.js';
+import { deleteFuel, dropFuelTarget, saveFuel } from './nutrition.js';
 import { fillFromActivities, getSession, sessionsBetween } from './sessions.js';
 
 export const dateSchema = z.string().refine(isDate, 'Expected YYYY-MM-DD').describe('YYYY-MM-DD');
@@ -56,7 +56,8 @@ export const changeSchema = z.discriminatedUnion('op', [
 	}).describe('Moves every session not yet done between two dates, e.g. when a race changes date'),
 	z.object({ op: z.literal('week'), week: weekSchema })
 ]);
-export type Change = z.infer<typeof changeSchema>;
+/** `already_done`: the session was done when the change was proposed, so it is a correction the runner has seen. */
+export type Change = z.infer<typeof changeSchema> & { already_done?: true };
 
 export function addSession({ planned_gh, fuel_plan, ...s }: SessionInput): number {
 	const position = get<{ n: number }>('select coalesce(max(position) + 1, 0) n from session where date = ?', s.date)!.n;
@@ -82,7 +83,8 @@ function updateSession(session: Session, { planned_gh, fuel_plan, blocks, ...set
 	}
 	const columns = Object.keys(row);
 	run(`update session set ${columns.map((c) => `${c} = ?`).join(', ')} where id = ?`, ...Object.values(row), session.id);
-	if (planned_gh !== undefined || fuel_plan) saveFuel(session.id, { planned_gh, plan: fuel_plan });
+	if (set.type === 'Repos') dropFuelTarget(session.id);
+	else if (planned_gh !== undefined || fuel_plan) saveFuel(session.id, { planned_gh, plan: fuel_plan });
 }
 
 export class PlanError extends Error {}
@@ -96,8 +98,13 @@ function applyChange(change: Change, reason: string) {
 	switch (change.op) {
 		case 'add':
 			return void addSession(change.session);
-		case 'update':
-			return updateSession(find(change.session_id), change.set, reason);
+		case 'update': {
+			const session = find(change.session_id);
+			if (session.done && !change.already_done) {
+				throw new PlanError(`Session ${session.id} was done after this proposal was made, so nothing was applied. Refuse it, read the plan again and propose what still makes sense.`);
+			}
+			return updateSession(session, change.set, reason);
+		}
 		case 'delete': {
 			const session = find(change.session_id);
 			if (session.done) throw new PlanError(`Session ${session.id} is already done and cannot be deleted.`);
@@ -138,8 +145,11 @@ export function getProposal(id: number): Proposal | undefined {
 }
 
 /** Stores changes without touching the plan. Ids are checked now, so a mistake shows up at once. */
-export function propose(summary: string, changes: Change[], author: string, { addTo, adaptedTo }: { addTo?: number; adaptedTo?: string } = {}): Proposal {
-	for (const c of changes) if (c.op === 'update' || c.op === 'delete') find(c.session_id);
+export function propose(summary: string, asked: Change[], author: string, { addTo, adaptedTo }: { addTo?: number; adaptedTo?: string } = {}): Proposal {
+	const changes = asked.map((c): Change => {
+		if (c.op !== 'update' && c.op !== 'delete') return c;
+		return find(c.session_id).done && c.op === 'update' ? { ...c, already_done: true } : c;
+	});
 	if (addTo !== undefined) {
 		const pending = pendingProposals().find((p) => p.id === addTo);
 		if (!pending) throw new PlanError(`Proposal ${addTo} is no longer pending.`);

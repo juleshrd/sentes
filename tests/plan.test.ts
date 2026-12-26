@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { findExercise } from '#lib/exercises.js';
 import { circuitsOf, saveCircuit } from '#lib/server/circuits.js';
-import { resetForTests, run as sql } from '#lib/server/db.js';
+import { all, resetForTests, run as sql } from '#lib/server/db.js';
 import { openIssue } from '#lib/server/issues.js';
-import { getFuel } from '#lib/server/nutrition.js';
+import { fuelTests, getFuel, saveFuel } from '#lib/server/nutrition.js';
 import { viewSessions, weekSummary } from '#lib/server/overview.js';
 import { addSession, decide, PlanError, propose, pendingProposals } from '#lib/server/plan.js';
 import { constraints, remember, signals } from '#lib/server/profile.js';
+import { markSeen } from '#lib/server/rewards/index.js';
 import { fillFromActivities, getSession, logFeedback, saveRounds } from '#lib/server/sessions.js';
 import { exportAll, exportSchema, importAll } from '#lib/server/transfer.js';
 import { activity } from './helpers.js';
@@ -64,6 +65,38 @@ describe('watch data', () => {
 		activity({ id: 'gym', date: '2030-01-07', sport: 'strength_training', distance_m: null, gain_m: null, duration_s: 1440 });
 		fillFromActivities('2030-01-07');
 		expect(getSession(easy)).toMatchObject({ done: 0, actual_min: null });
+	});
+
+	it('takes a ride for a ride: the easy run is still to do, and no kilometre is added', () => {
+		const easy = run('2030-01-07');
+		activity({ id: 'bike', date: '2030-01-07', sport: 'road_biking', distance_m: 42_000, duration_s: 5400 });
+		fillFromActivities('2030-01-07');
+		expect(getSession(easy)).toMatchObject({ done: 0, km: null });
+		expect(viewSessions('2030-01-07', '2030-01-07').extra.map((a) => a.id)).toEqual(['bike']);
+		expect(weekSummary('2030-01-07')).toMatchObject({ km: 0, done: 0 });
+		activity({ id: 'run', date: '2030-01-07' });
+		fillFromActivities('2030-01-07');
+		expect(getSession(easy)).toMatchObject({ done: 1, km: 8, actual_min: 45 });
+	});
+
+	it('repairs a run that a ride had ticked, and keeps what was told', () => {
+		const ticked = run('2030-01-07');
+		const told = run('2030-01-08');
+		logFeedback(getSession(told)!, { rating: 7 }, 'Claude');
+		sql('update session set done = 1, actual_min = 90, km = 42 where id in (?, ?)', ticked, told);
+		for (const date of ['2030-01-07', '2030-01-08']) {
+			activity({ id: date, date, sport: 'cycling', distance_m: 42_000, duration_s: 5400 });
+			fillFromActivities(date);
+		}
+		expect(getSession(ticked)).toMatchObject({ done: 0, km: null });
+		expect(getSession(told)).toMatchObject({ done: 1, km: null, rating: 7 });
+	});
+
+	it('accepts a ride as active recovery, without its kilometres', () => {
+		const id = run('2030-01-07', { type: 'Récup' });
+		activity({ id: 'bike', date: '2030-01-07', sport: 'cycling', distance_m: 15_000, duration_s: 2400 });
+		fillFromActivities('2030-01-07');
+		expect(getSession(id)).toMatchObject({ done: 1, actual_min: 40, km: null, gain_m: null });
 	});
 
 	it('shows a run on a rest day as unplanned', () => {
@@ -136,6 +169,37 @@ describe('proposals', () => {
 		expect(pendingProposals()).toHaveLength(1);
 	});
 
+	it('leaves a session done since then as it is, and the rest of the plan too', () => {
+		const a = run('2030-01-07');
+		const b = run('2030-01-08');
+		const p = propose('x', [{ op: 'update', session_id: b, set: { title: 'Autre' } }, { op: 'update', session_id: a, set: { date: '2030-01-09', type: 'Repos' } }], 'Claude');
+		activity({ id: 'a', date: '2030-01-07' });
+		fillFromActivities('2030-01-07');
+		expect(() => decide(p.id, true)).toThrow(PlanError);
+		expect(getSession(a)).toMatchObject({ date: '2030-01-07', type: 'EF', done: 1 });
+		expect(getSession(b)!.title).toBe('Endurance');
+		expect(decide(p.id, false).status).toBe('refused');
+	});
+
+	it('still corrects a session that was already done when the change was proposed', () => {
+		const id = run('2030-01-07');
+		logFeedback(getSession(id)!, { rating: 7 }, 'Claude');
+		decide(propose('x', [{ op: 'update', session_id: id, set: { type: 'Qualité' } }], 'Claude').id, true);
+		expect(getSession(id)).toMatchObject({ type: 'Qualité', rating: 7 });
+	});
+
+	it('drops the nutrition target of a session that becomes a rest, not what was taken', () => {
+		const planned = run('2030-01-12', { planned_gh: 60, fuel_plan: 'Gels' });
+		const taken = run('2030-01-13', { planned_gh: 60 });
+		saveFuel(taken, { carbs_g: 50, gut: 8 });
+		decide(propose('x', [planned, taken].map((session_id) => ({ op: 'update' as const, session_id, set: { type: 'Repos' as const, title: 'Repos' } })), 'Claude').id, true);
+		expect(getFuel(planned)).toBeNull();
+		expect(getFuel(taken)).toMatchObject({ planned_gh: null, carbs_g: 50, gut: 8 });
+		// Left by an earlier version.
+		saveFuel(planned, { planned_gh: 60 });
+		expect(fuelTests().map((f) => f.session_id)).toEqual([taken]);
+	});
+
 	it('refuses an unknown session at once', () => {
 		expect(() => propose('x', [{ op: 'delete', session_id: 99 }], 'Claude')).toThrow(PlanError);
 	});
@@ -158,6 +222,30 @@ it('exports and imports without loss', () => {
 	resetForTests();
 	importAll(exportSchema.parse(before));
 	expect(JSON.parse(JSON.stringify(exportAll()))).toEqual(before);
+});
+
+it('does not show again the end of a session after an import, whatever its new number', () => {
+	run('2030-01-05');
+	const id = run('2030-01-07');
+	sql('delete from session where id != ?', id);
+	logFeedback(getSession(id)!, { rating: 9 }, 'Claude');
+	markSeen(`s${id}`, ['longest']);
+	const file = JSON.parse(JSON.stringify(exportAll()));
+	const keys = () => all<{ key: string; kinds: string }>('select key, kinds from reward');
+	const now = () => viewSessions('2030-01-07', '2030-01-07').sessions[0].id;
+
+	importAll(exportSchema.parse(file));
+	expect(now()).not.toBe(id);
+	expect(keys()).toEqual([{ key: `s${now()}`, kinds: '["longest"]' }]);
+	// A file made before this was written down, on the same app.
+	delete file.sessions[0].seen;
+	importAll(exportSchema.parse(file));
+	expect(keys()).toEqual([{ key: `s${now()}`, kinds: '["longest"]' }]);
+	// On a new one.
+	file.sessions[0].seen = { kinds: [], at: 1 };
+	resetForTests();
+	importAll(exportSchema.parse(file));
+	expect(keys()).toEqual([{ key: `s${now()}`, kinds: '[]' }]);
 });
 
 it('counts strength rounds without touching the rating', () => {

@@ -1,7 +1,7 @@
 import { saveZones, readZones } from '../zones.js';
 import { WatchError, type WatchSource } from '../watch/source.js';
 import { readZip } from '../watch/fit.js';
-import { forgetKey, getJson, getOriginalFile, hasKey } from './client.js';
+import { checkOriginalFile, forgetKey, getJson, getOriginalFile, hasKey } from './client.js';
 import * as map from './map.js';
 
 const PAGE = 50;
@@ -47,6 +47,16 @@ export const garmin: WatchSource = {
 			console.warn('[sync] no heart-rate zones:', error instanceof Error ? error.message : error);
 		}
 		return [];
+	},
+
+	async isGone(id) {
+		try {
+			await checkOriginalFile(id);
+			return false;
+		} catch (error) {
+			if (error instanceof WatchError && error.status === 404) return true;
+			throw error;
+		}
 	},
 
 	// The list already holds every total.

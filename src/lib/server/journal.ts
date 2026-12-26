@@ -8,7 +8,7 @@ import { circuitsOf } from './circuits.js';
 import { samePerson } from './companions.js';
 import { listRaces } from './races.js';
 import { shapesOf } from './routes.js';
-import { activitiesBetween, isRated, isRun, isStrength, matchActivities, sessionsBetween } from './sessions.js';
+import { activitiesBetween, isRun, isStrength, matchActivities, sessionsBetween, wasTold } from './sessions.js';
 
 type Item = Omit<JournalEntry, 'path' | 'waiting'> & { at: string; run: boolean; activity: Activity | null; companions: string[] };
 
@@ -35,9 +35,6 @@ function counted({ type, blocks }: Session): string | null {
 
 const longest = (activities: Activity[]) =>
 	activities.reduce<Activity | undefined>((best, a) => (best && best.duration_s >= a.duration_s ? best : a), undefined);
-
-/** Told by the runner, or counted on the strength screen: not only ticked by the watch. */
-const wasTold = (s: Session) => isRated(s) || s.logged_by !== null || !s.auto || s.blocks.some((b) => b.done_reps);
 
 function readItems(): Item[] {
 	const sessions = Map.groupBy(sessionsBetween('0000', '9999').filter((s) => s.type !== 'Repos'), (s) => s.date);

@@ -69,6 +69,13 @@ export function saveFuel(sessionId: number, input: FuelInput, overwrite = true):
 }
 export const deleteFuel = (sessionId: number) => run('delete from fuel where session_id = ?', sessionId);
 
+/** Nothing is tested on a rest day. What was really taken stays. */
+const WAS_TAKEN = "(carbs_g is not null or gut is not null or items != '[]')";
+export function dropFuelTarget(sessionId: number) {
+	run(`delete from fuel where session_id = ? and not ${WAS_TAKEN}`, sessionId);
+	run('update fuel set planned_gh = null, plan = null where session_id = ?', sessionId);
+}
+
 export type FuelTest = Fuel & { date: string; title: string; done: 0 | 1; planned_min: number | null; actual_min: number | null; gh: number | null };
 
 export const actualRate = (fuel: Pick<Fuel, 'carbs_g' | 'minutes'>, sessionMinutes: number | null): number | null => {
@@ -79,7 +86,7 @@ export const actualRate = (fuel: Pick<Fuel, 'carbs_g' | 'minutes'>, sessionMinut
 export function fuelTests(): FuelTest[] {
 	return all<Row & Omit<FuelTest, keyof Fuel | 'gh'>>(
 		`select f.*, s.date, s.title, s.done, s.planned_min, s.actual_min
-		 from fuel f join session s on s.id = f.session_id order by s.date, s.position`
+		 from fuel f join session s on s.id = f.session_id where s.type != 'Repos' or ${WAS_TAKEN} order by s.date, s.position`
 	).map((row) => ({ ...parse(row), gh: actualRate(row, row.actual_min) }));
 }
 

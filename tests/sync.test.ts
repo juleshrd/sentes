@@ -1,8 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { addDays, daysBetween, today } from '#lib/dates.js';
-import { deleteSetting, get, getSetting, resetForTests, setSetting } from '#lib/server/db.js';
+import { all, deleteSetting, get, getSetting, resetForTests, setSetting } from '#lib/server/db.js';
 import { garmin } from '#lib/server/garmin/source.js';
-import { importPast, sync } from '#lib/server/watch/sync.js';
+import { addSession } from '#lib/server/plan.js';
+import { markSeen } from '#lib/server/rewards/index.js';
+import { getSession, logFeedback } from '#lib/server/sessions.js';
+import { importPast, saveActivity, sync } from '#lib/server/watch/sync.js';
 import { WatchError, type ActivityRow } from '#lib/server/watch/source.js';
 
 const end = today();
@@ -46,6 +49,76 @@ it('keeps the last run total while the watch omits its distance', async () => {
 	rows = [record('running', null)];
 	await sync();
 	expect(runDistance()).toBe(5000);
+});
+
+describe('an activity deleted from the watch account', () => {
+	const old = addDays(end, -40);
+	const older = { ...record('running', 9000), id: 'garmin-old', source_id: 'old', date: old, start: `${old} 08:00` };
+	const deleted = { ...record('running', 5000), id: 'garmin-2', source_id: '2' };
+	const kept = { ...record('running', 7000), id: 'garmin-3', source_id: '3', date: end, start: `${end} 08:00` };
+	let account: ActivityRow[];
+	let gone: MockInstance<(id: string) => Promise<boolean>>;
+	let session: number;
+	const ids = () => all<{ id: string }>('select id from activity order by id').map((a) => a.id);
+
+	beforeEach(async () => {
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		account = [older, deleted, kept];
+		saveActivity(older);
+		vi.mocked(garmin.activities).mockImplementation((from, to) => (async function* () { yield account.filter((a) => a.date >= from && a.date <= to); })());
+		gone = vi.spyOn(garmin as Required<typeof garmin>, 'isGone').mockResolvedValue(true);
+		session = addSession({ date, type: 'EF', title: 'EF' });
+		await sync();
+		expect(getSession(session)).toMatchObject({ done: 1, km: 5 });
+	});
+
+	it('leaves the app, and its session is to do again', async () => {
+		markSeen(`s${session}`, []);
+		account = [older, kept];
+		await sync();
+		expect(ids()).toEqual(['garmin-3', 'garmin-old']);
+		expect(getSession(session)).toMatchObject({ done: 0, km: null, actual_min: null });
+		expect(runDistance()).toBe(0);
+		expect(get('select 1 from reward')).toBeUndefined();
+		expect(gone).toHaveBeenCalledTimes(1);
+	});
+	it('leaves a session the runner told as they told it', async () => {
+		logFeedback(getSession(session)!, { rating: 8, feeling: 'Bien' }, 'Claude');
+		account = [older, kept];
+		await sync();
+		expect(ids()).not.toContain('garmin-2');
+		expect(getSession(session)).toMatchObject({ done: 1, rating: 8, feeling: 'Bien', km: 5 });
+	});
+	it('gives the session to the recording that stays', async () => {
+		account = [older, { ...deleted, id: 'garmin-4', source_id: '4', distance_m: 5200 }, kept];
+		await sync();
+		expect(getSession(session)).toMatchObject({ done: 1, km: 5.2 });
+	});
+	it('stays when the answer is empty, or comes from another account', async () => {
+		account = [];
+		await sync();
+		account = [{ ...kept, id: 'garmin-9', source_id: '9' }];
+		await sync();
+		expect(ids()).toEqual(['garmin-2', 'garmin-3', 'garmin-9', 'garmin-old']);
+		expect(gone).not.toHaveBeenCalled();
+	});
+	it('stays when the recording still exists, or when nobody can tell', async () => {
+		account = [older, kept];
+		gone.mockResolvedValue(false);
+		await sync();
+		gone.mockRejectedValue(new WatchError(503, 'down'));
+		await sync();
+		expect(ids()).toContain('garmin-2');
+		expect(getSession(session)!.done).toBe(1);
+		expect(getSetting('sync_error')).toBeUndefined();
+	});
+	it('stays when the list itself fails', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.mocked(garmin.activities).mockImplementation(() => (async function* () { yield [kept]; throw new WatchError(500, 'down'); })());
+		await sync();
+		expect(ids()).toContain('garmin-2');
+	});
 });
 
 describe('the past', () => {

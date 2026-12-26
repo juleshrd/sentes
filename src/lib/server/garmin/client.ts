@@ -83,7 +83,12 @@ export async function getJson(path: string): Promise<unknown> {
 
 /** The original recording, as the zip Garmin serves. */
 export async function getOriginalFile(activityId: string): Promise<Uint8Array> {
-	// Garmin answers 406 when its own name for a zip, x-zip-compressed, is not accepted.
-	const response = await request(`/download-service/files/activity/${activityId}`, 'application/zip, application/x-zip-compressed, application/octet-stream, */*;q=0.1');
-	return new Uint8Array(await response.arrayBuffer());
+	return new Uint8Array(await (await requestFile(activityId)).arrayBuffer());
 }
+/** Throws what `getOriginalFile` would, without downloading anything. */
+export async function checkOriginalFile(activityId: string): Promise<void> {
+	await (await requestFile(activityId)).body?.cancel();
+}
+// Garmin answers 406 when its own name for a zip, x-zip-compressed, is not accepted.
+const requestFile = (activityId: string) =>
+	request(`/download-service/files/activity/${activityId}`, 'application/zip, application/x-zip-compressed, application/octet-stream, */*;q=0.1');

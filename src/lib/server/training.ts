@@ -8,7 +8,7 @@ import { all, get } from './db.js';
 import { easyCap, isEasyType } from './effort.js';
 import { readPeriod } from './history.js';
 import { type SessionView, viewSessions } from './overview.js';
-import { isRun, isStrength, sessionsBetween } from './sessions.js';
+import { isOnFoot, isRun, isStrength, sessionsBetween } from './sessions.js';
 import { heartZones } from './zones.js';
 
 const PERIOD = 28;
@@ -37,15 +37,18 @@ function open(params: URLSearchParams) {
 /** What was done between two dates, with the watch or told without it. */
 function volume({ sessions, extra }: Views, from: string, to: string) {
 	const done = within(sessions, from, to).filter((s) => s.done && s.type !== 'Repos');
+	/** A recovery session done on a bike takes time, but is no run. */
+	const isRide = (s: SessionView) => s.type !== 'Renfo' && s.activities.length > 0 && !s.activities.some((a) => isOnFoot(a.sport));
+	const rides = sum(done.filter(isRide).map((s) => s.actual_min));
 	const outings = [
-		...done.filter((s) => s.type !== 'Renfo').map((s) => ({ km: s.km ?? 0, min: s.actual_min ?? 0, gain: s.gain_m ?? 0 })),
+		...done.filter((s) => s.type !== 'Renfo' && !isRide(s)).map((s) => ({ km: s.km ?? 0, min: s.actual_min ?? 0, gain: s.gain_m ?? 0 })),
 		...within(extra, from, to).filter((a) => isRun(a.sport)).map((a) => ({ km: (a.distance_m ?? 0) / 1000, min: a.duration_s / 60, gain: a.gain_m ?? 0 }))
 	];
 	const strength = sum(done.filter((s) => s.type === 'Renfo').map((s) => s.actual_min))
 		+ sum(within(extra, from, to).filter((a) => isStrength(a.sport)).map((a) => a.duration_s)) / 60;
 	return {
 		km: sum(outings.map((o) => o.km)), gain: Math.round(sum(outings.map((o) => o.gain))),
-		min: Math.round(sum(outings.map((o) => o.min)) + strength), runs: outings.length,
+		min: Math.round(sum(outings.map((o) => o.min)) + strength + rides), runs: outings.length,
 		longest_km: Math.max(0, ...outings.map((o) => o.km)), longest_min: Math.round(Math.max(0, ...outings.map((o) => o.min)))
 	};
 }

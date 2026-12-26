@@ -37,7 +37,9 @@ const savedSession = sessionSchema.omit({ planned_gh: true, fuel_plan: true }).e
 	auto: z.union([z.literal(0), z.literal(1)]).optional(),
 	actual_min: num, km: num, gain_m: num, rating: num,
 	feeling: str, context: str, companions: z.array(z.string().min(1).max(60)).max(20).optional(), coach: str, logged_by: str,
-	fuel: fuelSchema.nullish()
+	fuel: fuelSchema.nullish(),
+	/** The end of this session was already shown. */
+	seen: z.object({ kinds: z.array(z.string().max(40)).max(40), at: z.number().int() }).nullish()
 });
 
 export const exportSchema = z.object({
@@ -72,7 +74,16 @@ export type Export = z.infer<typeof exportSchema>;
 export const listGuides = () => all<{ title: string; body: string }>('select * from guide order by rowid');
 export const saveGuide = (title: string, body: string) => upsert('guide', 'title', { title, body });
 
+type Seen = { kinds: string[]; at: number };
+/** Sessions whose end was shown. Their numbers change with an import, so this follows the session itself. */
+const seenSessions = () => new Map(
+	all<{ id: number; kinds: string; seen_at: number }>("select cast(substr(key, 2) as int) id, kinds, seen_at from reward where key glob 's[0-9]*'")
+		.map(({ id, kinds, seen_at }) => [id, { kinds: JSON.parse(kinds), at: seen_at } as Seen])
+);
+const sameSession = (s: { date: string; type: string; title: string }) => JSON.stringify([s.date, s.type, s.title]);
+
 export function exportAll() {
+	const seen = seenSessions();
 	const fuels = fuelsBetween('0000-01-01', '9999-12-31');
 	return {
 		sentes: 1 as const,
@@ -89,7 +100,7 @@ export function exportAll() {
 		week_reviews: listWeekReviews().map(without),
 		sessions: sessionsBetween('0000-01-01', '9999-12-31').map(({ id, position: _, ...s }) => {
 			const { session_id: __, ...fuel } = fuels.get(id) ?? { session_id: 0 };
-			return without({ ...s, fuel: Object.keys(fuel).length ? without(fuel) : null });
+			return without({ ...s, fuel: Object.keys(fuel).length ? without(fuel) : null, seen: seen.get(id) });
 		}),
 		races: listRaces().map(({ id: _, main, ...r }) => without({ ...r, main: main === 1 })),
 		products: listProducts().map(({ id: _, ...p }) => without(p)),
@@ -105,6 +116,10 @@ export const isEmpty = () =>
 /** Replaces the plan, races and nutrition with the file's. Watch data stays. */
 export function importAll(data: Export) {
 	transaction(() => {
+		// A file from before `seen` existed says nothing of it: what this app remembers does.
+		const seen = seenSessions();
+		const remembered = new Map(sessionsBetween('0000-01-01', '9999-12-31').flatMap((s) => (seen.has(s.id) ? [[sameSession(s), seen.get(s.id)!]] : [])));
+		run("delete from reward where key glob 's[0-9]*'");
 		for (const table of ['fuel', 'session', 'week', 'race', 'product', 'circuit', 'issue', 'guide', 'fact', 'proposal']) run(`delete from ${table}`);
 		if (data.profile) setSetting('profile', data.profile);
 		if (data.fuel_goal) setSetting('fuel_goal', String(data.fuel_goal));
@@ -119,7 +134,7 @@ export function importAll(data: Export) {
 			run('delete from week_review');
 			data.week_reviews.forEach((r) => upsert('week_review', 'start', without(r) as Record<string, string | number>));
 		}
-		for (const { fuel, original, reason, done, auto, actual_min, km, gain_m, rating, feeling, context, companions, coach, logged_by, ...planned } of data.sessions) {
+		for (const { fuel, original, reason, done, auto, actual_min, km, gain_m, rating, feeling, context, companions, coach, logged_by, seen: told, ...planned } of data.sessions) {
 			const id = addSession(planned);
 			run(
 				`update session set original = ?, reason = ?, done = ?, auto = ?, actual_min = ?, km = ?, gain_m = ?, rating = ?,
@@ -128,6 +143,8 @@ export function importAll(data: Export) {
 				gain_m ?? null, rating ?? null, feeling ?? null, context ?? null, JSON.stringify(companions ?? []), coach ?? null, logged_by ?? null, id
 			);
 			if (fuel) saveFuel(id, without(fuel));
+			const shown = told ?? remembered.get(sameSession(planned));
+			if (shown) run('insert into reward (key, kinds, seen_at) values (?, ?, ?)', `s${id}`, JSON.stringify(shown.kinds), shown.at);
 		}
 		// After the tests, whose use of products is already counted in the exported stock.
 		data.products.forEach((p) => saveProduct(p as ProductInput));
