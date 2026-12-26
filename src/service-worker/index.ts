@@ -5,6 +5,8 @@ import { immutable, assets } from '$app/manifest';
 const sw = globalThis.self as unknown as ServiceWorkerGlobalScope;
 const FILES = `files-${version}`;
 const PAGES = 'pages';
+/** Files of earlier versions that saved pages still ask for. */
+const EARLIER = 'files-earlier';
 // The map library is heavy: it is kept from the first map opened, not from the installation.
 // The manifest gives paths without the first slash: without it, no address would ever match.
 const known = new Set([...immutable, ...assets].map((f) => `/${(f.path as string).replace(/^\//, '')}`).filter((p) => !/maplibre/.test(p)));
@@ -18,6 +20,7 @@ sw.addEventListener('install', (event) => {
 		caches.open(FILES)
 			.then((cache) => cache.addAll([...known]))
 			.then(() => Promise.all(SHELL.map((path) => fetch(path).then((response) => keep(path, response)).catch(() => {}))))
+			.then(() => keepEarlier().catch(() => {}))
 			.then(() => sw.skipWaiting())
 	);
 });
@@ -25,7 +28,7 @@ sw.addEventListener('install', (event) => {
 sw.addEventListener('activate', (event) => {
 	event.waitUntil(
 		caches.keys()
-			.then((keys) => Promise.all(keys.filter((k) => k !== FILES && k !== PAGES).map((k) => caches.delete(k))))
+			.then((keys) => Promise.all(keys.filter((k) => k !== FILES && k !== PAGES && k !== EARLIER).map((k) => caches.delete(k))))
 			// The network answer starts while the worker wakes up, not after it.
 			.then(() => sw.registration.navigationPreload.enable().catch(() => {}))
 			.then(() => sw.clients.claim())
@@ -36,6 +39,7 @@ sw.addEventListener('fetch', (event) => {
 	const url = new URL(event.request.url);
 	if (event.request.method !== 'GET' || url.origin !== sw.location.origin || PRIVATE.test(url.pathname)) return;
 	if (known.has(url.pathname)) return event.respondWith(file(event.request));
+	if (url.pathname.startsWith('/_app/immutable/')) return event.respondWith(caches.match(event.request).then((saved) => saved ?? page(event.request)));
 	const fresh = page(event.request, event.preloadResponse);
 	if (event.request.mode !== 'navigate' || url.pathname !== '/') return event.respondWith(fresh);
 	event.waitUntil(fresh.catch(() => {}));
@@ -87,10 +91,37 @@ async function launch(): Promise<Response | undefined> {
 	return new Response(html.replace('<html ', '<html data-saved '), { headers });
 }
 
+const filesOf = (html: string) => html.match(/\/_app\/immutable\/[\w./-]+/g) ?? [];
+
 /** A page made by another version asks for files that are not kept here. */
 function isOurs(html: string) {
-	const files = html.match(/\/_app\/immutable\/[\w./-]+/g) ?? [];
+	const files = filesOf(html);
 	return files.length > 0 && files.every((path) => known.has(path));
+}
+
+/**
+ * The previous version's files are about to go, but a page saved with it still needs some of them to open with its
+ * style without a network. A page whose files are already lost is asked for again.
+ */
+async function keepEarlier() {
+	const pages = await caches.open(PAGES);
+	const earlier = await caches.open(EARLIER);
+	const needed = new Set<string>();
+	for (const request of await pages.keys()) {
+		const saved = await pages.match(request);
+		if (!saved?.headers.get('content-type')?.includes('text/html')) continue;
+		const files = [...new Set(filesOf(await saved.text()))].filter((path) => !known.has(path));
+		const copies = await Promise.all(files.map((path) => caches.match(path)));
+		if (copies.some((copy) => !copy)) {
+			await fetch(request.url).then((response) => keep(request, response)).catch(() => {});
+			continue;
+		}
+		for (const [i, path] of files.entries()) {
+			if (!needed.has(path)) await earlier.put(path, copies[i]!);
+			needed.add(path);
+		}
+	}
+	for (const request of await earlier.keys()) if (!needed.has(new URL(request.url).pathname)) await earlier.delete(request);
 }
 
 /** Signed out, a page answers with the sign-in screen: that one must not take its place. */
