@@ -152,6 +152,12 @@ const MIGRATIONS = [
 	// Who the runner trained with, as a JSON list of names.
 	`
 	alter table session add column companions text not null default '[]';
+	`,
+	// Time and climb of each day's runs, for the totals of a year: go through the past again to fill them in.
+	`
+	alter table day add column run_s int;
+	alter table day add column climb_m int;
+	delete from setting where key in ('past_day', 'past_tries');
 	`
 ];
 

@@ -194,21 +194,24 @@ async function syncActivities(source: WatchSource, from: string, to: string, new
 	transaction(() => {
 		for (const date of dates) {
 			fillFromActivities(date);
-			saveRunDistance(date, activitiesBetween(date, date));
+			saveRuns(date, activitiesBetween(date, date));
 		}
 	});
 }
 
-function saveRunDistance(date: string, activities: Pick<ActivityRow, 'sport' | 'distance_m'>[]) {
+function saveRuns(date: string, activities: Pick<ActivityRow, 'sport' | 'distance_m' | 'duration_s' | 'gain_m'>[]) {
 	const runs = activities.filter((a) => isRun(a.sport));
-	const measured = runs.filter((a) => a.distance_m !== null && a.distance_m !== undefined);
-	if (!runs.length) saveDay({ date, run_m: 0 });
-	else if (measured.length) saveDay({ date, run_m: Math.round(measured.reduce((sum, a) => sum + (a.distance_m ?? 0), 0)) });
+	if (!runs.length) return saveDay({ date, run_m: 0, run_s: 0, climb_m: 0 });
+	const total = (key: 'distance_m' | 'duration_s' | 'gain_m') => {
+		const known = runs.flatMap((a) => a[key] ?? []);
+		return known.length ? Math.round(known.reduce((sum, n) => sum + n, 0)) : null;
+	};
+	saveDay({ date, run_m: total('distance_m'), run_s: total('duration_s'), climb_m: total('gain_m') });
 }
 
 /**
  * Goes back in time for the history of days, latest first, and picks up where it stopped.
- * Older activities only count towards the distance of their day: they are not saved.
+ * Older activities only count towards the runs of their day: they are not saved.
  */
 async function syncPast(source: WatchSource, replaced: () => boolean, end: string) {
 	const oldest = addDays(end, -PAST_DAYS);
@@ -223,7 +226,7 @@ async function syncPast(source: WatchSource, replaced: () => boolean, end: strin
 			for await (const page of source.activities(from, to)) activities.push(...page);
 			if (replaced()) return;
 			transaction(() => {
-				for (const [date, ofDay] of Map.groupBy(activities, (a) => a.date)) saveRunDistance(date, ofDay);
+				for (const [date, ofDay] of Map.groupBy(activities, (a) => a.date)) saveRuns(date, ofDay);
 				setSetting('past_day', from);
 				deleteSetting('past_tries');
 			});

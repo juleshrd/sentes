@@ -11,6 +11,9 @@ export interface Day {
 	distance_m: number | null;
 	/** The part covered in recorded runs. */
 	run_m: number | null;
+	/** Time and climb of those runs. */
+	run_s: number | null;
+	climb_m: number | null;
 	rhr: number | null;
 	stress: number | null;
 	battery_max: number | null;

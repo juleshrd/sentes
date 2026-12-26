@@ -148,7 +148,7 @@ function build(author: string): McpServer {
 
 	tool('get_days', {
 		title: t('Sommeil et forme'),
-		description: 'Daily sleep, HRV, resting heart rate, stress, steps, VO2max and wake-up target between two dates. 120 days at most. worn=false: the watch was not worn, ignore the steps. worn="part": worn for part of the day, the watch count is too low. steps_watch: the watch count, when the runner corrected steps. distance_m: metres on foot over the whole day, runs included; run_m: the part from recorded runs. Never add them up.',
+		description: 'Daily sleep, HRV, resting heart rate, stress, steps, VO2max and wake-up target between two dates. 120 days at most. worn=false: the watch was not worn, ignore the steps. worn="part": worn for part of the day, the watch count is too low. steps_watch: the watch count, when the runner corrected steps. distance_m: metres on foot over the whole day, runs included; run_m: the part from recorded runs. Never add them up. run_s, climb_m: seconds and metres climbed in those runs.',
 		annotations: READ, input: range
 	}, (input) => {
 		checkRange(input, 120);

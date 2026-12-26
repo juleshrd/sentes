@@ -1,6 +1,6 @@
 <script lang="ts" module>
-	/** `shade` goes from the plain colour to its lightest tint. */
-	export interface Part { from: number; to: number; shade?: 0 | 1 | 2 }
+	/** `shade` goes from the plain colour to its lightest tint. 3 is an outline: planned, not done yet. */
+	export interface Part { from: number; to: number; shade?: 0 | 1 | 2 | 3 }
 	export interface Bar { tick: string; parts: Part[]; mark?: number | null }
 </script>
 
@@ -96,8 +96,9 @@
 	.part { position: absolute; left: 50%; width: clamp(3px, 68%, 34px); min-height: 2px; translate: -50% 0; background: var(--c); }
 	.s1 { background: var(--s1); }
 	.s2 { background: var(--s2); }
+	.s3 { background: none; border: 1.5px dashed var(--c); border-bottom: 0; }
 	/* A hairline of card between the pieces of a bar. */
-	.part:not(.first) { border-bottom: 1.5px solid var(--card); }
+	.part:not(.first, .s3) { border-bottom: 1.5px solid var(--card); }
 	.final { border-top-left-radius: min(5px, 40%); border-top-right-radius: min(5px, 40%); }
 	.float { border-radius: 5px; }
 	i { position: absolute; left: 8%; right: 8%; height: 2px; margin-top: -1px; border-radius: 1px; background: var(--ink); box-shadow: 0 0 0 1px var(--card); }

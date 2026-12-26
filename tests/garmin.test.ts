@@ -87,7 +87,7 @@ it('imports days, activities and elevation, once', async () => {
 	expect(activities).toHaveLength(1);
 	expect(JSON.parse(activities[0].track).climbs.length).toBeGreaterThan(0);
 	expect(downloads).toBe(1);
-	expect(get('select run_m from day where date = ?', addDays(today(), -1))).toEqual({ run_m: 5200 });
+	expect(get('select run_m, run_s from day where date = ?', addDays(today(), -1))).toEqual({ run_m: 5200, run_s: 2000 });
 	expect(daysBetween(getSetting('past_day')!, today())).toBeGreaterThanOrEqual(730);
 
 	const line = getLine('garmin-7')!;

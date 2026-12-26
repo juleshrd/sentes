@@ -60,6 +60,23 @@ describe('history', () => {
 		expect(bars[0]).toMatchObject({ steps: 14_000, distance: null });
 		expect(bars[1].distance).toBe(5000);
 	});
+	it('adds up a year and the one before, to the same day', () => {
+		for (let i = 0; i < 730; i++) day(addDays('2026-12-25', -i), { distance_m: i < 359 ? 8000 : 6000, run_m: i % 2 ? 4000 : 0, run_s: i % 2 ? 1500 : 0, climb_m: i % 2 ? 30 : 0 });
+		day('2026-06-10', { steps: 40_000, distance_m: 30_000 });
+		day('2025-12-28', { distance_m: 90_000 });
+		const { year } = movementHistory(query('annee'));
+		expect(year).toMatchObject({ steps: 359 * 10_000 + 30_000, distance: 359 * 8000 + 22_000, run_s: 179 * 1500, climb: 179 * 30, run_days: 179 });
+		expect(year!.months.reduce((sum, m) => sum + m.distance, 0)).toBe(year!.distance);
+		// The days after 25 December 2025 are in the curve, not in the comparison.
+		expect(year!.before!.distance).toBe(359 * 6000);
+		expect(year!.best).toMatchObject({ steps: { date: '2026-06-10', value: 40_000 }, month: { date: '2026-06-01' } });
+		expect(movementHistory(query('mois')).year).toBeNull();
+	});
+	it('does not compare a year with one barely worn', () => {
+		day('2026-12-01');
+		day('2025-12-01');
+		expect(movementHistory(query('annee')).year!.before).toBeNull();
+	});
 	it('compares with the period before', () => {
 		for (const d of [14, 15, 16]) day(`2026-12-${d}`, { steps: 8000 });
 		for (const d of [21, 22, 23]) day(`2026-12-${d}`, { steps: 10_000 });

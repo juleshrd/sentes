@@ -1,5 +1,5 @@
 <script lang="ts">
-	let { tone, items }: { tone: 'rec' | 'effort' | 'sleep'; items: { shade: 0 | 1 | 2 | 'mark'; label: string }[] } = $props();
+	let { tone, items }: { tone: 'rec' | 'effort' | 'sleep'; items: { shade: 0 | 1 | 2 | 3 | 'mark'; label: string }[] } = $props();
 </script>
 
 <ul class="{tone} small muted">
@@ -12,5 +12,6 @@
 	span { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
 	.s1 { background: color-mix(in oklab, var(--c) 58%, var(--card)); }
 	.s2 { background: color-mix(in oklab, var(--c) 30%, var(--card)); }
+	.s3 { background: none; border: 1.5px dashed var(--c); }
 	.smark { width: 14px; height: 2px; border-radius: 1px; background: var(--ink); }
 </style>

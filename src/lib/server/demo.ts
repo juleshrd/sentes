@@ -18,6 +18,7 @@ import { saveRoute } from './routes.js';
 import { fillFromActivities, isRun } from './sessions.js';
 import { isEmpty } from './transfer.js';
 import { saveWakeSteps } from './wake.js';
+import { saveZones } from './zones.js';
 
 /** What the runner and their assistant would have written, in the language of the app. */
 const say = (fr: string, en: string) => (locale() === 'fr' ? fr : en);
@@ -57,7 +58,9 @@ function hillyRun(minutes: number, rand: () => number): Sample[] {
 const longRun = (week: number) => Math.min(180, 75 + week * 15);
 
 const TEMPLATE: ((week: number) => Omit<SessionInput, 'date'>)[] = [
-	(w) => ({ type: 'Renfo', title: say('Gainage', 'Core'), planned_min: 25, blocks: [{ kind: 'strength', label: say('Gainage', 'Core'), circuit: say('Gainage', 'Core'), reps: Math.min(4, 2 + Math.floor(w / 2)) }] }),
+	(w) => (w % 2
+		? { type: 'Renfo', title: say('Jambes', 'Legs'), planned_min: 30, blocks: [{ kind: 'strength', label: say('Jambes', 'Legs'), circuit: say('Jambes', 'Legs'), reps: 3 }] }
+		: { type: 'Renfo', title: say('Gainage', 'Core'), planned_min: 25, blocks: [{ kind: 'strength', label: say('Gainage', 'Core'), circuit: say('Gainage', 'Core'), reps: Math.min(4, 2 + Math.floor(w / 2)) }] }),
 	(w) => ({ type: 'Qualité', title: `${Math.min(9, 4 + w)} × 4 min ${say('au seuil', 'threshold')}`, planned_min: 60, blocks: [{ kind: 'warmup', label: say('Échauffement', 'Warm-up'), minutes: 20 }, { kind: 'interval', label: say('Seuil', 'Threshold'), reps: Math.min(9, 4 + w), minutes: 4, rest_min: 2, intensity: say('seuil', 'threshold') }, { kind: 'cooldown', label: say('Retour au calme', 'Cool-down'), minutes: 10 }] }),
 	() => ({ type: 'EF', title: say('Endurance 45 min', 'Easy 45 min'), planned_min: 45, detail: say('Tu dois pouvoir parler en phrases complètes.', 'You should be able to talk in full sentences.') }),
 	(w) => ({ type: 'Escaliers', title: `${2 * Math.min(8, 3 + w)} ${say('montées d’escaliers', 'stair climbs')}`, planned_min: 55, blocks: [{ kind: 'easy', label: say('Rejoindre les escaliers', 'Run to the stairs'), minutes: 20 }, { kind: 'climbs', label: say('Montées 2 par 2', 'Climbs, two steps at a time'), reps: Math.min(8, 3 + w) }, { kind: 'climbs', label: say('Montées 1 par 1, pieds rapides', 'Climbs, one step at a time, quick feet'), reps: Math.min(8, 3 + w) }, { kind: 'cooldown', label: say('Retour', 'Run home'), minutes: 15 }] }),
@@ -81,6 +84,7 @@ export async function seedDemo() {
 		remember({ kind: 'history', text: say('Entorse de la cheville gauche', 'Left ankle sprain'), since: '2022' });
 		remember({ kind: 'terrain', text: say('Escaliers à 2 km, collines le week-end', 'Stairs 2 km away, hills at the weekend') });
 		saveCircuit({ name: say('Gainage', 'Core'), rounds: 3, rest_s: 30, exercises: [{ name: say('Planche', 'Plank'), seconds: 45 }, { name: say('Planche latérale', 'Side plank'), seconds: 30, per_side: true }, { name: say('Pont fessier sur une jambe', 'Single-leg glute bridge'), reps: 12, per_side: true }, { name: 'Dead bug', reps: 10, per_side: true }] });
+		saveCircuit({ name: say('Jambes', 'Legs'), rounds: 3, rest_s: 60, exercises: [{ name: 'Squat', reps: 15 }, { name: say('Fentes', 'Lunges'), reps: 10, per_side: true }, { name: say('Mollets excentriques', 'Eccentric calf raise'), reps: 12, per_side: true }] });
 		for (let i = 44; i >= 0; i--) {
 			const sleep = wobble(25_800, 5000);
 			saveDay({
@@ -94,7 +98,7 @@ export async function seedDemo() {
 		const past = random(11);
 		const between = (from: number, to: number) => Math.round(from + past() * (to - from));
 		const clock = (minutes: number) => `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-		for (let i = 420; i >= 0; i--) {
+		for (let i = 740; i >= 0; i--) {
 			// Now and then the watch stays on the charger.
 			if (i > 44 && past() < 0.04) continue;
 			const day = addDays(date, -i);
@@ -105,10 +109,11 @@ export async function seedDemo() {
 				...(i > 44 && {
 					steps: between(5000, 16_000), step_goal: 10_000, rhr: between(47, 54), stress: between(20, 40), sleep_s: sleep * 60,
 					sleep_score: between(60, 92), deep_s: sleep * 11, rem_s: sleep * 13, light_s: sleep * 36, awake_s: 700,
-					run_m: past() < 0.5 ? between(5000, 15_000) : 0
+					run_m: past() < (i > 365 ? 0.4 : 0.5) ? between(5000, 15_000) : 0
 				})
 			});
 		}
+		saveZones({ floors: [95, 114, 142, 157, 172], max: 188, resting: 49, threshold: null, method: 'HR_MAX' });
 		saveWakeSteps([{ start: addDays(date, -400), wake: '07:15', weekend: '08:00' }]);
 		for (let w = 0; w < 14; w++) {
 			const monday = addDays(start, w * 7);
@@ -116,6 +121,8 @@ export async function seedDemo() {
 			TEMPLATE.forEach((make, i) => {
 				const s = { ...make(Math.max(0, w - 2)), date: addDays(monday, i) };
 				const id = addSession(s);
+				// One missed session, as in any real training.
+				if (w === 10 && i === 0) return;
 				if (s.type === 'Repos' || s.date > date || (s.date === date && i % 2)) return;
 				if (w === 1 && i === 0) {
 					// Told without the watch.
@@ -131,7 +138,7 @@ export async function seedDemo() {
 					id: `demo-${id}`, source: 'demo', source_id: String(id), date: s.date, start: `${s.date} 12:10`,
 					name: running ? say('Course à pied', 'Running') : say('Musculation', 'Strength'), sport: treadmill ? 'treadmill_running' : running ? 'running' : 'strength_training', place: running && !treadmill ? say('Démo', 'Demo') : null,
 					distance_m: running ? seconds * 2.6 : null, duration_s: seconds, moving_s: seconds, gain_m: running ? wobble(110, 70) : null, loss_m: running ? 100 : null,
-					hr: running ? wobble(easy ? 138 : 156, 5) : 88, hr_max: running ? wobble(easy ? 152 : 178, 4) : 120, speed: running ? 2.6 : null, gap_speed: running ? 2.72 : null,
+					hr: running ? wobble(easy ? 138 : 156, 5) : 88, hr_max: running ? wobble(easy ? 152 : 178, 4) : 120, speed: running ? 2.6 : null, gap_speed: running ? 2.5 + w * 0.025 + rand() * 0.12 : null,
 					cadence: running ? 168 : null, power: null, kcal: minutes * 11, te: easy ? 2.8 : 3.6, te_anaerobic: easy ? 0 : 1.4,
 					z1: seconds * 0.1, z2: seconds * (easy ? 0.35 + w * 0.1 : 0.2), z3: seconds * (easy ? 0.5 - w * 0.1 : 0.3), z4: seconds * (easy ? 0.05 : 0.35), z5: easy ? 0 : seconds * 0.05
 				};
@@ -152,6 +159,7 @@ export async function seedDemo() {
 			});
 		}
 		run(`update day set run_m = (select cast(sum(distance_m) as int) from activity where date = day.date and sport like '%running') where date >= ?`, start);
+		run('update day set run_s = cast(run_m / 2.6 as int), climb_m = cast(run_m * 0.012 as int) where run_m is not null');
 		run('update day set distance_m = coalesce(run_m, 0) + cast(steps * 0.45 as int), steps = steps + cast(coalesce(run_m, 0) * 0.5 as int)');
 		const other = { source: 'demo', place: null, loss_m: null, hr_max: null, speed: null, gap_speed: null, cadence: null, power: null, te: null, te_anaerobic: null, z1: null, z2: null, z3: null, z4: null, z5: null };
 		const swim = addDays(start, 11);

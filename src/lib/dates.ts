@@ -21,6 +21,9 @@ export function isDate(value: unknown): value is string {
 export const addDays = (date: string, days: number) =>
 	new Date(utc(date) + days * DAY_MS).toISOString().slice(0, 10);
 
+/** The same day another year. 29 February becomes 1 March. */
+export const shiftYear = (date: string, years: number) => addDays(`${Number(date.slice(0, 4)) + years}${date.slice(4, 8)}01`, Number(date.slice(8)) - 1);
+
 export const daysBetween = (from: string, to: string) => Math.round((utc(to) - utc(from)) / DAY_MS);
 
 /** The Monday of the week that holds `date`. */

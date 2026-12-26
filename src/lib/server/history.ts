@@ -1,5 +1,5 @@
 /** Steps, distance and sleep over a week, a month, six months or a year. */
-import { addDays, today } from '../dates.js';
+import { addDays, daysBetween, shiftYear, today } from '../dates.js';
 import { bucketsOf, eveningMinutes, isView, morningMinutes, spanOf, stepDate, type Span, type View } from '../history.js';
 import type { Day, WakeStep } from '../types.js';
 import { all, get } from './db.js';
@@ -48,6 +48,44 @@ export function describeMovement(rows: Day[], date: string) {
 		total: sum(known(rows.map(knownDistance))),
 		total_run: sum(rows.map((d) => d.run_m ?? 0)),
 		days: known(full.map(knownSteps)).length
+	};
+}
+
+/** Metres on foot, down to the runs alone on days without a reliable total. */
+const onFoot = (d: Day) => knownDistance(d) ?? d.run_m ?? 0;
+
+export interface Totals { steps: number; distance: number; run: number }
+const totalsOf = (rows: Day[]): Totals => ({ steps: sum(known(rows.map(knownSteps))), distance: sum(rows.map(onFoot)), run: sum(rows.map((d) => d.run_m ?? 0)) });
+
+export const yearOnFoot = (date: string) => totalsOf(daysBetweenDates(spanOf('annee', date).from, date)).distance;
+
+/** Below this share of days with the watch, the year before says nothing. */
+const MIN_COVERED = 0.8;
+
+/** What a year adds up to, month by month, against the same days one year earlier. */
+function yearTotals(now: Day[], before: Day[], buckets: Span[], date: string) {
+	const lived = now.filter((d) => d.date <= date);
+	const upTo = shiftYear(date < buckets.at(-1)!.to ? date : buckets.at(-1)!.to, -1);
+	const previous = before.filter((d) => d.date <= upTo);
+	const months = buckets.map(({ from, to }) => totalsOf(lived.filter((d) => d.date >= from && d.date <= to)));
+	const earlier = buckets.map(({ from, to }) => {
+		const [a, b] = [shiftYear(from, -1), addDays(shiftYear(addDays(to, 1), -1), -1)];
+		return totalsOf(before.filter((d) => d.date >= a && d.date <= b)).distance;
+	});
+	const expected = daysBetween(shiftYear(buckets[0].from, -1), upTo) + 1;
+	const covered = previous.filter((d) => knownDistance(d) !== null).length >= expected * MIN_COVERED;
+	const top = <T>(rows: T[], value: (row: T) => number) => rows.reduce<T | null>((best, row) => (value(row) > (best ? value(best) : 0) ? row : best), null);
+	const bigMonth = top(buckets.map((b, i) => ({ ...b, distance: months[i].distance })), (m) => m.distance);
+	const [bigDay, bigRun] = [top(lived, (d) => knownSteps(d) ?? 0), top(lived, (d) => d.run_m ?? 0)];
+	return {
+		...totalsOf(lived), months,
+		before: covered ? { months: earlier, distance: totalsOf(previous).distance } : null,
+		climb: sum(lived.map((d) => d.climb_m ?? 0)), run_s: sum(lived.map((d) => d.run_s ?? 0)), run_days: lived.filter((d) => d.run_m).length,
+		best: {
+			steps: bigDay && { date: bigDay.date, value: knownSteps(bigDay)! },
+			run: bigRun && { date: bigRun.date, value: bigRun.run_m! },
+			month: bigMonth && { date: bigMonth.from, value: bigMonth.distance }
+		}
 	};
 }
 
@@ -110,6 +148,7 @@ export function movementHistory(params: URLSearchParams) {
 	return {
 		...period, byDay,
 		summary: describeMovement(now, period.date),
+		year: period.view === 'annee' ? yearTotals(now, before, buckets, period.date) : null,
 		trends: {
 			steps: trend(now.filter((d) => d.date < period.date).map(knownSteps), before.map(knownSteps)),
 			distance: trend(now.filter((d) => d.date < period.date).map(knownDistance), before.map(knownDistance))

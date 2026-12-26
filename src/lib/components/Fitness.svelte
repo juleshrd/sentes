@@ -1,13 +1,12 @@
 <script lang="ts">
-	import { locale, t } from '#lib/i18n/index.js';
+	import { locale, t, tn } from '#lib/i18n/index.js';
 	import { shortDate } from '#lib/dates.js';
 	import { bucketLabel, ticksOf } from '#lib/history.js';
-	import { change, duration, exact, num, percent } from '#lib/format.js';
+	import { change, clock, duration, exact, num, percent } from '#lib/format.js';
 	import { ISSUE_LABELS } from '#lib/labels.js';
 	import { MEASURES, type Measure } from '#lib/measures.js';
 	import type { fitness, openMeasure } from '#lib/server/fitness.js';
 	import Ask from './Ask.svelte';
-	import Bars from './Bars.svelte';
 	import Header from './Header.svelte';
 	import HistoryChart from './HistoryChart.svelte';
 	import LineChart from './LineChart.svelte';
@@ -15,13 +14,16 @@
 	import PeriodNav from './PeriodNav.svelte';
 	import Reading from './Reading.svelte';
 	import Spark from './Spark.svelte';
+	import EasyPace from './training/EasyPace.svelte';
+	import Strength from './training/Strength.svelte';
+	import Volume from './training/Volume.svelte';
 
 	/** The list alone on a phone's home screen, one measure alone on its own, both side by side on a computer. */
 	let { data, home = false }: { data: ReturnType<typeof fitness> & ReturnType<typeof openMeasure>; home?: boolean } = $props();
 	const today = $derived(data.days.find((d) => d.date === data.date));
 	const recent = $derived(data.days.slice(-14));
-	const week = $derived(data.weeks.at(-1)!);
-	const easyWeeks = $derived(data.weeks.filter((w) => w.easy !== null));
+	const week = $derived(data.training.weeks.at(-1)!);
+	const pace = $derived(data.easy.line.map((p) => p.pace && -p.pace));
 	const band = $derived(data.days.findLast((d) => d.hrv_low && d.hrv_high));
 	const vo2 = $derived(data.days.filter((d) => d.vo2max !== null));
 	const steps = $derived(data.movement.bars.at(-1) ?? null);
@@ -40,10 +42,12 @@
 			{ key: 'vo2max', title: t('VO2max'), sub: vo2.length ? t('le {date}', { date: shortDate(vo2.at(-1)!.date) }) : '', value: vo2.length ? num(vo2.at(-1)!.vo2max!, 1) : '–', tone: 'effort', spark: data.days.map((d) => d.vo2max) }
 		] },
 		{ name: t('Entraînement'), lines: [
-			{ key: 'kilometres', title: t('Kilomètres'), sub: t('Cette semaine'), value: `${num(week.km)} km`, tone: 'effort', spark: data.weeks.map((w) => w.km) },
-			{ key: 'endurance-facile', title: t('Endurance facile'), sub: t('Objectif : {n}', { n: percent(80) }), value: easyWeeks.length ? percent(easyWeeks.at(-1)!.easy!) : '–', tone: 'rec', spark: data.weeks.map((w) => w.easy) },
-			{ key: 'renfo', title: t('Renfo'), sub: t('Cette semaine'), value: `${num(week.strength)} min`, tone: 'effort', spark: data.weeks.map((w) => w.strength) },
-			{ key: 'pas', title: t('Pas'), sub: mean(data.movement.steps), value: steps === null ? '–' : num(steps), tone: 'effort', spark: data.movement.bars }
+			{ key: 'kilometres', title: t('Kilomètres'), sub: data.training.mean.km === null ? t('Cette semaine') : t('{n} km par semaine', { n: num(data.training.mean.km) }), value: `${num(week.km, 1)} km`, tone: 'effort', spark: data.training.weeks.map((w) => w.km) },
+			{ key: 'endurance-facile', title: t('Endurance facile'), sub: data.easy.at === null ? t('Pas encore assez de données.') : t('Allure à {n} bpm', { n: data.easy.at }), value: data.easy.now === null ? '–' : `${clock(data.easy.now)} /km`, tone: 'rec', spark: pace },
+			{ key: 'renfo', title: t('Renfo'), sub: data.strength.legs === null ? t('4 dernières semaines') : t('En 4 semaines, jambes : {n}', { n: data.strength.legs }), value: tn(data.strength.sessions, '{n} séance', '{n} séances'), tone: 'effort', spark: [] }
+		] },
+		{ name: t('Au quotidien'), lines: [
+			{ key: 'pas', title: t('Pas et distance'), sub: data.walked_m ? t('{n} km à pied en 12 mois', { n: num(data.walked_m / 1000) }) : mean(data.movement.steps), value: steps === null ? '–' : num(steps), tone: 'rec', spark: data.movement.bars }
 		] }
 	] satisfies { name: string; lines: Line[] }[]);
 
@@ -54,11 +58,6 @@
 	const bar = $derived(history && selected !== null ? history.bars[selected] : null);
 	const unit = $derived({ vfc: 'ms', 'fc-repos': 'bpm' }[data.measure as string] ?? '');
 	const digits = $derived(data.measure === 'vo2max' ? 1 : 0);
-	const weekly = $derived({
-		kilometres: { value: (w: (typeof data.weeks)[number]) => w.km, text: (n: number) => num(n), unit: 'km' },
-		'endurance-facile': { value: (w: (typeof data.weeks)[number]) => w.easy, text: (n: number) => percent(n), unit: '' },
-		renfo: { value: (w: (typeof data.weeks)[number]) => w.strength, text: (n: number) => num(n), unit: 'min' }
-	}[data.measure as 'kilometres' | 'endurance-facile' | 'renfo']);
 	const PARTS = { hrv: t('VFC'), sleep: t('Sommeil'), rhr: t('FC repos') };
 	const shown = (key: Measure | string) => !home || key === data.measure;
 </script>
@@ -90,6 +89,14 @@
 {/snippet}
 
 {#snippet detail()}
+	{#if data.measure === 'kilometres'}<Volume training={data.training} />
+	{:else if data.measure === 'endurance-facile'}<EasyPace easy={data.easy} issues={data.issues} today={data.date} />
+	{:else if data.measure === 'renfo'}<Strength strength={data.strength} />
+	{:else}{@render daily()}{/if}
+	<Ask label={t('En parler à ton assistant')} text={t('Regarde l’évolution de ma forme dans Sentes : {name}. Qu’en penses-tu ?', { name: t(measure.name) })} />
+{/snippet}
+
+{#snippet daily()}
 	{#if history}<PeriodNav view={history.view} span={history.span} older={history.older} newer={history.newer} />{/if}
 	<section class="card">
 		<h2 class="wide-only">{t(measure.name)}</h2>
@@ -111,15 +118,6 @@
 			{:else}
 				<LineChart values={history.bars.slice(0, last + 1).map((b) => b.value)} tone={measure.tone} height={150} band={data.measure === 'vfc' && band ? [band.hrv_low!, band.hrv_high!] : null} label={t(measure.name)} from={shortDate(history.span.from)} to={shortDate(history.bars[last]?.to ?? history.span.to)} />
 			{/if}
-		{:else if weekly}
-			{const now = $derived(weekly.value(week))}
-			<Reading label={t('Cette semaine')} value={now === null ? '–' : weekly.text(now)} unit={weekly.unit} />
-			<Bars tone={measure.tone} max={data.measure === 'endurance-facile' ? 100 : undefined} bars={data.weeks.filter((w) => weekly.value(w) !== null).map((w) => ({
-				label: shortDate(w.start), value: weekly.value(w), text: weekly.text(weekly.value(w)!), strong: data.measure === 'endurance-facile' ? w.easy! >= 80 : w === week
-			}))} />
-			{#if data.measure === 'endurance-facile'}
-				<p class="small muted">{#if easyWeeks.length}{t('Part du temps en zones 1 et 2 pendant tes footings et sorties longues.')}{#if easyWeeks.at(-1)!.easy! < 60}{' '}{t('Si tu parles sans effort sur ces sorties, tes zones sont peut-être mal réglées dans la montre : vérifie avant de ralentir.')}{/if}{:else}{t('Pas encore de footing enregistré.')}{/if}</p>
-			{/if}
 		{/if}
 	</section>
 	{#if data.measure === 'recuperation'}
@@ -134,7 +132,6 @@
 			<p class="small muted">{t('Ta nuit comparée à tes 30 jours précédents. Une nuit dans ta moyenne donne environ 65.')}</p>
 		</section>
 	{/if}
-	<Ask label={t('En parler à ton assistant')} text={t('Regarde l’évolution de ma forme dans Sentes : {name}. Qu’en penses-tu ?', { name: t(measure.name) })} />
 {/snippet}
 
 <div class={{ 'wide-only': !home }}><Header title={t('Forme')} sub={t('Ton corps, puis ton entraînement')} gear /></div>

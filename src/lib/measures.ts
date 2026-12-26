@@ -6,9 +6,9 @@ export const MEASURES = {
 	vfc: { name: 'VFC nocturne', tone: 'sleep' },
 	'fc-repos': { name: 'FC au repos', tone: 'rec' },
 	vo2max: { name: 'VO2max', tone: 'effort' },
-	kilometres: { name: 'Kilomètres par semaine', tone: 'effort' },
+	kilometres: { name: 'Kilomètres', tone: 'effort' },
 	'endurance-facile': { name: 'Endurance facile', tone: 'rec' },
-	renfo: { name: 'Renfo par semaine', tone: 'effort' }
+	renfo: { name: 'Renfo', tone: 'effort' }
 } as const satisfies Record<string, { name: Message; tone: 'rec' | 'sleep' | 'effort' }>;
 export type Measure = keyof typeof MEASURES;
 export const isMeasure = (value: unknown): value is Measure => typeof value === 'string' && Object.hasOwn(MEASURES, value);
