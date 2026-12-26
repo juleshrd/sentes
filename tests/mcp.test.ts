@@ -226,6 +226,7 @@ describe('effort and tags on a session', () => {
 	it('replaces tags with overwrite, and [] empties the list', async () => {
 		const { session: { id: session_id } } = await log(1, { tags: ['legs_heavy', 'tired'] });
 		expect((await call('log_session', { session_id, tags: ['legs_fresh'], overwrite: true })).session.tags).toEqual(['legs_fresh']);
+		expect((await call('log_session', { session_id, tags: ['tired', 'tired'], overwrite: true })).session.tags).toEqual(['tired']);
 		// Empty arrays are dropped from the answer: absent means empty.
 		expect((await call('log_session', { session_id, tags: [], overwrite: true })).session.tags ?? []).toEqual([]);
 	});
@@ -291,6 +292,8 @@ describe('what recurring tags say', () => {
 			await log('2030-01-21', [], 6, 130);
 			await log('2030-01-23', [], 8, 135);
 			await log('2030-01-25', [], 8, 140);
+			// Planned but never run: on neither side.
+			addSession({ date: '2030-01-26', type: 'EF', title: 'Missed' });
 			const { signals } = await call('get_today', { date: '2030-01-31' });
 			expect(signals.said).toEqual([{
 				tag: 'legs_heavy', count: 3, dates: ['2030-01-20', '2030-01-22', '2030-01-24'], before: 0,
@@ -348,6 +351,8 @@ describe('pain that comes back', () => {
 		expect((await call('get_today', { date: '2030-02-01' })).issues).toMatchObject([{ id: second.id, earlier }]);
 		expect(await call('log_issue', { kind: 'pain', label: 'Left knee', date: '2030-02-02', body_part: 'knee', side: 'left' })).toContain(`issue_id ${second.id}`);
 		expect(await call('get_issues')).toHaveLength(2);
+		// One from the past, told today and already over, is not today's pain.
+		expect(await call('log_issue', { kind: 'pain', label: 'Knee last summer', date: '2029-07-01', body_part: 'knee', side: 'left', closed: true })).toMatchObject({ body_part: 'knee' });
 	});
 
 	it('adds an area to an existing follow-up, refuses it for illness, and survives export and old files', async () => {

@@ -4,8 +4,8 @@ import type { BodyPart, EffortLevel, IssueSide, SessionTag, SymptomCode } from '
 export { blockFigures, countdown, FACT_LABELS, ISSUE_LABELS, PRODUCT_LABELS, sportLabel, typeLabel, typeTone } from './labels-base.js';
 
 export const SYMPTOM_LABELS: Record<SymptomCode, Message> = {
-	nausea: 'Nausée', vomiting: 'Vomissements', bloating: 'Ballonnements', stomach_cramps: 'Crampes abdominales',
-	reflux: 'Reflux', urgent_toilet: 'Envie pressante d’aller aux toilettes', side_stitch: 'Point de côté', taste_fatigue: 'Fatigue gustative'
+	nausea: 'nausée', vomiting: 'vomissements', bloating: 'ballonnements', stomach_cramps: 'crampes au ventre',
+	reflux: 'reflux', urgent_toilet: 'envie pressante', side_stitch: 'point de côté', taste_fatigue: 'lassitude du goût'
 };
 /** Known codes get their label; older rows and free text stay exactly as written. */
 export const symptomLabel = (symptom: string) =>
@@ -15,14 +15,14 @@ export const BODY_PART_LABELS: Record<BodyPart, Message> = {
 	quad: 'Quadriceps', hamstring: 'Ischio-jambiers', groin: 'Aine', hip: 'Hanche', glute: 'Fessier',
 	lower_back: 'Bas du dos', upper_body: 'Haut du corps'
 };
-export const SIDE_LABELS: Record<IssueSide, Message> = { left: 'Gauche', right: 'Droit', both: 'Des deux côtés' };
+export const SIDE_LABELS: Record<IssueSide, Message> = { left: 'côté gauche', right: 'côté droit', both: 'des deux côtés' };
 export const EFFORT_LABELS: Record<EffortLevel, Message> = {
-	very_easy: 'Très facile', easy: 'Facile', moderate: 'Modéré', hard: 'Difficile', very_hard: 'Très difficile'
+	very_easy: 'très facile', easy: 'facile', moderate: 'modéré', hard: 'difficile', very_hard: 'très difficile'
 };
 export const TAG_LABELS: Record<SessionTag, Message> = {
 	legs_fresh: 'Jambes légères', legs_heavy: 'Jambes lourdes', legs_sore: 'Courbatures',
-	breath_easy: 'Souffle facile', breath_short: 'Essoufflé', heart_high: 'Cœur haut',
-	tired: 'Fatigué', hard_to_start: 'Difficile à démarrer', too_fast: 'Parti trop vite',
-	held_back: 'Su retenue', soft_ground: 'Terrain meuble', cut_short: 'Ecourtée',
+	breath_easy: 'Souffle facile', breath_short: 'Souffle court', heart_high: 'Cardio haut',
+	tired: 'Fatigue', hard_to_start: 'Mise en route difficile', too_fast: 'Trop vite',
+	held_back: 'Allure retenue', soft_ground: 'Terrain meuble', cut_short: 'Écourtée',
 	extended: 'Prolongée', interrupted: 'Interruptions', busy_day: 'Journée chargée'
 };

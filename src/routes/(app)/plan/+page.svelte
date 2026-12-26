@@ -2,7 +2,7 @@
 	import { t, tn } from '#lib/i18n/index.js';
 	import { enhance } from '$app/forms';
 	import { addDays, dayMonth, shortDate, weekdayDay, capitalize, weekStart } from '#lib/dates.js';
-	import { duration, num } from '#lib/format.js';
+	import { duration, list, num } from '#lib/format.js';
 	import CalendarTabs from '#lib/components/CalendarTabs.svelte';
 	import { brokenRests, withoutBrokenRests } from '#lib/rest.js';
 	import Header from '#lib/components/Header.svelte';
@@ -34,8 +34,8 @@
 			<h2>{t('{name} propose un changement', { name: p.author ?? t('Ton assistant') })}</h2>
 			<p>{p.summary}</p>
 			{#if p.adapted_to}<p class="adapted"><strong>{t('Adapté à toi.')}</strong> {p.adapted_to}</p>{/if}
-			{#each p.warnings as warning, i (i)}
-				<p class="adapted"><strong>{t('Jour à éviter.')}</strong> {t('{title}, le {date} : {fact}', { title: warning.title, date: shortDate(warning.date), fact: warning.fact })}</p>
+			{#each p.avoided as { fact, sessions, more }, i (i)}
+				<p class="adapted"><strong>{t('Jour à éviter.')}</strong> {t('{fact} : {list}.', { fact, list: list([...sessions.map(({ title, date }) => t('{title} le {date}', { title, date: shortDate(date) })), ...(more ? [tn(more, '{n} autre séance', '{n} autres séances')] : [])]) })}</p>
 			{/each}
 		</div>
 		{#if p.outline}

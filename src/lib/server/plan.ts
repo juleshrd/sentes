@@ -177,40 +177,43 @@ export function propose(summary: string, asked: Change[], author: string, { addT
 
 export interface PlanWarning { date: string; title: string; fact_id: number; fact: string }
 
-/** Sessions that would land on an avoided weekday. These warn, but never refuse the proposal. */
+/**
+ * Sessions that would land on an avoided weekday once every change is applied, in the order decide() applies them:
+ * one added then shifted counts where it ends up. These warn, but never refuse the proposal.
+ */
 export function proposalWarnings(changes: Change[]): PlanWarning[] {
 	const facts = listFacts().filter((fact) => fact.kind === 'availability' && fact.avoid_days.length);
 	if (!facts.length) return [];
-	const warnings: { key: string; warning: PlanWarning }[] = [];
-	const check = (date: string, type: Session['type'], title: string, key: string) => {
-		if (type === 'Repos') return;
-		const weekday = isoWeekday(date);
-		for (const fact of facts) {
-			if (fact.avoid_days.includes(weekday)) warnings.push({ key, warning: { date, title, fact_id: fact.id, fact: fact.text } });
-		}
-	};
-	for (const [index, change] of changes.entries()) {
-		switch (change.op) {
-			case 'add':
-				check(change.session.date, change.session.type, change.session.title, `add:${index}`);
-				break;
-			case 'update': {
-				if (change.set.date === undefined) break;
-				const session = getSession(change.session_id);
-				if (session) check(change.set.date, change.set.type ?? session.type, change.set.title ?? session.title, `session:${session.id}`);
-				break;
-			}
-			case 'shift':
-				for (const session of sessionsBetween(change.from, change.to)) {
-					if (!session.done) check(addDays(session.date, change.days), session.type, session.title, `session:${session.id}`);
-				}
-				break;
-			case 'delete':
-			case 'week':
-				break;
-		}
+	type Planned = Pick<Session, 'date' | 'type' | 'title'> & { landed: boolean };
+	const plan = new Map<number | string, Planned>();
+	for (const { id, done, date, type, title } of sessionsBetween('0000-01-01', '9999-12-31')) {
+		if (!done) plan.set(id, { date, type, title, landed: false });
 	}
-	return [...new Map(warnings.map(({ key, warning }) => [`${key}\0${warning.date}\0${warning.title}\0${warning.fact_id}`, warning])).values()]
+	changes.forEach((change, index) => {
+		if (change.op === 'add') {
+			const { date, type, title } = change.session;
+			plan.set(`added ${index}`, { date, type, title, landed: true });
+		} else if (change.op === 'update') {
+			const session = plan.get(change.session_id);
+			if (!session) return;
+			const { date = session.date, type = session.type, title = session.title } = change.set;
+			// A rest day that becomes a run asks for that day as much as a run moved to it.
+			const landed = session.landed || date !== session.date || (session.type === 'Repos' && type !== 'Repos');
+			plan.set(change.session_id, { date, type, title, landed });
+		} else if (change.op === 'delete') plan.delete(change.session_id);
+		else if (change.op === 'shift') {
+			for (const session of plan.values()) {
+				if (session.date < change.from || session.date > change.to) continue;
+				session.date = addDays(session.date, change.days);
+				session.landed = true;
+			}
+		}
+	});
+	return [...plan.values()]
+		.filter((session) => session.landed && session.type !== 'Repos')
+		.flatMap(({ date, title }) =>
+			facts.filter((fact) => fact.avoid_days.includes(isoWeekday(date))).map((fact) => ({ date, title, fact_id: fact.id, fact: fact.text }))
+		)
 		.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title) || a.fact_id - b.fact_id);
 }
 

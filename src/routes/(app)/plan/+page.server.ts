@@ -2,11 +2,17 @@ import { t } from '#lib/i18n/index.js';
 import { fail } from '@sveltejs/kit';
 import { addDays, isDate, today, weekStart } from '#lib/dates.js';
 import { weekSummary } from '#lib/server/overview.js';
-import { decide, describeChange, pendingProposals, PlanError, proposalWarnings, type Proposal } from '#lib/server/plan.js';
+import { decide, describeChange, pendingProposals, PlanError, proposalWarnings, type PlanWarning, type Proposal } from '#lib/server/plan.js';
 import { DETAIL_LIMIT, viewProposal } from '#lib/server/proposal-view.js';
 import { listRaces } from '#lib/server/races.js';
 import { seasonWeeks } from '#lib/server/season.js';
 import { awaitsProposal, weekReport } from '#lib/server/week-review.js';
+
+/** By fact: a long plan can land on the same weekday every week. */
+const avoided = (warnings: PlanWarning[]) =>
+	[...Map.groupBy(warnings, (w) => w.fact_id).values()].map((list) => ({
+		fact: list[0].fact, sessions: list.slice(0, 3).map(({ title, date }) => ({ title, date })), more: Math.max(0, list.length - 3)
+	}));
 
 export const load = ({ url }) => {
 	const asked = url.searchParams.get('semaine');
@@ -20,7 +26,7 @@ export const load = ({ url }) => {
 		proposals: pendingProposals().map((proposal) => {
 			const { id, summary, author, adapted_to, changes } = proposal;
 			const outline = shape(proposal);
-			return { id, summary, author, adapted_to, outline, total: changes.length, lines: outline ? [] : changes.slice(0, 12).flatMap(describeChange), warnings: proposalWarnings(changes) };
+			return { id, summary, author, adapted_to, outline, total: changes.length, lines: outline ? [] : changes.slice(0, 12).flatMap(describeChange), avoided: avoided(proposalWarnings(changes)) };
 		})
 	};
 };

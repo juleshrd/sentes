@@ -14,7 +14,8 @@ export const forget = (id: number) => run('delete from fact where id = ?', id).c
 
 export function remember(fact: { kind: Fact['kind']; text: string; since?: string | null; avoid_days?: number[] }, id?: number): Fact | undefined {
 	if (fact.avoid_days !== undefined && fact.kind !== 'availability') throw new Error('avoid_days is only for availability facts.');
-	const days = fact.avoid_days === undefined ? null : JSON.stringify([...new Set(fact.avoid_days)].sort((a, b) => a - b));
+	// Left out, the days stay as they are, unless the fact is no longer about availability.
+	const days = fact.avoid_days === undefined ? (fact.kind === 'availability' ? null : '[]') : JSON.stringify([...new Set(fact.avoid_days)].sort((a, b) => a - b));
 	if (id === undefined) {
 		id = Number(
 			run('insert into fact (kind, text, since, avoid_days, created_at) values (?, ?, ?, ?, ?)', fact.kind, fact.text, fact.since ?? null, days ?? '[]', today()).lastInsertRowid
@@ -57,7 +58,7 @@ export function signals(date: string) {
 			before: withTag(before, tag).length
 		}))
 		.filter((s) => s.count >= 2);
-	const easy12 = training.filter((s) => isEasyType(s.type));
+	const easy12 = training.filter((s) => s.done && isEasyType(s.type));
 	const side = (list: typeof training) => ({
 		runs: list.length,
 		rating: rating(list),

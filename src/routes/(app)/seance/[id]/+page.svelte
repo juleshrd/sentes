@@ -121,7 +121,7 @@
 				<div class="head"><h2>{t('Ton ressenti')}</h2><span>{s.logged_by ? t('noté par {name}', { name: s.logged_by }) : ''}</span></div>
 				{#if s.effort || s.tags.length}
 					<p class="tags">
-						{#if s.effort}<span class="pill effort">{t(EFFORT_LABELS[s.effort])}</span>{/if}
+						{#if s.effort}<span class="pill">{t('Effort : {level}', { level: t(EFFORT_LABELS[s.effort]) })}</span>{/if}
 						{#each s.tags as tag (tag)}<a class="pill" href="/seances?note={tag}">{t(TAG_LABELS[tag])}</a>{/each}
 					</p>
 				{/if}

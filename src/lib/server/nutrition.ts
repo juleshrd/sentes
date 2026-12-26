@@ -68,7 +68,10 @@ export function saveFuel(sessionId: number, input: FuelInput, overwrite = true):
 	// Carbohydrates worked out from items that will not be saved would describe neither list.
 	const keepsItems = !overwrite && before?.items.length && JSON.stringify(before.items) !== JSON.stringify(values.items);
 	if (values.items && values.carbs_g === undefined && !keepsItems) {
-		values.carbs_g = carbsOf(values.items, listProducts());
+		const products = listProducts();
+		// Unknown now: a total worked out from the earlier items goes with them, one the runner gave stays.
+		const outdated = before?.items.length && before.carbs_g !== null && before.carbs_g === carbsOf(before.items, products);
+		values.carbs_g = carbsOf(values.items, products) ?? (outdated ? null : undefined);
 	}
 	for (const [key, value] of Object.entries(values)) {
 		if (value === undefined) continue;
@@ -113,9 +116,9 @@ export const fuelGoal = () => Number(getSetting('fuel_goal') ?? DEFAULT_GOAL);
 
 export interface NextLevel { gh: number; verdict: 'start' | 'up' | 'hold' | 'goal'; why: string }
 
-/** The level the next test should aim for. `tests` are in date order; those without a gut score are ignored. */
+/** The level the next test should aim for. `tests` are in date order; those without a gut score, or with tablets alone, are ignored. */
 export function nextLevel(tests: Pick<FuelTest, 'planned_gh' | 'gh' | 'gut' | 'symptoms'>[], goal: number): NextLevel {
-	const rated = tests.filter((t) => t.gut !== null && (t.gh ?? t.planned_gh) !== null);
+	const rated = tests.filter((t) => t.gut !== null && t.gh !== 0 && (t.gh ?? t.planned_gh) !== null);
 	const last = rated.at(-1);
 	if (!last) return { gh: Math.min(FIRST_LEVEL, goal), verdict: 'start', why: t('Premier test : on commence bas.') };
 	// Going past the target once does not skip a level.
@@ -142,7 +145,7 @@ export function nextLevel(tests: Pick<FuelTest, 'planned_gh' | 'gh' | 'gut' | 's
 /** The highest rate the gut has taken well. */
 export const bestRate = (tests: Pick<FuelTest, 'gh' | 'gut' | 'symptoms'>[]) =>
 	tests.reduce<number | null>(
-		(best, t) => (t.gh !== null && t.gut !== null && t.gut >= GUT_OK && !t.symptoms?.length ? Math.max(best ?? 0, t.gh) : best),
+		(best, t) => (t.gh && t.gut !== null && t.gut >= GUT_OK && !t.symptoms?.length ? Math.max(best ?? 0, t.gh) : best),
 		null
 	);
 

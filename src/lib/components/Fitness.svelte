@@ -90,7 +90,7 @@
 			<div class="rows lines">
 				{#each data.issues as issue (issue.id)}
 					<details>
-						<summary class="row"><span><span class="strong">{issue.label}</span><span class="small muted">{t(ISSUE_LABELS[issue.kind])}, {issue.end ? t('du {from} au {to}', { from: shortDate(issue.start), to: shortDate(issue.end) }) : t('depuis le {date}', { date: shortDate(issue.start) })}</span>{#if issue.body_part}<span class="small muted">{t(BODY_PART_LABELS[issue.body_part])}{issue.side ? ` · ${t(SIDE_LABELS[issue.side])}` : ''}</span>{/if}{#if issue.earlier.length}<span class="small muted">{t('Suivi précédent : {date}', { date: shortDate(issue.earlier.at(-1)!.start) })}</span>{/if}</span><span class="pill {issue.end ? 'rec' : 'effort'}">{issue.end ? t('terminé') : t('en cours')}</span></summary>
+						<summary class="row"><span><span class="strong">{issue.label}</span><span class="small muted">{t(ISSUE_LABELS[issue.kind])}, {issue.end ? t('du {from} au {to}', { from: shortDate(issue.start), to: shortDate(issue.end) }) : t('depuis le {date}', { date: shortDate(issue.start) })}</span>{#if issue.body_part}<span class="small muted">{t(BODY_PART_LABELS[issue.body_part])}{issue.side ? `, ${t(SIDE_LABELS[issue.side])}` : ''}</span>{/if}{#if issue.earlier.length}<span class="small muted">{t('Suivi précédent : {date}', { date: shortDate(issue.earlier.at(-1)!.start) })}</span>{/if}</span><span class="pill {issue.end ? 'rec' : 'effort'}">{issue.end ? t('terminé') : t('en cours')}</span></summary>
 						<ul class="small muted">{#each issue.log as l (l.date)}<li>{shortDate(l.date)}{l.severity !== null ? `, ${exact(l.severity)}/10` : ''}{l.note ? `${locale() === 'fr' ? '\u00a0:' : ':'} ${l.note}` : ''}</li>{/each}</ul>
 					</details>
 				{/each}

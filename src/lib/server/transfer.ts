@@ -163,7 +163,7 @@ export function importAll(data: Export) {
 				`update session set original = ?, reason = ?, done = ?, auto = ?, actual_min = ?, km = ?, gain_m = ?, rating = ?,
 				 effort = ?, feeling = ?, context = ?, tags = ?, companions = ?, coach = ?, logged_by = ? where id = ?`,
 				original ? JSON.stringify(original) : null, reason ?? null, done ?? 0, auto ?? 1, actual_min ?? null, km ?? null,
-				gain_m ?? null, rating ?? null, effort ?? null, feeling ?? null, context ?? null, JSON.stringify(tags ?? []),
+				gain_m ?? null, rating ?? null, effort ?? null, feeling ?? null, context ?? null, JSON.stringify([...new Set(tags)]),
 				JSON.stringify(companions ?? []), coach ?? null, logged_by ?? null, id
 			);
 			if (fuel) saveFuel(id, without(fuel));

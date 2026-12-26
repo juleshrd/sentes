@@ -69,7 +69,7 @@
 									p.sodium_mg !== null ? t('{n} mg de sodium', { n: num(p.sodium_mg) }) : '',
 									p.caffeine_mg ? t('{n} mg de caféine', { n: num(p.caffeine_mg) }) : '',
 									p.tests ? tn(p.tests, '{n} test, dernier le {date}', '{n} tests, dernier le {date}', { date: shortDate(p.last!) }) : t('Jamais testé en sortie'),
-									p.symptom_counts.some((c) => c.tests >= 2) ? t('symptômes : {list}', { list: p.symptom_counts.filter((c) => c.tests >= 2).map((c) => `${symptomLabel(c.symptom)} : ${tn(c.tests, '{n} test', '{n} tests')}`).join(', ') }) : ''
+									p.symptom_counts.length ? t('symptômes : {list}', { list: p.symptom_counts.map(({ symptom, tests }) => (tests > 1 ? t('{symptom} ({n} tests)', { symptom: symptomLabel(symptom), n: tests }) : symptomLabel(symptom))).join(', ') }) : ''
 								].filter(Boolean).join('. ')}.
 								{p.note ?? ''}
 							</p>

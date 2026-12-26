@@ -380,24 +380,47 @@ describe('days the runner cannot train', () => {
 		expect(listFacts().every((fact) => fact.avoid_days.length === 0)).toBe(true);
 	});
 
+	it('forgets the days of a fact that is no longer about availability, so that its export can be imported', () => {
+		const { id } = remember({ kind: 'availability', text: 'Tuesdays are busy', avoid_days: [2] })!;
+		expect(remember({ kind: 'life', text: 'Tuesdays are busy' }, id)!.avoid_days).toEqual([]);
+		const file = JSON.parse(JSON.stringify(exportAll()));
+		importAll(exportSchema.parse(file));
+		expect(listFacts()).toMatchObject([{ kind: 'life', avoid_days: [] }]);
+	});
+
 	it('warns for adds, moved updates and every shifted session, but never rest days', () => {
 		const fact = remember({ kind: 'availability', text: 'Never on Tuesdays', avoid_days: [2] })!;
+		const warned = (changes: Change[]) => proposalWarnings(changes).map(({ date, title }) => `${date} ${title}`);
 		const monday = run('2030-01-07', { title: 'Monday' });
+		const wednesday = run('2030-01-09', { title: 'Wednesday' });
 		run('2030-01-08', { title: 'Tuesday' });
-		addSession({ date: '2030-01-08', type: 'Repos', title: 'Rest' });
+		const rest = addSession({ date: '2030-01-08', type: 'Repos', title: 'Rest' });
+		addSession({ date: '2030-01-07', type: 'Repos', title: 'Rest too' });
+		const add: Change = { op: 'add', session: { date: '2030-01-08', type: 'EF', title: 'Added' } };
+		expect(proposalWarnings([add])).toEqual([{ date: '2030-01-08', title: 'Added', fact_id: fact.id, fact: 'Never on Tuesdays' }]);
+		expect(warned([{ op: 'update', session_id: wednesday, set: { date: '2030-01-08' } }])).toEqual(['2030-01-08 Wednesday']);
+		expect(warned([{ op: 'shift', from: '2030-01-07', to: '2030-01-09', days: 1 }])).toEqual(['2030-01-08 Monday']);
+		expect(warned([{ op: 'shift', from: '2030-01-07', to: '2030-01-09', days: 7 }])).toEqual(['2030-01-15 Tuesday']);
+		expect(warned([{ op: 'update', session_id: rest, set: { type: 'EF', title: 'Run after all' } }])).toEqual(['2030-01-08 Run after all']);
+		expect(warned([{ op: 'update', session_id: monday, set: { planned_min: 20 } }])).toEqual([]);
+		expect(warned([add, add])).toHaveLength(2);
+	});
+
+	it('warns about where sessions end up once the whole proposal is applied', () => {
+		remember({ kind: 'availability', text: 'Never on Tuesdays', avoid_days: [2] });
+		const monday = run('2030-01-07', { title: 'Monday' });
 		const changes: Change[] = [
 			{ op: 'add', session: { date: '2030-01-08', type: 'EF', title: 'Added' } },
 			{ op: 'update', session_id: monday, set: { date: '2030-01-08', title: 'Moved update' } },
 			{ op: 'shift', from: '2030-01-07', to: '2030-01-08', days: 1 }
 		];
-		expect(proposalWarnings(changes)).toEqual([
-			{ date: '2030-01-08', title: 'Added', fact_id: fact.id, fact: 'Never on Tuesdays' },
-			{ date: '2030-01-08', title: 'Monday', fact_id: fact.id, fact: 'Never on Tuesdays' },
-			{ date: '2030-01-08', title: 'Moved update', fact_id: fact.id, fact: 'Never on Tuesdays' }
-		]);
-		expect(proposalWarnings([{ op: 'update', session_id: monday, set: { planned_min: 20 } }])).toEqual([]);
-		const duplicateTitle: Change = { op: 'add', session: { date: '2030-01-08', type: 'EF', title: 'Same title' } };
-		expect(proposalWarnings([duplicateTitle, duplicateTitle])).toHaveLength(2);
+		expect(proposalWarnings(changes.slice(0, 2)).map((w) => w.title)).toEqual(['Added', 'Moved update']);
+		expect(proposalWarnings(changes)).toEqual([]);
+		expect(proposalWarnings([{ op: 'add', session: { date: '2030-01-14', type: 'EF', title: 'Later' } }, { op: 'shift', from: '2030-01-14', to: '2030-01-14', days: 1 }])).toMatchObject([{ date: '2030-01-15', title: 'Later' }]);
+		expect(proposalWarnings([{ op: 'update', session_id: monday, set: { date: '2030-01-08' } }, { op: 'delete', session_id: monday }])).toEqual([]);
+		const { id } = propose('Checked against the real thing', changes, 'Claude');
+		decide(id, true);
+		expect(all<{ date: string }>('select date from session')).toEqual([{ date: '2030-01-09' }, { date: '2030-01-09' }]);
 	});
 });
 

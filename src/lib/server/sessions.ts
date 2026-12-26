@@ -164,8 +164,7 @@ export function logFeedback(session: Session, feedback: Feedback, author: string
 		else values[field] = value;
 	}
 	if (feedback.tags) {
-		const merged = overwrite ? feedback.tags : [...new Set([...session.tags, ...feedback.tags])];
-		values.tags = JSON.stringify(merged);
+		values.tags = JSON.stringify([...new Set([...(overwrite ? [] : session.tags), ...feedback.tags])]);
 	}
 	if (feedback.companions) {
 		const companions = JSON.stringify(tidyCompanions(feedback.companions, overwrite));

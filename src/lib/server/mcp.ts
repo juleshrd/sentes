@@ -256,9 +256,7 @@ function build(author: string): McpServer {
 				kept.push(...saveFuel(session_id, known, overwrite).map((k) => `fuel.${k}`));
 			}
 			const view = viewSessions(session.date, session.date).sessions.find((s) => s.id === session_id);
-			const saidText = (feedback.feeling ?? '') + ' ' + (feedback.context ?? '');
-			const hasTags = feedback.tags !== undefined;
-			const next = !hasTags && saidText.trim() ? `If anything in the text matches one of these codes, call again with tags: ${SESSION_TAGS.join(', ')}.` : undefined;
+			const next = !feedback.tags && (feedback.feeling || feedback.context) ? `If anything in the text matches one of these codes, call again with tags: ${SESSION_TAGS.join(', ')}.` : undefined;
 			return { session: view, fuel: getFuel(session_id), kept, ...(next && { next }), ...(fuel && { next_level: nextLevel(fuelTests(), fuelGoal()) }) };
 		});
 	});
@@ -316,7 +314,8 @@ function build(author: string): McpServer {
 		if (id === undefined) {
 			if (!kind || !label) throw new PlanError('Pass issue_id, or kind and label to open a new follow-up.');
 			if (kind !== 'pain' && (body_part !== undefined || side !== undefined)) throw new PlanError('body_part and side are only for pain.');
-			if (kind === 'pain' && body_part !== undefined) {
+			// One that is already over, told late, does not mix with the pain of today.
+			if (kind === 'pain' && body_part !== undefined && !closed) {
 				const duplicate = listIssues(true).find((issue) => issue.kind === 'pain' && compatibleArea({ body_part, side: side ?? null }, issue));
 				if (duplicate) throw new PlanError(`A pain follow-up is already open for this body part and side: pass issue_id ${duplicate.id} to add to it.`);
 			}
@@ -364,7 +363,7 @@ function build(author: string): McpServer {
 	}, ({ proposal_id, from, to }) => {
 		const proposal = getProposal(proposal_id);
 		if (!proposal) throw new PlanError(`No proposal ${proposal_id}.`);
-		const warnings = proposalWarnings(proposal.changes);
+		const warnings = proposalWarnings(proposal.changes).filter(({ date }) => (!from || date >= from) && (!to || date <= to));
 		if (!from && !to) return { ...viewProposal(proposal), warnings };
 		if (!from || !to) throw new PlanError('Pass both from and to.');
 		checkRange({ from, to }, 70);
