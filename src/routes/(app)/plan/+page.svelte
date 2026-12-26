@@ -9,6 +9,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Season from '#lib/components/Season.svelte';
 	import SessionRow from '#lib/components/SessionRow.svelte';
+	import Review from './Review.svelte';
 
 	let { data, form } = $props();
 	const week = $derived(data.week);
@@ -102,6 +103,8 @@
 	{:else}<p class="muted full-width">{t('Aucune séance prévue cette semaine.')}</p>{/if}
 	{#if week.start !== current}<a class="btn plain" href="/plan">{t('Revenir à cette semaine')}</a>{/if}
 </section>
+
+{#if data.report}<Review report={data.report} />{/if}
 
 {#if data.weeks.length > 1}<div class="wide-only"><Season weeks={data.weeks} races={data.races} today={data.today} shown={week.start} /></div>{/if}
 

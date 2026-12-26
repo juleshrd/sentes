@@ -18,6 +18,7 @@ import { saveRoute } from './routes.js';
 import { fillFromActivities, isRun } from './sessions.js';
 import { isEmpty } from './transfer.js';
 import { saveWakeSteps } from './wake.js';
+import { saveWeekReview } from './week-review.js';
 import { saveZones } from './zones.js';
 
 /** What the runner and their assistant would have written, in the language of the app. */
@@ -171,6 +172,11 @@ export async function seedDemo() {
 		saveRace({ name: say('Trail des Sapins', 'Fir Tree Trail'), date: addDays(start, 12), distance_km: 16, gain_m: 400, status: say('Terminé', 'Finished') });
 		saveRace({ name: say('La Ronde du Lac', 'Round the Lake'), date: addDays(start, 8 * 7 + 6), distance_km: 21, gain_m: 300, status: say('Inscrit', 'Entered') });
 		logIssue(openIssue('pain', say('Tendon d’Achille droit', 'Right Achilles tendon'), addDays(date, -2)), addDays(date, -1), 2, say('Raide au réveil, passe en marchant.', 'Stiff on waking, eases off when walking.'));
+		saveWeekReview({
+			week: addDays(date, -7),
+			text: say('Semaine complète : le seuil et la sortie longue sont passés sans forcer, et tu les as bien notés. Tes nuits les plus courtes sont tombées avant les escaliers, là où tes jambes étaient les plus lourdes.', 'A full week: the threshold session and the long run went by without forcing, and you rated them well. Your shortest nights came before the stairs, just where your legs felt heaviest.'),
+			adjust: say('Garder le même volume, et une montée de moins si la nuit d’avant est courte.', 'Keep the same volume, with one climb fewer when the night before is short.')
+		}, 'Claude');
 		const next = addDays(weekStart(date), 12);
 		propose(say('Samedi chargé : la sortie longue passe au dimanche.', 'Busy Saturday: the long run moves to Sunday.'), [{ op: 'shift', from: next, to: next, days: 1 }], 'Claude', { adaptedTo: say('Cheville gauche fragile : un jour de plus avant les collines.', 'Fragile left ankle: one more day before the hills.') });
 	});

@@ -94,6 +94,22 @@ describe('morning word', () => {
 	});
 });
 
+describe('week review', () => {
+	it('is written through log_day, and read with the figures of its week', async () => {
+		addSession({ date: '2030-01-08', type: 'EF', title: 'Endurance', planned_min: 40 });
+		const saved = await call('log_day', { date: '2030-01-14', week_review: { week: '2030-01-13', text: 'Semaine courte.', adjust: 'Mardi en facile.' } });
+		expect(saved).toEqual({ saved: true, week_review: { week: '2030-01-07', text: 'Semaine courte.', adjust: 'Mardi en facile.', by: 'Assistant' } });
+		// Nothing was said about the day itself.
+		expect(await call('get_days', { from: '2030-01-14', to: '2030-01-14' })).toEqual([]);
+		const review = { text: 'Semaine courte.', adjust: 'Mardi en facile.', by: 'Assistant' };
+		expect((await call('get_today', { date: '2030-01-14' })).last_week).toMatchObject({ start: '2030-01-07', planned_min: 40, done: 0, total: 1, missed: [{ date: '2030-01-08' }], review });
+		expect((await call('get_plan', { from: '2030-01-07', to: '2030-01-13' })).weeks).toMatchObject([{ start: '2030-01-07', review }]);
+	});
+	it('refuses a week to come', async () => {
+		expect(await call('log_day', { date: '2030-01-13', week_review: { week: '2030-01-14', text: 'Bien.' } })).toContain('not started');
+	});
+});
+
 describe('heart-rate zones', () => {
 	const floors = { zone1Floor: 95, zone2Floor: 114, zone3Floor: 133, zone4Floor: 152, zone5Floor: 171, maxHeartRateUsed: 190 };
 	it('gives the limits for running in bpm', async () => {

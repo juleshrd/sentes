@@ -53,7 +53,7 @@ ${t('Pose-moi tes questions une ou deux à la fois, et ne change jamais mon plan
 export const morningMessage = (time: string) => `${t('Crée une tâche planifiée « Point du matin Sentes », tous les jours à {time}, à mon heure locale, avec le connecteur Sentes. Si j’en ai déjà une, ajuste-la au lieu d’en créer une seconde. Montre-moi le nom, l’heure et la consigne avant de l’activer, puis propose-moi un essai.', { time: locale() === 'fr' ? time.replace(':', ' h ') : time })}
 
 ${t('La consigne, à garder telle quelle :')}
-${t('« {text} »', { text: t('Fais mon point du matin. Lis la méthode sentes-matin avec l’outil read_skill de Sentes et suis-la. Personne ne répondra pendant l’exécution. Ta seule écriture est le mot du matin, avec log_day. Ne change pas mon plan et n’invente aucun ressenti.') })}
+${t('« {text} »', { text: t('Fais mon point du matin. Lis la méthode sentes-matin avec l’outil read_skill de Sentes et suis-la. Personne ne répondra pendant l’exécution. Ta seule écriture est le mot du matin, et le bilan de la semaine le lundi, avec log_day. Ne change pas mon plan et n’invente aucun ressenti.') })}
 
 ${t('Si tu ne peux pas créer de tâche planifiée, dis-le-moi simplement.')}`;
 

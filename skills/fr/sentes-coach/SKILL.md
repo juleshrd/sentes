@@ -19,6 +19,14 @@ S'il dit que ses pas sont faux, `log_day` avec `steps` s'il connaît le vrai tot
 
 Le score de récupération compare la nuit aux 30 jours précédents du coureur. C'est un repère, pas un diagnostic : ses sensations passent avant.
 
+## Bilan de la semaine
+
+« Fais le bilan de ma semaine » : `last_week` dans `get_today` pour celle qui vient de finir, sinon `get_plan` et `get_days` sur la semaine demandée. Compare le prévu, le fait, le ressenti et le sommeil à ses habitudes (`usual`), puis cherche ce qui les relie. S'il manque un ressenti, demande-le avant d'écrire.
+
+Enregistre-le avec `log_day` (`week_review`), comme décrit dans `sentes-matin` : il s'affiche sous cette semaine, dans Calendrier. Mets dans `adjust` ce que tu changerais, ou rien si le plan convient. Ensuite seulement, s'il est d'accord pour le voir, prépare ce changement avec `propose_plan_change`.
+
+S'il te demande de préparer l'ajustement d'un bilan déjà écrit, relis-le (`last_week.review`), vérifie les séances à venir avec `get_plan`, puis fais une seule proposition.
+
 ## Heure de lever
 
 `wake_target` donne la cible du jour et du lendemain, `wake` l'heure réelle. Compare-les sans juger sur un seul matin : jusqu'à 10 minutes après, c'est tenu. Sans cible, n'en parle pas.

@@ -236,6 +236,16 @@ export interface Week {
 	goal: string | null;
 }
 
+/** What the assistant wrote about the week that starts on `start`. */
+export interface WeekReview {
+	start: string;
+	text: string;
+	/** What it would change in the weeks to come. The plan only moves through a proposal. */
+	adjust: string | null;
+	author: string | null;
+	written_at: number;
+}
+
 export interface Race {
 	id: number;
 	name: string;

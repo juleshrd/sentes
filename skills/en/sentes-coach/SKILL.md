@@ -19,6 +19,14 @@ If they say their steps are wrong, use `log_day` with `steps` when they know the
 
 The recovery score compares the night with the runner's previous 30 days. It is a guide, not a diagnosis: how they feel comes first.
 
+## Week in review
+
+“Review my week”: `last_week` in `get_today` for the one that just ended, otherwise `get_plan` and `get_days` over the week they ask about. Compare planned, done, ratings and sleep with their usual (`usual`), then look for what links them. If a rating is missing, ask for it before you write.
+
+Save it with `log_day` (`week_review`), as described in `sentes-matin`: it shows under that week, in Calendar. Put what you would change in `adjust`, or nothing if the plan is right. Only then, if they want to see it, prepare that change with `propose_plan_change`.
+
+If they ask you to prepare the change from a review already written, read it again (`last_week.review`), check the coming sessions with `get_plan`, then make a single proposal.
+
 ## Wake-up time
 
 `wake_target` gives the target for today and tomorrow, `wake` the actual time. Compare them without judging a single morning: up to 10 minutes late still counts. With no target, do not bring it up.

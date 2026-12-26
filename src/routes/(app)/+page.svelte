@@ -4,9 +4,9 @@
 	import { refreshAll } from '$app/navigation';
 	import { updated } from '$app/state';
 	import { saveLaunch } from '#lib/launch.js';
-	import { addDays, capitalize, daysBetween, longDate, shortDate, weekdayDay } from '#lib/dates.js';
-	import { duration, exact, num, percent as withPercent } from '#lib/format.js';
-	import { blockFigures, ISSUE_LABELS, typeLabel } from '#lib/labels.js';
+	import { addDays, capitalize, longDate, shortDate, weekdayDay } from '#lib/dates.js';
+	import { duration, num, percent as withPercent } from '#lib/format.js';
+	import { blockFigures, typeLabel } from '#lib/labels.js';
 	import Ask from '#lib/components/Ask.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import LinkRow from '#lib/components/LinkRow.svelte';
@@ -134,19 +134,18 @@
 {#if celebrating && End}<End reward={celebrating} onclose={() => (celebrating = null)} />{/if}
 
 {#snippet attention()}
-	{#if data.proposals || waiting || data.issues.length}
+	{#if data.proposals || data.review || waiting || data.issues.length}
 		<section class="card" style="--o: {data.moment === 'day' ? 0 : 2}">
 			<h2>{t('À voir')}</h2>
 			<div class="rows lines">
 				{#if data.proposals}<LinkRow href="/plan" icon="plan" tone="effort" title={t('Ton assistant propose de modifier le plan')} sub={t('À accepter ou à refuser')} />{/if}
+				{#if data.review}<LinkRow href="/plan?semaine={data.review.start}#bilan" icon="plan" tone="rec" title={t('Bilan de la semaine')} sub={data.review.text} />{/if}
 				{#if waiting}
 					{const r = $derived(waiting)}
 					<LinkRow onclick={() => open(r)} icon={r.raceReplay ? 'flag' : 'layers'} tone="rec" title={r.raceReplay ? t('Revivre ma course') : t('Découvrir mon bilan')} sub="{shortDate(r.date)} · {r.title}{r.km ? ` · ${num(r.km, 1)} km` : ''}" />
 				{/if}
 				{#each data.issues as issue (issue.id)}
-					{const last = $derived(issue.log.at(-1))}
-					<LinkRow href="/forme#suivi" icon="form" tone="effort" title={issue.label} value={last?.severity != null ? `${exact(last.severity)}/10` : undefined}
-						sub={[t('{kind}, jour {n}', { kind: t(ISSUE_LABELS[issue.kind]), n: daysBetween(issue.start, data.date) + 1 }), last?.note].filter(Boolean).join('. ')} />
+					<LinkRow href="/forme#suivi" icon="form" tone="effort" title={issue.label} value={issue.severity} sub={issue.sub} />
 				{/each}
 			</div>
 		</section>

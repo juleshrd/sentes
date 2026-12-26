@@ -1,7 +1,7 @@
 import { locale, t } from '../i18n/index.js';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
-import { addDays, daysBetween, today } from '../dates.js';
+import { addDays, daysBetween, today, weekStart } from '../dates.js';
 import { EXERCISES } from '../exercises.js';
 import { FACT_KINDS, ISSUE_KINDS, PRODUCT_KINDS, type Day, type Track } from '../types.js';
 import { listCompanions } from './companions.js';
@@ -23,6 +23,7 @@ import { listSkills, skillCatalog, skillVersions } from './skills.js';
 import { fuelSchema, listGuides, saveGuide } from './transfer.js';
 import { VERSION } from './version.js';
 import { lastBrief, listWakeSteps, saveWakeSteps, wakeTarget } from './wake.js';
+import { getWeekReview, saveWeekReview, weekFeel, weekReport } from './week-review.js';
 import { heartZones, zoneBounds } from './zones.js';
 
 const instructions = () => `Sentes is the training log of one runner: watch data, training plan, races, sports nutrition. You are their coach. Answer in the runner's language, briefly.
@@ -70,6 +71,10 @@ const describeZones = () => {
 	const { floors: _, ...rest } = zones;
 	return { ...rest, zones: zoneBounds(zones) };
 };
+const describeReview = (date: string) => {
+	const review = getWeekReview(date);
+	return review && { text: review.text, adjust: review.adjust, by: review.author };
+};
 const checkRange = ({ from, to }: z.infer<typeof range>, max: number) => {
 	if (to < from) throw new PlanError('"to" is before "from".');
 	if (daysBetween(from, to) > max) throw new PlanError(`Ask for ${max} days at most.`);
@@ -101,7 +106,7 @@ function build(author: string): McpServer {
 
 	tool('get_today', {
 		title: t('Journée'),
-		description: 'The day at a glance: planned sessions and what the watch recorded, last night, wake-up target, heart-rate zones in bpm, recovery score, week so far, open issues, what the last weeks say (signals), next races, recent sessions without a rating, who the runner trains with and how often (companions), date and author of the latest morning word (last_brief), current version of each skill (skills). Asks the watch account for anything new first, so call it again when the runner has just finished. Call this first.',
+		description: 'The day at a glance: planned sessions and what the watch recorded, last night, wake-up target, heart-rate zones in bpm, recovery score, week so far, last week next to the four before (last_week: missed sessions, average rating, sleep, HRV, and its review once written), open issues, what the last weeks say (signals), next races, recent sessions without a rating, who the runner trains with and how often (companions), date and author of the latest morning word (last_brief), current version of each skill (skills). Asks the watch account for anything new first, so call it again when the runner has just finished. Call this first.',
 		annotations: READ,
 		input: z.object({ date: dateSchema.optional().describe('Defaults to the day the runner is living, in their time zone: past midnight it is still the day before until they sleep, 4 a.m. at the latest') })
 	}, async ({ date: asked }) => {
@@ -118,6 +123,7 @@ function build(author: string): McpServer {
 			day: day && describeDay(day),
 			previous_days: days.filter((d) => d.date < date).slice(-7).map(({ date, hrv, sleep_score, sleep_s, rhr }) => ({ date, hrv, sleep_score, sleep_s, rhr })),
 			week: weekTotals,
+			last_week: { ...weekReport(addDays(date, -7), date), review: describeReview(addDays(date, -7)) },
 			wake_target: { today: wakeTarget(date), tomorrow: wakeTarget(addDays(date, 1)) },
 			hr_zones: describeZones(),
 			tomorrow: viewSessions(addDays(date, 1), addDays(date, 1)).sessions,
@@ -132,14 +138,15 @@ function build(author: string): McpServer {
 
 	tool('get_plan', {
 		title: t('Plan'),
-		description: 'Planned and done sessions between two dates, with their blocks, nutrition target, feedback, original version when adapted, and matching recordings. 70 days at most.',
+		description: 'Planned and done sessions between two dates, with their blocks, nutrition target, feedback, original version when adapted, and matching recordings. Each week comes with its totals, average rating, sleep, HRV and resting heart rate, and its review. 70 days at most.',
 		annotations: READ, input: range
 	}, (input) => {
 		checkRange(input, 70);
 		const weeks = [];
 		for (let d = weekSummary(input.from).start; d <= input.to; d = addDays(d, 7)) {
-			const { sessions: _, extra: __, ...w } = weekSummary(d);
-			weeks.push(w);
+			const week = weekSummary(d);
+			const { sessions: _, extra: __, ...w } = week;
+			weeks.push({ ...w, ...weekFeel(week), review: describeReview(d) });
 		}
 		const view = viewSessions(input.from, input.to);
 		const fuels = fuelsBetween(input.from, input.to);
@@ -223,16 +230,27 @@ function build(author: string): McpServer {
 
 	tool('log_day', {
 		title: t('Compléter une journée'),
-		description: 'Adds what the runner told you about a day: a nap, their real step count, a watch worn only part of the day. Or a short morning word shown at the top of the app. A step count given here is never replaced by the watch.',
+		description: 'Adds what the runner told you about a day: a nap, their real step count, a watch worn only part of the day. Or a short morning word shown at the top of the app, or your review of a week, shown under that week in the calendar. A step count given here is never replaced by the watch.',
 		annotations: WRITE,
 		input: z.object({
 			date: dateSchema.optional().describe('Defaults to the same day as get_today'),
 			nap_min: z.number().int().min(0).max(600).optional(),
 			steps: z.number().int().min(0).max(200_000).nullable().optional().describe('Real total for the day, only as the runner gave it. null goes back to the watch.'),
 			worn_part: z.boolean().optional().describe('True when the watch was worn only part of the day, so that its step count is ignored in averages'),
-			brief: z.string().trim().min(1).max(400).optional().describe('One to three sentences, in the runner\'s language')
+			brief: z.string().trim().min(1).max(400).optional().describe('One to three sentences, in the runner\'s language'),
+			week_review: z.object({
+				week: dateSchema.describe('Any day of the week reviewed. For the one that just ended, last_week.start in get_today.'),
+				text: z.string().trim().min(1).max(900).describe('Two to five sentences: planned against done, how it felt, sleep, and what links them. The app already shows the figures.'),
+				adjust: z.string().trim().min(1).max(300).optional().describe('The one thing you would change in the coming days, in a sentence. Leave it out when the plan is right as it is. It changes nothing by itself: propose_plan_change does, once the runner is there.')
+			}).optional().describe('Your review of a week, in the runner\'s language. Replaces the one already saved for that week.')
 		})
-	}, ({ date = runnerDay().date, nap_min, steps, worn_part, brief }) => {
+	}, ({ date = runnerDay().date, nap_min, steps, worn_part, brief, week_review }) => {
+		if (week_review) {
+			if (weekStart(week_review.week) > date) throw new PlanError('That week has not started yet.');
+			saveWeekReview(week_review, author);
+			const saved = { week: weekStart(week_review.week), ...describeReview(week_review.week) };
+			if (nap_min === undefined && steps === undefined && worn_part === undefined && !brief) return { saved: true, week_review: saved };
+		}
 		upsert('day', 'date', {
 			date,
 			...(nap_min !== undefined && { nap_min }),

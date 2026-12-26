@@ -6,6 +6,7 @@ import { decide, describeChange, pendingProposals, PlanError, type Proposal } fr
 import { DETAIL_LIMIT, viewProposal } from '#lib/server/proposal-view.js';
 import { listRaces } from '#lib/server/races.js';
 import { seasonWeeks } from '#lib/server/season.js';
+import { awaitsProposal, weekReport } from '#lib/server/week-review.js';
 
 export const load = ({ url }) => {
 	const asked = url.searchParams.get('semaine');
@@ -13,6 +14,7 @@ export const load = ({ url }) => {
 	return {
 		today: today(),
 		week: weekSummary(start),
+		report: lookBack(start),
 		weeks: seasonWeeks(),
 		races: listRaces().map(({ name, date, main }) => ({ name, date, main })),
 		proposals: pendingProposals().map((proposal) => {
@@ -22,6 +24,18 @@ export const load = ({ url }) => {
 		})
 	};
 };
+
+/** Once the week is over, or as soon as its review is written. */
+function lookBack(start: string) {
+	const current = weekStart(today());
+	if (start > current) return null;
+	const { start: _, usual, done, total, done_min, rating, sleep_s, missed, review } = weekReport(start);
+	if (!review && (start === current || !(total || done_min || sleep_s))) return null;
+	return {
+		start, usual, done, total, done_min, rating, sleep_s, missed, review,
+		awaits: !!review && awaitsProposal(review), latest: start === addDays(current, -7)
+	};
+}
 
 /** A whole plan is judged by its shape: its phases and the volume of each week. */
 function shape(proposal: Proposal) {

@@ -181,6 +181,12 @@ const MIGRATIONS = [
 	`
 	drop table past_activity;
 	delete from setting where key in ('past_day', 'past_tries', 'past_empty');
+	`,
+	// What the assistant makes of each week, and what it would adjust.
+	`
+	create table week_review (
+		start text primary key, text text not null, adjust text, author text, written_at int not null
+	) strict;
 	`
 ];
 

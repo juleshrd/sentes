@@ -10,6 +10,7 @@ import { listFacts, remember } from './profile.js';
 import { listRaces, raceSchema } from './races.js';
 import { sessionsBetween } from './sessions.js';
 import { listWakeSteps, saveWakeSteps } from './wake.js';
+import { listWeekReviews } from './week-review.js';
 
 const num = z.number().nullish();
 const str = z.string().max(4000).nullish();
@@ -48,6 +49,9 @@ export const exportSchema = z.object({
 	})).optional(),
 	facts: z.array(z.object({ kind: z.enum(FACT_KINDS), text: z.string().min(1).max(500), since: z.string().max(40).nullish() })).default([]),
 	weeks: z.array(weekSchema).default([]),
+	week_reviews: z.array(z.object({
+		start: dateSchema, text: z.string().min(1).max(4000), adjust: str, author: str, written_at: z.number().int()
+	})).optional(),
 	sessions: z.array(savedSession).default([]),
 	races: z.array(raceSchema).default([]),
 	products: z.array(z.object({
@@ -79,6 +83,7 @@ export function exportAll() {
 		).map(without),
 		facts: listFacts().map(({ kind, text, since }) => without({ kind, text, since })),
 		weeks: all<object>('select * from week order by start').map(without),
+		week_reviews: listWeekReviews().map(without),
 		sessions: sessionsBetween('0000-01-01', '9999-12-31').map(({ id, position: _, ...s }) => {
 			const { session_id: __, ...fuel } = fuels.get(id) ?? { session_id: 0 };
 			return without({ ...s, fuel: Object.keys(fuel).length ? without(fuel) : null });
@@ -106,6 +111,10 @@ export function importAll(data: Export) {
 		}
 		data.days?.forEach((d) => upsert('day', 'date', without(d) as Record<string, string | number>));
 		data.weeks.forEach(saveWeek);
+		if (data.week_reviews) {
+			run('delete from week_review');
+			data.week_reviews.forEach((r) => upsert('week_review', 'start', without(r) as Record<string, string | number>));
+		}
 		for (const { fuel, original, reason, done, auto, actual_min, km, gain_m, rating, feeling, context, companions, coach, logged_by, ...planned } of data.sessions) {
 			const id = addSession(planned);
 			run(

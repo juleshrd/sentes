@@ -1,4 +1,5 @@
-import { addDays } from '#lib/dates.js';
+import { addDays, daysBetween } from '#lib/dates.js';
+import { exact } from '#lib/format.js';
 import { clockTime, morningMinutes, toMinutes } from '#lib/history.js';
 import { bedtime, momentOf } from '#lib/moment.js';
 import { discoveryOf, nameNewPaths } from '#lib/server/explored.js';
@@ -11,8 +12,10 @@ import { rewardsOn } from '#lib/server/rewards/index.js';
 import { levelText, upcoming } from '#lib/rewards.js';
 import { runnerDay } from '#lib/server/runner-day.js';
 import { shapesOf } from '#lib/server/routes.js';
-import { tn } from '#lib/i18n/index.js';
+import { t, tn } from '#lib/i18n/index.js';
+import { ISSUE_LABELS } from '#lib/labels.js';
 import { hasPlan, sessionsBetween } from '#lib/server/sessions.js';
+import { freshReview } from '#lib/server/week-review.js';
 import { versionNews } from '#lib/server/version.js';
 import { wakeTarget } from '#lib/server/wake.js';
 import { withoutBrokenRests } from '#lib/rest.js';
@@ -75,7 +78,15 @@ export const load = () => {
 		pastMidnight: now >= 1440,
 		tomorrow: sessionsBetween(tomorrow, tomorrow).map(({ id, type, title, detail, planned_min, blocks }) => ({ id, type, title, detail, planned_min, blocks })),
 		steps: day ? knownSteps(day) : null,
-		day, issues, coach, recovery,
+		day, coach, recovery,
+		// Worded here: the first screen has no weight to spare.
+		issues: issues.map(({ id, kind, label, start, log }) => {
+			const last = log.at(-1);
+			return {
+				id, label, severity: last?.severity != null ? `${exact(last.severity)}/10` : undefined,
+				sub: [t('{kind}, jour {n}', { kind: t(ISSUE_LABELS[kind]), n: daysBetween(start, date) + 1 }), last?.note].filter(Boolean).join('. ')
+			};
+		}),
 		week: {
 			start: week.start, goal: week.goal, phase: week.phase, km: week.km, gain_m: week.gain_m,
 			done_min: week.done_min, planned_min: week.planned_min,
@@ -89,6 +100,7 @@ export const load = () => {
 		hasPlan: hasPlan(),
 		assistants: connectedClients().length,
 		proposals: pendingProposals().length,
+		review: freshReview(date),
 		sync: syncStatus(),
 		version: versionNews()
 	};
