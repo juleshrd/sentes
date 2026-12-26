@@ -27,8 +27,27 @@ export function staleMapPaths(cached: string[], current: ReadonlySet<string>): s
 	return cached.filter((path) => !current.has(path));
 }
 
-/** Whether an address asks for the data of a page, router parameters left out. */
+/** Whether a full address asks for the data of a page, router parameters left out. */
 export function isDataOf(address: string, page: string): boolean {
-	const url = new URL(address);
-	return url.pathname.endsWith('/__data.json') && pageOf(address) === page;
+	return new URL(address).pathname.endsWith('/__data.json') && pageOf(address) === page;
+}
+
+/**
+ * An answer asked for ahead of the page that will need it. It goes to that page only, once, and not after `maxAge`:
+ * any later request must get new data.
+ */
+export function earlyAnswer<T>(maxAge: number) {
+	let kept: { client: string; at: number; answer: T } | null = null;
+	return {
+		/** `client` is empty in browsers that do not say which page a navigation opens. */
+		keep(client: string, answer: T, now = Date.now()) {
+			kept = { client, at: now, answer };
+		},
+		take(client: string, now = Date.now()): T | undefined {
+			if (!kept || (kept.client && kept.client !== client)) return;
+			const { at, answer } = kept;
+			kept = null;
+			return now - at < maxAge ? answer : undefined;
+		}
+	};
 }
