@@ -17,14 +17,10 @@
 	onMount(() => void keepOffline([data.main, ...data.others].flatMap((r) => (r?.sheet ? `/course/${r.id}` : []))));
 	const main = $derived(data.main);
 	const passed = $derived(data.skills.reduce((n, s) => n + s.passed, 0));
-	const nextDate = (s: Skill) => s.levels.find((l) => !l.passed)?.date ?? null;
-	const skills = $derived([...data.skills].sort((a, b) => {
-		const da = nextDate(a);
-		const db = nextDate(b);
-		if (da === null) return db === null ? 0 : 1;
-		if (db === null) return -1;
-		return da.localeCompare(db);
-	}));
+	const nextOf = (s: Skill) => s.levels.find((l) => !l.passed);
+	const dateOf = (s: Skill) => nextOf(s)?.date ?? '9999';
+	/** The rows follow the calendar, skills with nothing left to pass last. The columns above keep their usual places. */
+	const byDate = $derived([...data.skills].sort((a, b) => dateOf(a).localeCompare(dateOf(b))));
 	const km = (value: number) => num(value, value % 1 >= 0.05 ? 1 : 0);
 	const stats = $derived(main ? [
 		...(main.distance_km ? [{ value: km(main.distance_km), unit: 'km', label: t('distance') }] : []),
@@ -70,10 +66,10 @@
 		{#if data.skills.length}
 			<section class="card" id="paliers">
 				<div class="head"><h2>{t('Mes paliers')}</h2><span>{tn(passed, '{n} validé', '{n} validés')}</span></div>
-				<div class="ladder"><Levels {skills} /></div>
+				<div class="ladder"><Levels skills={data.skills} /></div>
 				<div class="rows lines">
-					{#each skills as s (s.key)}
-						{const next = $derived(s.levels.find((l) => !l.passed))}
+					{#each byDate as s (s.key)}
+						{const next = $derived(nextOf(s))}
 						<LinkRow href={next ? `/seance/${next.session.slice(1)}` : '/plan/saison'} title={next ? t('{skill} : {level}', { skill: t(SKILL_LABELS[s.key]), level: levelText(next) }) : t(SKILL_LABELS[s.key])}
 							sub={next ? capitalize(longDate(next.date)) : t('Tous les paliers du plan sont validés')} value="{s.passed}/{s.levels.length}" />
 					{/each}
