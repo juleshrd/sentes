@@ -33,6 +33,31 @@ export function pathOf(lines: Pixel[][]): Path2D {
 	return path;
 }
 
+/**
+ * The geographic positions of screen (0,0), (1,0) and (0,1), read when paths are built.
+ * Kept so that a cached path can be moved to where the map stands now, without
+ * projecting every point again: the map never turns or tilts, so the move is one matrix.
+ */
+export function screenRefs(unproject: (x: number, y: number) => [number, number]): [number, number][] {
+	return [unproject(0, 0), unproject(1, 0), unproject(0, 1)];
+}
+
+/**
+ * The matrix that moves points from where they were when `refs` was read to where
+ * `project` puts them now, as [a, b, c, d, e, f] for `new DOMMatrix([a, b, c, d, e, f])`.
+ */
+export function screenMatrix(refs: [number, number][], project: (lon: number, lat: number) => [number, number]): [number, number, number, number, number, number] {
+	const [s0, s1, s2] = refs.map(([lon, lat]) => project(lon, lat));
+	return [s1[0] - s0[0], s1[1] - s0[1], s2[0] - s0[0], s2[1] - s0[1], s0[0], s0[1]];
+}
+
+/** A copy of `path` moved by `matrix`, drawn without projecting a single point again. */
+export function movedPath(path: Path2D, matrix: [number, number, number, number, number, number]): Path2D {
+	const moved = new Path2D();
+	moved.addPath(path, new DOMMatrix(matrix));
+	return moved;
+}
+
 /** Soft edges from strokes on top of each other: Safari has no blur on a canvas. */
 const EDGES = [[1.5, 0.16], [1.3, 0.2], [1.12, 0.3], [0.95, 0.45], [0.78, 0.75], [0.6, 1]];
 

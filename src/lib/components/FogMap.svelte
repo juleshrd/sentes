@@ -3,7 +3,7 @@
 	import { untrack } from 'svelte';
 	import type { Map } from 'maplibre-gl';
 	import { loadMapLibre } from '#lib/map/engine.js';
-	import { clearing, createMist, INK, pathOf, type Pixel } from '#lib/map/fog.js';
+	import { clearing, createMist, INK, movedPath, pathOf, screenMatrix, screenRefs, type Pixel } from '#lib/map/fog.js';
 	import { buildBackdrop } from '#lib/map/style.js';
 	import { grown, treadWidth, TREAD } from '#lib/map/habits.js';
 	import { bounds, projection, slice } from '#lib/route.js';
@@ -48,6 +48,12 @@
 		if (map) return ([lon, lat]: readonly [number, number, ...unknown[]]): Pixel => { const p = map!.project([lon, lat]); return [p.x, p.y]; };
 		return projection(flat(view), size[0], size[1], PADDING);
 	});
+	/** The same, but steady while the map moves: paths are built once from it, then moved by a matrix. */
+	const buildPlace = $derived.by(() => {
+		const m = map;
+		if (m) return ([lon, lat]: readonly [number, number, ...unknown[]]): Pixel => { const p = m.project([lon, lat]); return [p.x, p.y]; };
+		return projection(flat(view), size[0], size[1], PADDING);
+	});
 	const metres = $derived.by(() => {
 		const [lon, lat] = view[0], [x, y] = place([lon, lat]), [x2, y2] = place([lon, lat + 0.01]);
 		return 1112 / Math.max(1e-6, Math.hypot(x2 - x, y2 - y));
@@ -69,7 +75,43 @@
 		return at;
 	}
 
+	/** What the cached paths were built from: everything but where the map stands. */
+	const pathKey = $derived(JSON.stringify({ known, line, head, fresh, trodden, chosen, view, progress, w: size[0], h: size[1], hasMap: !!map }));
+	interface PathCache {
+		key: string;
+		/** Where screen (0,0), (1,0), (0,1) were when the paths were built, to move them since. */
+		refs: [number, number][] | null;
+		old: Path2D | null;
+		run: Path2D | null;
+		grades: Path2D[];
+		chosenPath: Path2D | null;
+		added: Path2D | null;
+	}
+	let cache = $state<PathCache>({ key: '', refs: null, old: null, run: null, grades: [], chosenPath: null, added: null });
+
+	/** Builds the paths again only when what they show changes, not when the map moves. */
 	$effect(() => {
+		const key = pathKey;
+		if (cache.key === key) return;
+		const [width, height] = size;
+		if (!width || !height) return;
+		const at = buildPlace;
+		const m = map;
+		const refs = m ? screenRefs((x, y) => { const p = m.unproject([x, y]); return [p.lng, p.lat]; }) : null;
+		// Nothing is prepared for a view that does not draw it.
+		if (trodden) {
+			const grades = grown(trodden, progress).map((lines) => pathOf(lines.map((l) => l.map(at))));
+			cache = { key, refs, old: null, run: null, grades, chosenPath: chosen ? pathOf(chosen.map((l) => l.map(at))) : null, added: null };
+			return;
+		}
+		const old = pathOf(known.map((l) => l.map(at)));
+		const run = line && head > 0 ? pathOf([slice(line, 0, head).map(at)]) : null;
+		const added = line && head > 0 ? pathOf(fresh.filter(([from]) => from < head).map(([from, to]) => slice(line, from, Math.min(to, head)).map(at))) : null;
+		cache = { key, refs, old, run, grades: [], chosenPath: null, added };
+	});
+
+	$effect(() => {
+		void moved;
 		const [width, height] = size;
 		if (!width || !height) return;
 		const ratio = Math.min(2, devicePixelRatio);
@@ -77,8 +119,12 @@
 		const ctx = canvas.getContext('2d')!;
 		ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 		const c = INK[dark ? 'dark' : 'light'];
-		const old = pathOf(known.map((l) => l.map(place)));
-		const run = line && head > 0 ? pathOf([slice(line, 0, head).map(place)]) : null;
+		// Where the map stands now, compared to when the paths were built: one matrix for them all.
+		const m = map;
+		const matrix = m && cache.refs ? screenMatrix(cache.refs, (lon, lat) => { const p = m.project([lon, lat]); return [p.x, p.y]; }) : null;
+		const atNow = (path: Path2D | null): Path2D | null => (path && matrix ? movedPath(path, matrix) : path);
+		const old = atNow(cache.old)!;
+		const run = atNow(cache.run);
 		// Mist is for what is left to find: habits need the whole map.
 		if (trodden) ctx.clearRect(0, 0, width, height);
 		else mist(ctx, width, height, dark, run ? [old, run] : [old], clearing(metres));
@@ -86,14 +132,14 @@
 		const stroke = (path: Path2D, colour: string, wide: number, opacity = 1) => { ctx.globalAlpha = opacity; ctx.strokeStyle = colour; ctx.lineWidth = wide; ctx.stroke(path); };
 		if (trodden) {
 			const colours = TREAD[dark ? 'dark' : 'light'];
-			grown(trodden, progress).forEach((lines, i) => {
-				const path = pathOf(lines.map((l) => l.map(place)));
+			cache.grades.forEach((path, i) => {
+				const drawn = atNow(path)!;
 				const wide = treadWidth(i, metres);
-				if (i > 1) stroke(path, c.casing, wide * 1.4, chosen ? 0.3 : 0.8);
-				stroke(path, colours[i], wide, chosen ? 0.35 : 1);
+				if (i > 1) stroke(drawn, c.casing, wide * 1.4, chosen ? 0.3 : 0.8);
+				stroke(drawn, colours[i], wide, chosen ? 0.35 : 1);
 			});
 			if (!chosen) return;
-			const path = pathOf(chosen.map((l) => l.map(place)));
+			const path = atNow(cache.chosenPath)!;
 			stroke(path, c.casing, 13);
 			stroke(path, colours[3], 8);
 			return;
@@ -101,7 +147,7 @@
 		stroke(old, c.path, 1.8, line ? 0.42 : 0.7);
 		if (!line || !run) return;
 		stroke(run, c.path, 1.8, 0.42);
-		const added = pathOf(fresh.filter(([from]) => from < head).map(([from, to]) => slice(line, from, Math.min(to, head)).map(place)));
+		const added = atNow(cache.added)!;
 		stroke(added, c.casing, 7.5);
 		stroke(added, c.fresh, 4);
 		if (progress >= 1) return;
