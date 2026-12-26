@@ -73,7 +73,7 @@ async function use(language) {
 		const html = await response.text();
 		expect(html.includes(`<html lang="${language}"`), `${path} is not in ${language}`);
 		// The notes of the version come from changelog/, read when the app is built.
-		const { version } = JSON.parse(read('package.json'));
+		const version = JSON.parse(read('package.json')).version.replace(/^(\d+\.\d+)\.0$/, '$1');
 		const note = read(`changelog/${language}.md`).split(`\n## ${version}\n`)[1]?.match(/^- (.+)$/m)?.[1];
 		if (path === '/reglages' && note) expect(html.includes(note), 'The settings do not show the notes of this version');
 	}

@@ -14,9 +14,12 @@ const LOOK_MS = 3_600_000;
 
 const changelogs = import.meta.glob<string>('/changelog/*.md', { query: '?raw', import: 'default', eager: true });
 
+/** The name runners see: 1.2 rather than 1.2.0. Tags and package.json keep the three numbers. */
+export const shortVersion = (version: string) => version.replace(/^(\d+\.\d+)\.0$/, '$1');
+
 /** The notes of one version, one line each. */
 export function notesOf(changelog: string, version: string): string[] {
-	const section = changelog.split(/^## /m).slice(1).find((s) => s.split(/\s/, 1)[0] === version);
+	const section = changelog.split(/^## /m).slice(1).find((s) => s.split(/\s/, 1)[0] === shortVersion(version));
 	return section ? bullets(section) : [];
 }
 const bullets = (text: string) => [...text.matchAll(/^- (.+)$/gm)].map((m) => m[1].trim());
@@ -84,8 +87,8 @@ const unseen = () => getSetting('seen_version') !== VERSION && notes().length > 
 export function versionStatus() {
 	const found = update();
 	return {
-		version: VERSION, channel: CHANNEL, commit: COMMIT, notes: notes(), unseen: unseen(), checking: checking(),
-		update: found && { version: found.version, url: found.url, notes: releaseNotes(found.body, locale()) }
+		version: shortVersion(VERSION), channel: CHANNEL, commit: COMMIT, notes: notes(), unseen: unseen(), checking: checking(),
+		update: found && { version: shortVersion(found.version), url: found.url, notes: releaseNotes(found.body, locale()) }
 	};
 }
 export type VersionStatus = ReturnType<typeof versionStatus>;
@@ -93,6 +96,6 @@ export type VersionStatus = ReturnType<typeof versionStatus>;
 /** For the Today screen: one thing to say, or nothing. */
 export function versionNews(): { kind: 'available' | 'installed'; version: string } | null {
 	const found = update();
-	if (found) return { kind: 'available', version: found.version };
-	return unseen() ? { kind: 'installed', version: VERSION } : null;
+	if (found) return { kind: 'available', version: shortVersion(found.version) };
+	return unseen() ? { kind: 'installed', version: shortVersion(VERSION) } : null;
 }

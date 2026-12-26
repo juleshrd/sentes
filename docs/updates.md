@@ -7,7 +7,7 @@
 | `stable` | Numbered versions, published once they have run on `experimental` for a while | Everyone, this is the default |
 | `experimental` | Every change, minutes after it is made | Those who want it first and accept a bug now and then |
 
-Each channel follows the branch of the same name. Choose with `SENTES_VERSION` in `.env`: `stable`, `experimental`, or an exact version such as `1.2.0` to stay on it. Then:
+Each channel follows the branch of the same name. Choose with `SENTES_VERSION` in `.env`: `stable`, `experimental`, an exact version such as `1.2.0` to stay on it, or `1.2` to get its fixes only. Then:
 
 ```sh
 docker compose pull && docker compose up -d

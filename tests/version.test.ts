@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getSetting, open, resetForTests, setSetting } from '#lib/server/db.js';
 import { skillVersions, listSkills } from '#lib/server/skills.js';
-import { isNewer, lookForVersion, markVersionSeen, notesOf, releaseNotes, setChecking, versionNews, versionStatus, VERSION } from '#lib/server/version.js';
+import { isNewer, lookForVersion, markVersionSeen, notesOf, releaseNotes, setChecking, shortVersion, versionNews, versionStatus, VERSION } from '#lib/server/version.js';
 
 describe('updating the database', () => {
 	let folder: string, path: string;
@@ -67,9 +67,13 @@ describe('versions', () => {
 	it('compares numbers, not texts', () => {
 		expect([isNewer('1.10.0', '1.9.3'), isNewer('2.0.0', '1.9.3'), isNewer('1.9.3', '1.9.3'), isNewer('1.9.2', '1.9.3'), isNewer('1.0.9', '1.1.0')]).toEqual([true, true, false, false, false]);
 	});
+	it('leaves out a last zero', () => {
+		expect(['1.2.0', '1.2.1', '1.10.0', '2.0.0', '1.0.10'].map(shortVersion)).toEqual(['1.2', '1.2.1', '1.10', '2.0', '1.0.10']);
+	});
 	it('reads the notes of one version', () => {
-		const changelog = '# News\n\n<!-- ## 9.0.0\n- Example -->\n\n## 1.1.0 (May)\n- Two\n- Three\n\n## 1.1.01\n- No\n\n## 1.0.0\n- One\n';
+		const changelog = '# News\n\n<!-- ## 9.0.0\n- Example -->\n\n## 1.1 (May)\n- Two\n- Three\n\n## 1.1.1\n- Fix\n\n## 1.0\n- One\n';
 		expect(notesOf(changelog, '1.1.0')).toEqual(['Two', 'Three']);
+		expect(notesOf(changelog, '1.1.1')).toEqual(['Fix']);
 		expect(notesOf(changelog, '9.0.0')).toEqual([]);
 	});
 	it('reads a release in the language of the app, or in English', () => {
@@ -82,7 +86,7 @@ describe('versions', () => {
 		available(VERSION);
 		expect(versionNews()).toBeNull();
 		available('999.0.0');
-		expect(versionNews()).toEqual({ kind: 'available', version: '999.0.0' });
+		expect(versionNews()).toEqual({ kind: 'available', version: '999.0' });
 		expect(versionStatus().update?.notes).toEqual(['Un']);
 		setChecking(false);
 		expect(versionNews()).toBeNull();

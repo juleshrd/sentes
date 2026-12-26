@@ -16,12 +16,14 @@ const version = (process.argv[2] ?? '').replace(/^v/, '');
 if (!/^\d+\.\d+\.\d+$/.test(version)) stop('Give a version such as v1.2.0.');
 if (JSON.parse(read('package.json')).version !== version) stop(`package.json is not at ${version}.`);
 
+// Changelogs say 1.2 for 1.2.0, as the app does.
+const name = version.replace(/^(\d+\.\d+)\.0$/, '$1');
 const languages = readdirSync(new URL('changelog/', root)).map((f) => f.replace('.md', '')).sort((a, b) => Number(b === 'en') - Number(a === 'en') || a.localeCompare(b));
 const parts = languages.map((language) => {
-	const section = read(`changelog/${language}.md`).split(/^## /m).slice(1).find((s) => s.split(/\s/, 1)[0] === version);
+	const section = read(`changelog/${language}.md`).split(/^## /m).slice(1).find((s) => s.split(/\s/, 1)[0] === name);
 	const lines = section?.match(/^- .+$/gm);
-	if (!lines) stop(`changelog/${language}.md says nothing about ${version}.`);
-	const name = new Intl.DisplayNames(language, { type: 'language' }).of(language);
-	return language === 'en' ? lines.join('\n') : `<!-- ${language} -->\n<details><summary>${name}</summary>\n\n${lines.join('\n')}\n\n</details>`;
+	if (!lines) stop(`changelog/${language}.md says nothing about ${name}.`);
+	const label = new Intl.DisplayNames(language, { type: 'language' }).of(language);
+	return language === 'en' ? lines.join('\n') : `<!-- ${language} -->\n<details><summary>${label}</summary>\n\n${lines.join('\n')}\n\n</details>`;
 });
 console.log(parts.join('\n\n'));

@@ -78,9 +78,9 @@ There is no formatter, so follow the file you are in: tabs, single quotes, semic
 
 ## Publishing a version
 
-For the maintainer. The last number goes up for fixes, the middle one for new features, the first one when the runner has to do something by hand.
+For the maintainer. The last number goes up for fixes, the middle one for new features, the first one when the runner has to do something by hand. Runners see `1.2` for 1.2.0 and `1.2.1` for its first fix. The tag and `package.json` always have three numbers: npm asks for them, and instances already installed only notice a new version by such a tag.
 
-1. In every file of `changelog/`, add a section such as `## 1.2.0` with one line per change a runner will notice.
+1. In every file of `changelog/`, add a section such as `## 1.2` (or `## 1.2.1` for a fix) with one line per change a runner will notice.
 2. `npm version 1.2.0 --no-git-tag-version`, then `node scripts/release-notes.mjs v1.2.0` to check that everything agrees.
 3. Commit, push `experimental`, and wait for CI.
 4. `git tag v1.2.0 && git push --atomic origin v1.2.0 experimental:stable`. The `stable` branch moves to this version, then CI builds the image, moves its `stable` tag and publishes the release. From a browser: once the `stable` branch is up to date, publish an empty release with a new `v1.2.0` tag that targets `stable`, and CI fills it in.
