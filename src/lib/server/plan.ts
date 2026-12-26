@@ -5,7 +5,7 @@ import { addDays, isDate, longDate, weekStart } from '../dates.js';
 import { BLOCK_KINDS, SESSION_TYPES, type Block, type Session } from '../types.js';
 import { all, get, run, transaction, upsert } from './db.js';
 import { deleteFuel, dropFuelTarget, saveFuel } from './nutrition.js';
-import { fillFromActivities, getSession, sessionsBetween } from './sessions.js';
+import { fillFromActivities, getSession, sessionsBetween, sessionMoved } from './sessions.js';
 
 export const dateSchema = z.string().refine(isDate, 'Expected YYYY-MM-DD').describe('YYYY-MM-DD');
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -87,6 +87,7 @@ function updateSession(session: Session, { planned_gh, fuel_plan, blocks, ...set
 	run(`update session set ${columns.map((c) => `${c} = ?`).join(', ')} where id = ?`, ...Object.values(row), session.id);
 	if (set.type === 'Repos') dropFuelTarget(session.id);
 	else if (planned_gh !== undefined || fuel_plan) saveFuel(session.id, { planned_gh, plan: fuel_plan });
+	if (set.date !== undefined && set.date !== session.date) sessionMoved(session.id, set.date);
 }
 
 export class PlanError extends Error {}

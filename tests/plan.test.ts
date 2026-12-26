@@ -212,6 +212,35 @@ describe('proposals', () => {
 		expect(getSession(id)).toMatchObject({ type: 'Qualité', rating: 7 });
 	});
 
+	it('counts the recording once when a done session moves to an empty day', () => {
+		const id = run('2030-01-07');
+		activity({ id: 'a', date: '2030-01-07' });
+		fillFromActivities('2030-01-07');
+		expect(weekSummary('2030-01-07')).toMatchObject({ km: 8, done_min: 45 });
+		decide(propose('x', [{ op: 'update', session_id: id, set: { date: '2030-01-09' } }], 'Claude').id, true);
+		expect(getSession(id)).toMatchObject({ date: '2030-01-09', done: 0, actual_min: null, km: null, gain_m: null });
+		expect(weekSummary('2030-01-07')).toMatchObject({ km: 8, done_min: 45 });
+	});
+
+	it('takes the new day recording when a done session moves onto it', () => {
+		const id = run('2030-01-07');
+		activity({ id: 'a', date: '2030-01-07' });
+		fillFromActivities('2030-01-07');
+		activity({ id: 'b', date: '2030-01-09', distance_m: 10_000, duration_s: 3000 });
+		decide(propose('x', [{ op: 'update', session_id: id, set: { date: '2030-01-09' } }], 'Claude').id, true);
+		expect(getSession(id)).toMatchObject({ date: '2030-01-09', done: 1, actual_min: 50, km: 10 });
+		expect(weekSummary('2030-01-07')).toMatchObject({ km: 18, done_min: 95 });
+	});
+
+	it('keeps what the runner told when a done session moves to an empty day', () => {
+		const id = run('2030-01-07');
+		activity({ id: 'a', date: '2030-01-07' });
+		fillFromActivities('2030-01-07');
+		logFeedback(getSession(id)!, { rating: 7 }, 'Claude');
+		decide(propose('x', [{ op: 'update', session_id: id, set: { date: '2030-01-09' } }], 'Claude').id, true);
+		expect(getSession(id)).toMatchObject({ date: '2030-01-09', done: 1, actual_min: 45, km: 8, rating: 7 });
+	});
+
 	it('drops the nutrition target of a session that becomes a rest, not what was taken', () => {
 		const planned = run('2030-01-12', { planned_gh: 60, fuel_plan: 'Gels' });
 		const taken = run('2030-01-13', { planned_gh: 60 });
