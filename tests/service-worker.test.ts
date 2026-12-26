@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { isProtectedPage, pagesToDrop, staleMapPaths } from '#lib/service-worker.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isProtectedPage, markSaved, pagesToDrop, savedCopy, staleMapPaths, type PageCache } from '#lib/service-worker.js';
 
 const SHELL = ['/', '/plan', '/forme', '/course'];
 const SHEET = /^\/course\/\d+$/;
@@ -39,5 +39,63 @@ describe('stale map library files', () => {
 	});
 	it('empties the cache when the manifest has no map library', () => {
 		expect(staleMapPaths(['/_app/immutable/assets/maplibre-gl.mjs'], new Set())).toEqual(['/_app/immutable/assets/maplibre-gl.mjs']);
+	});
+});
+
+describe('markSaved', () => {
+	it('adds the data-saved attribute to the html tag', () => {
+		expect(markSaved('<html lang="fr"><body></body></html>')).toBe('<html data-saved lang="fr"><body></body></html>');
+	});
+	it('leaves HTML whose html tag has no attribute untouched', () => {
+		expect(markSaved('<html><body></body></html>')).toBe('<html><body></body></html>');
+	});
+});
+
+describe('savedCopy', () => {
+	const WAIT_MS = 2500;
+	const SAVED_HTML = '<html lang="fr"><body>Saved</body></html>';
+	const FRESH_HTML = '<html lang="fr"><body>Fresh</body></html>';
+
+	const htmlResponse = (body: string) => new Response(body, { headers: { 'content-type': 'text/html' } });
+	const cacheWith = (response: Response | undefined): PageCache => ({ match: () => Promise.resolve(response) });
+	const delayed = (response: Response, ms: number) => new Promise<Response>((resolve) => setTimeout(() => resolve(response), ms));
+
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	it('serves the marked saved copy when the network is too slow', async () => {
+		const promise = savedCopy('/plan', delayed(htmlResponse(FRESH_HTML), 5000), cacheWith(htmlResponse(SAVED_HTML)), WAIT_MS);
+		await vi.advanceTimersByTimeAsync(WAIT_MS);
+		const text = await (await promise).text();
+		expect(text).toBe('<html data-saved lang="fr"><body>Saved</body></html>');
+	});
+
+	it('serves the network answer when it comes before the wait ends', async () => {
+		const promise = savedCopy('/plan', delayed(htmlResponse(FRESH_HTML), 100), cacheWith(htmlResponse(SAVED_HTML)), WAIT_MS);
+		await vi.advanceTimersByTimeAsync(100);
+		const text = await (await promise).text();
+		expect(text).toBe(FRESH_HTML);
+	});
+
+	it('keeps waiting for the network when the page has no saved copy', async () => {
+		const promise = savedCopy('/plan', delayed(htmlResponse(FRESH_HTML), 5000), cacheWith(undefined), WAIT_MS);
+		await vi.advanceTimersByTimeAsync(WAIT_MS);
+		await vi.advanceTimersByTimeAsync(5000);
+		const text = await (await promise).text();
+		expect(text).toBe(FRESH_HTML);
+	});
+
+	it('serves a saved JSON copy without marking it', async () => {
+		const json = new Response('{"data":"saved"}', { headers: { 'content-type': 'application/json' } });
+		const promise = savedCopy('/plan/__data.json', delayed(htmlResponse(FRESH_HTML), 5000), cacheWith(json), WAIT_MS);
+		await vi.advanceTimersByTimeAsync(WAIT_MS);
+		const result = await promise;
+		expect(await result.text()).toBe('{"data":"saved"}');
+		expect(result.headers.get('content-type')).toBe('application/json');
+	});
+
+	it('propagates a fast network error when there is no saved copy', async () => {
+		const fresh = Promise.reject(new Error('Network failed'));
+		await expect(savedCopy('/plan', fresh, cacheWith(undefined), WAIT_MS)).rejects.toThrow('Network failed');
 	});
 });

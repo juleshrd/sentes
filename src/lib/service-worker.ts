@@ -26,3 +26,31 @@ export function pagesToDrop(addresses: string[], shell: string[], sheet: RegExp,
 export function staleMapPaths(cached: string[], current: ReadonlySet<string>): string[] {
 	return cached.filter((path) => !current.has(path));
 }
+
+/** Marks a saved HTML page so the runner can tell it did not come fresh from the network. */
+export function markSaved(html: string): string {
+	return html.replace('<html ', '<html data-saved ');
+}
+
+/** The saved pages cache, as the Cache API exposes it to the service worker. */
+export type PageCache = {
+	match: (request: RequestInfo | URL) => Promise<Response | undefined>;
+};
+
+/**
+ * The saved copy when the network takes too long; the network answer when it comes first.
+ * A page with no saved copy keeps waiting for the network, as before. HTML copies are marked
+ * so an old screen never passes for a fresh one. The late answer is saved by the caller.
+ */
+export async function savedCopy(request: RequestInfo, fresh: Promise<Response>, pages: PageCache, waitMs: number): Promise<Response> {
+	const slow = new Promise<undefined>((resolve) => setTimeout(resolve, waitMs));
+	const result = await Promise.race([fresh, slow]);
+	if (result) return result;
+	const copy = await pages.match(request);
+	if (!copy) return fresh;
+	if (!copy.headers.get('content-type')?.includes('text/html')) return copy;
+	const headers = new Headers(copy.headers);
+	headers.delete('content-encoding');
+	headers.delete('content-length');
+	return new Response(markSaved(await copy.text()), { headers });
+}

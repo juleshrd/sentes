@@ -1,7 +1,7 @@
 /** Keeps the app's files, and the last version of each page seen, for when there is no network. */
 import { version } from '$app/env';
 import { immutable, assets } from '$app/manifest';
-import { isProtectedPage, pagesToDrop, staleMapPaths } from '#lib/service-worker.js';
+import { isProtectedPage, markSaved, pagesToDrop, savedCopy, staleMapPaths, type PageCache } from '#lib/service-worker.js';
 
 const sw = globalThis.self as unknown as ServiceWorkerGlobalScope;
 const FILES = `files-${version}`;
@@ -22,9 +22,12 @@ const PRIVATE = /^\/(connexion|accueil|oauth|mcp|skills|sante|reglages|\.well-kn
 const SHELL = ['/', '/plan', '/forme', '/course'];
 /** A race sheet is read in the middle of nowhere: a weak network must not hold it back. */
 const SHEET = /^\/course\/\d+$/;
-const SHEET_WAIT_MS = 2500;
+/** How long a page waits for the network before opening its saved copy, if it has one. */
+const PAGE_WAIT_MS = 2500;
 /** Beyond the tabs and the race sheets, only the last pages seen are kept. */
 const MAX_PAGES = 50;
+/** The saved pages, as `savedCopy` sees them. */
+const pagesCache: PageCache = { match: (request) => caches.match(request, { cacheName: PAGES }) };
 
 sw.addEventListener('install', (event) => {
 	event.waitUntil(
@@ -58,13 +61,14 @@ sw.addEventListener('fetch', (event) => {
 		return event.respondWith(caches.match(event.request).then((saved) => saved ?? page(event.request)));
 	}
 	const fresh = page(event.request, event.preloadResponse);
-	if (event.request.mode === 'navigate' && SHEET.test(url.pathname)) {
-		event.waitUntil(fresh.catch(() => {}));
-		return event.respondWith(sheet(url.pathname, fresh));
-	}
-	if (event.request.mode !== 'navigate' || url.pathname !== '/') return event.respondWith(fresh);
+	// The late answer is still saved for next time, whatever the runner sees now.
 	event.waitUntil(fresh.catch(() => {}));
-	event.respondWith(launch().then((saved) => saved ?? fresh));
+	// Today keeps its own launch rule: the copy opens at once, its content hidden until fresh.
+	if (event.request.mode === 'navigate' && url.pathname === '/') {
+		return event.respondWith(launch().then((saved) => saved ?? fresh));
+	}
+	// Every other page and data request: after a short wait, the saved copy opens if there is one.
+	return event.respondWith(savedCopy(event.request, fresh, pagesCache, PAGE_WAIT_MS));
 });
 
 /** Safari shows the message by itself and never calls this, except in versions from before it could. */
@@ -141,7 +145,7 @@ async function launch(): Promise<Response | undefined> {
 	const headers = new Headers(saved.headers);
 	headers.delete('content-encoding');
 	headers.delete('content-length');
-	return new Response(html.replace('<html ', '<html data-saved '), { headers });
+	return new Response(markSaved(html), { headers });
 }
 
 const filesOf = (html: string) => html.match(/\/_app\/immutable\/[\w./-]+/g) ?? [];
@@ -191,12 +195,6 @@ async function keep(request: Request | string, response: Response) {
 	await pages.put(request, copy);
 	// The page being opened does not wait for this.
 	void trimPages().catch(() => {});
-}
-
-/** The copy, when the network takes too long. */
-async function sheet(path: string, fresh: Promise<Response>): Promise<Response> {
-	const slow = new Promise<undefined>((resolve) => setTimeout(resolve, SHEET_WAIT_MS));
-	return (await Promise.race([fresh, slow])) ?? (await caches.match(path, { cacheName: PAGES })) ?? fresh;
 }
 
 /** Pages: network-first with cache fallback, so fresh data wins when online. */
