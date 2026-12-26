@@ -3,7 +3,7 @@
 	import { untrack } from 'svelte';
 	import type { Map } from 'maplibre-gl';
 	import { loadMapLibre } from '#lib/map/engine.js';
-	import { clearing, createMist, INK, pathOf, type Pixel } from '#lib/map/fog.js';
+	import { clearing, createMist, flatMap, INK, movedBy, type Pixel } from '#lib/map/fog.js';
 	import { buildBackdrop } from '#lib/map/style.js';
 	import { grown, treadWidth, TREAD } from '#lib/map/habits.js';
 	import { bounds, projection, slice } from '#lib/route.js';
@@ -36,7 +36,7 @@
 	let moved = $state(0);
 	const mist = createMist();
 	const PADDING = $derived(size[0] > 600 ? 80 : 40);
-	const flat = (points: Coordinates) => points.map(([x, y]): LinePoint => [x, y, 0]);
+	const pointsOf = (points: Coordinates) => points.map(([x, y]): LinePoint => [x, y, 0]);
 
 	export function recentre(points = view) {
 		map?.fitBounds(bounds(points), { padding: PADDING, bearing: 0, pitch: 0, maxZoom: 16 });
@@ -46,7 +46,7 @@
 	const place = $derived.by(() => {
 		void moved;
 		if (map) return ([lon, lat]: readonly [number, number, ...unknown[]]): Pixel => { const p = map!.project([lon, lat]); return [p.x, p.y]; };
-		return projection(flat(view), size[0], size[1], PADDING);
+		return projection(pointsOf(view), size[0], size[1], PADDING);
 	});
 	const metres = $derived.by(() => {
 		const [lon, lat] = view[0], [x, y] = place([lon, lat]), [x2, y2] = place([lon, lat + 0.01]);
@@ -69,6 +69,14 @@
 		return at;
 	}
 
+	// Each path is built when it changes, never when the map moves, and only if the view draws it.
+	const flat = flatMap(untrack(() => view[0]));
+	const old = $derived(flat.pathOf(known));
+	const run = $derived(line && head > 0 ? flat.pathOf([slice(line, 0, head)]) : null);
+	const added = $derived(line && flat.pathOf(fresh.filter(([from]) => from < head).map(([from, to]) => slice(line, from, Math.min(to, head)))));
+	const grades = $derived(trodden && grown(trodden, progress).map(flat.pathOf));
+	const favourite = $derived(chosen && flat.pathOf(chosen));
+
 	$effect(() => {
 		const [width, height] = size;
 		if (!width || !height) return;
@@ -77,33 +85,31 @@
 		const ctx = canvas.getContext('2d')!;
 		ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 		const c = INK[dark ? 'dark' : 'light'];
-		const old = pathOf(known.map((l) => l.map(place)));
-		const run = line && head > 0 ? pathOf([slice(line, 0, head).map(place)]) : null;
+		const matrix = new DOMMatrix(flat.matrix(place));
+		const cleared = trodden ? [] : [old, run].filter((path) => path !== null).map((path) => movedBy(matrix, path));
 		// Mist is for what is left to find: habits need the whole map.
 		if (trodden) ctx.clearRect(0, 0, width, height);
-		else mist(ctx, width, height, dark, run ? [old, run] : [old], clearing(metres));
+		else mist(ctx, width, height, dark, cleared, clearing(metres));
 		ctx.lineCap = ctx.lineJoin = 'round';
 		const stroke = (path: Path2D, colour: string, wide: number, opacity = 1) => { ctx.globalAlpha = opacity; ctx.strokeStyle = colour; ctx.lineWidth = wide; ctx.stroke(path); };
-		if (trodden) {
+		if (grades) {
 			const colours = TREAD[dark ? 'dark' : 'light'];
-			grown(trodden, progress).forEach((lines, i) => {
-				const path = pathOf(lines.map((l) => l.map(place)));
+			grades.map((path) => movedBy(matrix, path)).forEach((path, i) => {
 				const wide = treadWidth(i, metres);
 				if (i > 1) stroke(path, c.casing, wide * 1.4, chosen ? 0.3 : 0.8);
 				stroke(path, colours[i], wide, chosen ? 0.35 : 1);
 			});
-			if (!chosen) return;
-			const path = pathOf(chosen.map((l) => l.map(place)));
+			if (!favourite) return;
+			const path = movedBy(matrix, favourite);
 			stroke(path, c.casing, 13);
 			stroke(path, colours[3], 8);
 			return;
 		}
-		stroke(old, c.path, 1.8, line ? 0.42 : 0.7);
-		if (!line || !run) return;
-		stroke(run, c.path, 1.8, 0.42);
-		const added = pathOf(fresh.filter(([from]) => from < head).map(([from, to]) => slice(line, from, Math.min(to, head)).map(place)));
-		stroke(added, c.casing, 7.5);
-		stroke(added, c.fresh, 4);
+		for (const path of cleared) stroke(path, c.path, 1.8, line ? 0.42 : 0.7);
+		if (!line || !run || !added) return;
+		const found = movedBy(matrix, added);
+		stroke(found, c.casing, 7.5);
+		stroke(found, c.fresh, 4);
 		if (progress >= 1) return;
 		const [x, y] = place(slice(line, head, head)[0]);
 		ctx.beginPath();

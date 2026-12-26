@@ -1,3 +1,5 @@
+import { mercatorY } from '../route.js';
+
 /** Draws the mist over the map, on screen and in shared pictures. */
 export type Pixel = [number, number];
 
@@ -31,6 +33,34 @@ export function pathOf(lines: Pixel[][]): Path2D {
 	const path = new Path2D();
 	for (const line of lines) line.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
 	return path;
+}
+
+type Position = readonly [number, number, ...unknown[]];
+/** Per degree: fine enough for the closest zoom. */
+const UNITS = 100_000;
+/**
+ * Positions on a flat map around `origin`, north up. Paths are built once from it: as the map never turns or tilts,
+ * one matrix is then enough to draw them wherever it stands.
+ */
+export function flatMap([lon0, lat0]: Position) {
+	const top = mercatorY(lat0);
+	const flat = ([lon, lat]: Position): Pixel => [(lon - lon0) * UNITS, (top - mercatorY(lat)) * UNITS];
+	return {
+		pathOf: (lines: Position[][]) => pathOf(lines.map((line) => line.map(flat))),
+		/** From the flat map to the screen, in the order of `DOMMatrix`. `place` tells where a position is on screen. */
+		matrix(place: (position: Position) => Pixel): [number, number, number, number, number, number] {
+			// A degree apart, a rounded position on screen does not matter.
+			const [x, y] = place([lon0, lat0]), scale = (place([lon0 + 1, lat0])[0] - x) / UNITS;
+			return [scale, 0, 0, scale, x, y];
+		}
+	};
+}
+
+/** Where the matrix puts a path, its lines still as wide as they are asked for. */
+export function movedBy(matrix: DOMMatrix, path: Path2D): Path2D {
+	const copy = new Path2D();
+	copy.addPath(path, matrix);
+	return copy;
 }
 
 /** Soft edges from strokes on top of each other: Safari has no blur on a canvas. */
