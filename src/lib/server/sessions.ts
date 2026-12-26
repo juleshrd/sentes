@@ -60,10 +60,7 @@ export function matchActivities(session: Session, siblings: Session[], activitie
 /** Said by a person, or counted on the strength screen: more than ticked by the watch. */
 export const wasTold = (s: Session) => isRated(s) || s.logged_by !== null || !s.auto || s.blocks.some((b) => b.done_reps);
 
-/** Marks the day's sessions as done from the watch. Never touches what a person entered, nor any rating. */
-export function fillFromActivities(date: string) {
-	const sessions = sessionsBetween(date, date);
-	const activities = activitiesBetween(date, date);
+function fillFromActivityRows(sessions: Session[], activities: Activity[]) {
 	for (const session of sessions) {
 		if (!session.auto) continue;
 		const matched = matchActivities(session, sessions, activities);
@@ -87,6 +84,34 @@ export function fillFromActivities(date: string) {
 			session.id
 		);
 	}
+}
+
+/** Marks the day's sessions as done from the watch. Never touches what a person entered, nor any rating. */
+export function fillFromActivities(date: string) {
+	fillFromActivityRows(sessionsBetween(date, date), activitiesBetween(date, date));
+}
+
+export function fillFromActivitiesForDates(dates: string[]): Map<string, Activity[]> {
+	const unique = [...new Set(dates)];
+	if (!unique.length) return new Map();
+	const from = unique.reduce((a, b) => (a < b ? a : b));
+	const to = unique.reduce((a, b) => (a > b ? a : b));
+	const json = JSON.stringify(unique);
+	const sessionsByDay = Map.groupBy(
+		all<Row>(`select * from session where date between ? and ? and date in (select value from json_each(?)) order by date, position, id`, from, to, json).map(parse),
+		(s) => s.date
+	);
+	const activitiesByDay = Map.groupBy(
+		all<Activity>(`select ${ACTIVITY_COLUMNS} from activity where date between ? and ? and date in (select value from json_each(?)) order by start`, from, to, json),
+		(a) => a.date
+	);
+	const selected = new Map<string, Activity[]>();
+	for (const date of unique) {
+		const activities = activitiesByDay.get(date) ?? [];
+		fillFromActivityRows(sessionsByDay.get(date) ?? [], activities);
+		selected.set(date, activities);
+	}
+	return selected;
 }
 
 const untick = ({ id }: Session) => run('update session set done = 0, actual_min = null, km = null, gain_m = null where id = ?', id);

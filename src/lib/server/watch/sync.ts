@@ -7,7 +7,7 @@ import { garmin } from '../garmin/source.js';
 import { accessRefused, accessWorks, announce, sendAccessNotice, sendNotices } from '../notices.js';
 import { hasDevices } from '../push.js';
 import { ROUTE_FROM_M, saveRoute, TRACK_TRIES } from '../routes.js';
-import { activitiesBetween, fillFromActivities, getActivity, isRun, removeActivity } from '../sessions.js';
+import { activitiesBetween, fillFromActivities, fillFromActivitiesForDates, getActivity, isRun, removeActivity } from '../sessions.js';
 import type { Totals } from './fit.js';
 import { BRANDS, type ActivityRow, type Brand, type DayRow, WatchError, type WatchSource } from './source.js';
 
@@ -214,15 +214,21 @@ export function saveActivity(activity: ActivityRow) {
 }
 
 const isKnown = (id: string) => get('select 1 from activity where id = ?', id) !== undefined;
+const knownActivities = (activities: ActivityRow[]) => new Set(
+	all<{ id: string }>('select id from activity where id in (select value from json_each(?))', JSON.stringify(activities.map((a) => a.id)))
+		.map((a) => a.id)
+);
 
 async function syncActivities(source: WatchSource, from: string, to: string, news: boolean): Promise<Set<string>> {
 	const listed = new Set<string>();
 	const dates = new Set<string>();
 	for await (const activities of source.activities(from, to)) {
 		transaction(() => {
+			const known = news && activities.length ? knownActivities(activities) : new Set<string>();
 			for (const activity of activities) {
-				const isNew = news && !isKnown(activity.id);
+				const isNew = news && !known.has(activity.id);
 				saveActivity(activity);
+				known.add(activity.id);
 				if (isNew) announce(activity);
 				dates.add(activity.date);
 				listed.add(activity.id);
@@ -230,10 +236,8 @@ async function syncActivities(source: WatchSource, from: string, to: string, new
 		});
 	}
 	transaction(() => {
-		for (const date of dates) {
-			fillFromActivities(date);
-			saveRuns(date, activitiesBetween(date, date));
-		}
+		const byDay = fillFromActivitiesForDates([...dates]);
+		for (const date of dates) saveRuns(date, byDay.get(date) ?? []);
 	});
 	return listed;
 }
@@ -303,14 +307,18 @@ async function syncPast(source: WatchSource, replaced: () => boolean, end: strin
 		const activities: ActivityRow[] = [];
 		for await (const page of source.activities(from, to)) activities.push(...page);
 		if (replaced()) return true;
+		const grouped = Map.groupBy(activities, (a) => a.date);
+		const dates = [...grouped.keys()];
+		// A day already told by another watch would count twice.
+		const otherSources = new Set(all<{ date: string }>(
+			'select distinct date from activity where date in (select value from json_each(?)) and source != ?',
+			JSON.stringify(dates), source.brand
+		).map((row) => row.date));
+		const writable = dates.filter((date) => !otherSources.has(date));
 		transaction(() => {
-			for (const [date, ofDay] of Map.groupBy(activities, (a) => a.date)) {
-				// A day already told by another watch would count twice.
-				if (get('select 1 from activity where date = ? and source != ?', date, source.brand)) continue;
-				ofDay.forEach(saveActivity);
-				fillFromActivities(date);
-				saveRuns(date, activitiesBetween(date, date));
-			}
+			for (const date of writable) grouped.get(date)!.forEach(saveActivity);
+			const byDay = fillFromActivitiesForDates(writable);
+			for (const date of writable) saveRuns(date, byDay.get(date) ?? []);
 			setSetting('past_day', from);
 			const isInside = ({ date }: { date?: string }) => date !== undefined && date >= from && date <= to;
 			const isLived = activities.some(isInside) || days.some((d) => isInside(d) && (d.steps || d.rhr || d.sleep_s));
