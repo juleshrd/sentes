@@ -143,7 +143,7 @@ export function estimateRace(day: string, course: RaceCourse, outings = listOuti
 	const start = addDays(day, -CHANGE);
 	const before = tellOn(start, course, outings);
 	/** What each recent outing changes: the estimate with it, less the one without. */
-	const recent = outings.filter((o) => o.date > start && o.date <= day && daysBetween(o.date, day) <= 365 * YEARS);
+	const recent = outings.filter((o) => o.date > start && o.date <= day);
 	const moved = recent.map((o) => {
 		const without = tellOn(day, course, outings.filter((other) => other !== o));
 		return { id: o.id, date: o.date, name: o.name, km: Math.round(o.km * 10) / 10, min: without ? Math.round(now.exact - without.exact) : 0 };

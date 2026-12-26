@@ -3,10 +3,10 @@ import type { Issue } from '../types.js';
 import { all, run } from './db.js';
 
 export function listIssues(onlyOpen = false): Issue[] {
-	const logs = Map.groupBy(all<{ issue_id: number } & Issue['log'][number]>('select * from issue_log order by date'), (l) => l.issue_id);
+	const logs = all<{ issue_id: number } & Issue['log'][number]>('select * from issue_log order by date');
 	return all<Omit<Issue, 'log'>>(`select * from issue ${onlyOpen ? 'where end is null' : ''} order by start desc`).map((issue) => ({
 		...issue,
-		log: (logs.get(issue.id) ?? []).map(({ date, severity, note }) => ({ date, severity, note }))
+		log: logs.filter((l) => l.issue_id === issue.id).map(({ date, severity, note }) => ({ date, severity, note }))
 	}));
 }
 

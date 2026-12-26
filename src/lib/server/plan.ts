@@ -5,7 +5,7 @@ import { addDays, isDate, longDate, weekStart } from '../dates.js';
 import { BLOCK_KINDS, SESSION_TYPES, type Block, type Session } from '../types.js';
 import { all, get, run, transaction, upsert } from './db.js';
 import { deleteFuel, dropFuelTarget, saveFuel } from './nutrition.js';
-import { fillFromActivitiesForDates, getSession, sessionsBetween } from './sessions.js';
+import { fillFromActivities, getSession, sessionsBetween } from './sessions.js';
 
 export const dateSchema = z.string().refine(isDate, 'Expected YYYY-MM-DD').describe('YYYY-MM-DD');
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -185,9 +185,7 @@ export function refill() {
 	const dates = all<{ date: string }>(
 		'select distinct s.date from session s join activity a on a.date = s.date where s.auto = 1'
 	);
-	transaction(() => {
-		fillFromActivitiesForDates(dates.map(({ date }) => date));
-	});
+	transaction(() => dates.forEach(({ date }) => fillFromActivities(date)));
 }
 
 /** One readable line per change, for the approval card. */

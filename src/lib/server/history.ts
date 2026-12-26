@@ -140,7 +140,7 @@ function open(params: URLSearchParams) {
 	const { previous, ...period } = readPeriod(params, DAILY_VIEWS, 'semaine', firstDay());
 	const { span } = period;
 	const all = daysBetweenDates(previous.from, span.to);
-	const inside = ({ from, to }: Span) => all.slice(lowerBound(all, from), upperBound(all, to));
+	const inside = ({ from, to }: Span) => all.slice(lowerBound(all, from), lowerBound(all, addDays(to, 1)));
 	return { ...period, previous, inside, now: inside(span), before: inside(previous) };
 }
 const firstDay = () => get<{ date: string | null }>('select min(date) date from day where rhr is not null or stress is not null or sleep_s is not null')!.date;
@@ -183,16 +183,6 @@ function lowerBound(rows: Day[], date: string) {
 	while (low < high) {
 		const middle = (low + high) >> 1;
 		if (rows[middle].date < date) low = middle + 1;
-		else high = middle;
-	}
-	return low;
-}
-
-function upperBound(rows: Day[], date: string) {
-	let low = 0, high = rows.length;
-	while (low < high) {
-		const middle = (low + high) >> 1;
-		if (rows[middle].date <= date) low = middle + 1;
 		else high = middle;
 	}
 	return low;
