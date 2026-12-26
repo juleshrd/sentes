@@ -4,7 +4,7 @@
 	import { capitalize, longDate, monthYear } from '#lib/dates.js';
 	import { num } from '#lib/format.js';
 	import FogMap from '#lib/components/FogMap.svelte';
-	import { GRADES, gradeOf } from '#lib/map/habits.js';
+	import { GRADES, gradeOf, usual } from '#lib/map/habits.js';
 	import { busiest } from '#lib/map/fog.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import type { Message } from '#lib/i18n/index.js';
@@ -16,6 +16,10 @@
 	const outing = $derived(data.outing);
 	const habits = $derived(data.habits);
 	const best = $derived(habits?.favourites[0]);
+	const range = (steps: number[], i: number) => {
+		const [from, to] = [steps[i], (steps[i + 1] ?? Infinity) - 1];
+		return to === Infinity ? t('{n} fois et +', { n: from }) : from === to ? (from === 1 ? t('1 fois') : t('{n} fois', { n: from })) : t('{from} à {to} fois', { from, to });
+	};
 	/** The favourite path shown on the map. */
 	let picked = $state<number | null>(null);
 	const km = (metres: number) => num(metres / 1000, metres < 100_000 ? 1 : 0);
@@ -30,7 +34,8 @@
 			const fresh = outing.fresh.flatMap(([from, to]) => outing.line.filter((p) => p[2] >= from && p[2] <= to));
 			return (fresh.length > 1 ? fresh : outing.line).map(([lon, lat]) => [lon, lat]);
 		}
-		return busiest(data.known).flat();
+		const usually = habits ? usual(habits).flat() : [];
+		return usually.length ? usually : busiest(data.known).flat();
 	});
 
 	let map = $state<FogMap>();
@@ -80,7 +85,7 @@
 <div class="screen">
 	<div class="map">
 		{#if view.length > 1}
-			{#key id}<FogMap bind:this={map} known={data.known} line={outing?.line} fresh={outing?.fresh} places={habits ? [] : places} trodden={habits?.paths} chosen={picked === null ? null : habits?.favourites[picked]?.lines} {view} {progress} />{/key}
+			{#key id}<FogMap bind:this={map} known={data.known} line={outing?.line} fresh={outing?.fresh} places={habits ? [] : places} trodden={habits} chosen={picked === null ? null : habits?.favourites[picked]?.lines} {view} {progress} />{/key}
 		{/if}
 		<a class="icon-btn back" href={outing ? '/' : '/seances'} aria-label={t('Retour')} onclick={(e) => { if (fromApp) { e.preventDefault(); history.back(); } }}><Icon name="back" size={20} /></a>
 		{#if view.length > 1}<button type="button" class="icon-btn frame" aria-label={t('Recadrer la carte')} onclick={() => { picked = null; map?.recentre(); }}><Icon name="frame" size={20} /></button>{/if}
@@ -108,7 +113,7 @@
 					{#if !best}<p class="muted">{t('Il apparaît dès que tu passes trois fois au même endroit.')}</p>{/if}
 				</header>
 				<ul class="grades">
-					{#each GRADES as g, i (g.from)}<li><span class="tread g{i}"></span><span class="strong small">{t(g.label)}</span><span class="small muted">{t(g.range)}</span></li>{/each}
+					{#each GRADES as g, i (g)}<li><span class="tread g{i}"></span><span class="strong small">{t(g)}</span><span class="small muted">{range(habits.steps, i)}</span></li>{/each}
 				</ul>
 				{#if habits.favourites.length}
 					<section>
@@ -116,7 +121,7 @@
 						<ul>
 							{#each habits.favourites.slice(0, wide || all ? undefined : 3) as f, i (i)}
 								<li><button type="button" aria-pressed={picked === i} onclick={() => pick(i)}>
-									<span class="tread g{gradeOf(f.passes)}"></span>
+									<span class="tread g{gradeOf(f.passes, habits.steps)}"></span>
 									<span class="name">{f.name ?? (f.near ? t('Côté {place}', { place: f.near }) : t('Chemin sans nom'))}<span class="small muted">{num(f.length_m / 1000, 1)} km</span></span>
 									<span class="strong">{t('{n} fois', { n: f.passes })}</span>
 								</button></li>

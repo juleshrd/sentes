@@ -1109,7 +1109,6 @@ export default {
 	'Boulevards': 'Boulevards',
 	'Fois au même endroit': 'Times in one place',
 	'1 fois': 'once',
-	'2 à 4 fois': '2 to 4 times',
-	'5 à 9 fois': '5 to 9 times',
-	'10 fois et +': '10 times or more',
+	'{from} à {to} fois': '{from} to {to} times',
+	'{n} fois et +': '{n} times or more',
 };

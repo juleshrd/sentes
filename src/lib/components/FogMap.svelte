@@ -4,9 +4,9 @@
 	import { loadMapLibre } from '#lib/map/engine.js';
 	import { clearing, createMist, INK, pathOf, type Pixel } from '#lib/map/fog.js';
 	import { buildBackdrop } from '#lib/map/style.js';
-	import { grown, TREAD } from '#lib/map/habits.js';
+	import { grown, treadWidth, TREAD } from '#lib/map/habits.js';
 	import { bounds, projection, slice } from '#lib/route.js';
-	import type { LinePoint, Place, Trodden } from '#lib/types.js';
+	import type { Habits, LinePoint, Place } from '#lib/types.js';
 
 	type Coordinates = [number, number][];
 	interface Props {
@@ -17,7 +17,7 @@
 		fresh?: [number, number][];
 		places?: Place[];
 		/** Draws paths by how often they are taken, instead of what was found. */
-		trodden?: Trodden[] | null;
+		trodden?: Pick<Habits, 'paths' | 'steps'> | null;
 		/** The one to bring out. */
 		chosen?: Coordinates[] | null;
 		/** What to show first. */
@@ -85,8 +85,9 @@
 			const colours = TREAD[dark ? 'dark' : 'light'];
 			grown(trodden, progress).forEach((lines, i) => {
 				const path = pathOf(lines.map((l) => l.map(place)));
-				if (i > 1) stroke(path, c.casing, TREAD.width[i] + 3, chosen ? 0.3 : 0.8);
-				stroke(path, colours[i], TREAD.width[i], chosen ? 0.35 : 1);
+				const wide = treadWidth(i, metres);
+				if (i > 1) stroke(path, c.casing, wide * 1.4, chosen ? 0.3 : 0.8);
+				stroke(path, colours[i], wide, chosen ? 0.35 : 1);
 			});
 			if (!chosen) return;
 			const path = pathOf(chosen.map((l) => l.map(place)));

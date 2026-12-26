@@ -4,6 +4,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { capitalize, dayMonth, longDate, monthYear } from '#lib/dates.js';
 	import type { Skill } from '#lib/rewards.js';
+	import { usual } from '#lib/map/habits.js';
 	import { busiest } from '#lib/map/fog.js';
 	import { slice } from '#lib/route.js';
 	import type { Activity, ExploredMap, LinePoint, SessionType, Track } from '#lib/types.js';
@@ -53,8 +54,13 @@
 
 	const line = $derived(outing?.line ?? null);
 	const parts = (lines: [number, number][][]) => (hideEnds && explored ? lines.flatMap((l) => withoutPlaces(l, explored.ends)) : lines);
+	/** What to frame: the runner's usual ground, or the area with the most paths. */
+	const ground = () => {
+		const usually = explored?.habits ? parts(usual(explored.habits)) : [];
+		return usually.length ? usually : parts(busiest(explored!.known));
+	};
 	const route = $derived<(readonly [number, number, ...unknown[]])[][]>(
-		explored ? (explored.outing ? parts([explored.outing.line.map(([lon, lat]) => [lon, lat])]) : parts(busiest(explored.known)))
+		explored ? (explored.outing ? parts([explored.outing.line.map(([lon, lat]) => [lon, lat])]) : ground())
 		: !line ? [] : hideEnds ? withoutEnds(line) : [line]
 	);
 	const mapped = $derived.by((): Story['explored'] => {
@@ -63,7 +69,7 @@
 		const hidden = hideEnds ? hiddenNear(ends) : () => false;
 		return {
 			known: parts(known), fresh: run ? parts(run.fresh.map(([from, to]) => slice(run.line, from, to))) : [],
-			trodden: explored.habits && explored.habits.paths.flatMap((p) => parts([p.line]).map((line) => ({ ...p, line }))),
+			trodden: explored.habits && { steps: explored.habits.steps, paths: explored.habits.paths.flatMap((p) => parts([p.line]).map((line) => ({ ...p, line }))) },
 			places: (run ? run.places : places).filter((p) => !hidden([p.lon, p.lat]))
 		};
 	});

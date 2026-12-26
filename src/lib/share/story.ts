@@ -5,8 +5,8 @@ import { buildBackdrop, groundColour } from '../map/style.js';
 import { levelsInView, SKILL_LABELS, type Skill } from '../rewards.js';
 import { mercatorY } from '../route.js';
 import { clearing, createMist, INK, pathOf } from '../map/fog.js';
-import { grown, TREAD } from '../map/habits.js';
-import type { SessionType, Track, Trodden } from '../types.js';
+import { grown, treadWidth, TREAD } from '../map/habits.js';
+import type { Habits, SessionType, Track } from '../types.js';
 import type { Figure } from './figures.js';
 import { frame } from './privacy.js';
 
@@ -27,7 +27,7 @@ export interface Story {
 	/** The parts of the route to show. */
 	route: Line[];
 	/** The map that uncovers itself: paths known before, and those this outing was the first to follow. */
-	explored: { known: Line[]; fresh: Line[]; /** Drawn by how often they are taken, instead. */ trodden: Trodden[] | null; places: { name: string; lon: number; lat: number }[] } | null;
+	explored: { known: Line[]; fresh: Line[]; /** Drawn by how often they are taken, instead. */ trodden: Pick<Habits, 'paths' | 'steps'> | null; places: { name: string; lon: number; lat: number }[] } | null;
 	/** Mark the start and the finish. */
 	ends: boolean;
 	/** The recorded elevations, when there are some. */
@@ -162,8 +162,9 @@ function drawExplored(ctx: Ctx, story: Story, view: View, bottom: number, dark: 
 	const stroke = (path: Path2D, colour: string, size: number) => { ctx.strokeStyle = colour; ctx.lineWidth = size; ctx.stroke(path); };
 	if (trodden) {
 		grown(trodden, 1).forEach((list, i) => {
-			if (i > 1) stroke(lines(list), c.casing, TREAD.width[i] * 3 + 7);
-			stroke(lines(list), TREAD[dark ? 'dark' : 'light'][i], TREAD.width[i] * 3);
+			const wide = treadWidth(i, metres * MAP_RATIO) * 3;
+			if (i > 1) stroke(lines(list), c.casing, wide * 1.4);
+			stroke(lines(list), TREAD[dark ? 'dark' : 'light'][i], wide);
 		});
 		return;
 	}
@@ -209,7 +210,12 @@ function drawRoute(ctx: Ctx, story: Story, view: View, width: number, colour: st
 		// Known paths stay thin, for the new ones to stand out.
 		const { fresh, trodden } = story.explored;
 		if (trodden) {
-			return grown(trodden, 1).forEach((lines, i) => {
+			// No map behind, so nothing from beyond the frame either: it would run over the text.
+			const all = story.route.flat(), [xs, ys] = [all.map((p) => p[0]), all.map((p) => p[1])];
+			const [west, east] = [xs.reduce((a, b) => Math.min(a, b)), xs.reduce((a, b) => Math.max(a, b))];
+			const [south, north] = [ys.reduce((a, b) => Math.min(a, b)), ys.reduce((a, b) => Math.max(a, b))];
+			const paths = trodden.paths.filter((p) => p.line.every(([lon, lat]) => lon >= west && lon <= east && lat >= south && lat <= north));
+			return grown({ ...trodden, paths }, 1).forEach((lines, i) => {
 				ctx.globalAlpha = [0.45, 0.65, 0.85, 1][i];
 				ctx.strokeStyle = colour;
 				ctx.lineWidth = width * [0.25, 0.42, 0.7, 1.15][i];

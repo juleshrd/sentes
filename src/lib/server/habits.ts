@@ -1,5 +1,5 @@
 /** Where the runner goes all the time: how trodden each path is, and the ones they take most. */
-import { gradeOf } from '../map/habits.js';
+import { gradeOf, stepsFor } from '../map/habits.js';
 import { mercatorY, simplify } from '../route.js';
 import type { Habits } from '../types.js';
 import { DEGREE_M, Index, type Explored, type Kept } from './explored.js';
@@ -11,6 +11,8 @@ const AROUND = 7;
 /** A path becomes a favourite from this many outings, over this length. */
 const OFTEN = 3, LONG_M = 200;
 const MOST = 5;
+/** Looked for before the pieces of one street are put together. */
+const CANDIDATES = 12;
 /** Along one favourite, counts vary a little: down to this share of its busiest point. */
 const SAME = 0.6;
 const JOINED_M = 45;
@@ -61,10 +63,11 @@ function nameOf(points: Point[], ways: Way[]): string | null {
 
 export function readHabits({ pieces }: Explored) {
 	const trails = pieces.map((p) => evenOut(p.trail));
+	const steps = stepsFor(trails.flat().map((p) => p.evened));
 	const paths = trails.flatMap((trail) => {
 		const parts: { grade: number; points: Point[] }[] = [];
 		for (const p of trail) {
-			const grade = gradeOf(p.evened), last = parts.at(-1);
+			const grade = gradeOf(p.evened, steps), last = parts.at(-1);
 			if (last?.grade === grade) last.points.push(p);
 			// Starts where the one before ends, for no gap between them.
 			else parts.push({ grade, points: last ? [last.points.at(-1)!, p] : [p] });
@@ -80,7 +83,7 @@ export function readHabits({ pieces }: Explored) {
 	const taken = new Set<Point>();
 	const favourites: { passes: number; points: Point[] }[] = [];
 	for (const start of points.sort((a, b) => b.evened - a.evened)) {
-		if (favourites.length === MOST || start.evened < OFTEN) break;
+		if (favourites.length === CANDIDATES || start.evened < OFTEN) break;
 		if (taken.has(start)) continue;
 		taken.add(start);
 		const found = [start];
@@ -91,7 +94,7 @@ export function readHabits({ pieces }: Explored) {
 		}
 		if (found.length * STEP_M >= LONG_M) favourites.push({ passes: start.evened, points: found });
 	}
-	return { paths, favourites };
+	return { paths, favourites, steps };
 }
 
 /** Points gathered from several outings, back into lines. */
@@ -113,15 +116,20 @@ export function habits(explored: Explored): Habits {
 }
 
 function workOut(explored: Explored): Habits {
-	const { paths, favourites } = readHabits(explored);
+	const { paths, favourites, steps } = readHabits(explored);
 	const lines = favourites.map((f) => linesOf(f.points));
 	const ways = knownWays(tilesOf(lines.flat(2))), places = knownPlaces();
-	return {
-		paths,
-		favourites: favourites.map(({ passes, points }, i) => {
+	const named = favourites.map(({ passes, points }, i) => {
 			const near = places.map((p) => ({ name: p.name, away: Math.min(...points.map((q) => Math.hypot(p.lon * DEGREE_M - q.x, mercatorY(p.lat) * DEGREE_M - q.y) / q.stretch)) }))
 				.sort((a, b) => a.away - b.away)[0];
 			return { passes, length_m: points.length * STEP_M, lines: lines[i], name: nameOf(points, ways), near: near && near.away < NEAR_M ? near.name : null };
-		})
-	};
+	});
+	// A quieter crossroads cuts a street in two: it is still one favourite.
+	const whole = new Map<string, (typeof named)[number]>();
+	named.forEach((f, i) => {
+		const key = f.name ?? f.near ?? String(i), same = whole.get(key);
+		if (same) Object.assign(same, { length_m: same.length_m + f.length_m, lines: [...same.lines, ...f.lines] });
+		else whole.set(key, f);
+	});
+	return { steps, paths, favourites: [...whole.values()].slice(0, MOST) };
 }

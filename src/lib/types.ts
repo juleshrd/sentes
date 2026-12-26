@@ -281,6 +281,8 @@ export interface ExploredMap {
 /** A stretch of path and how many outings took it. */
 export interface Trodden { line: [number, number][]; passes: number; length_m: number }
 export interface Habits {
+	/** From how many outings a path is a trace, a footpath, a trail, a boulevard: it depends on the runner. */
+	steps: [number, number, number, number];
 	paths: Trodden[];
 	/** The paths taken most, busiest first. */
 	favourites: { /** A street or a trail. */ name: string | null; near: string | null; passes: number; length_m: number; lines: [number, number][][] }[];

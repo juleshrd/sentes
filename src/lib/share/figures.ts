@@ -1,7 +1,6 @@
 import { capitalize } from '../dates.js';
 import { t, tn } from '../i18n/index.js';
 import { clock, duration, num, pace } from '../format.js';
-import { GRADES } from '../map/habits.js';
 import type { Activity, ExploredMap } from '../types.js';
 
 export interface Figure { key: 'sessions' | 'distance' | 'duration' | 'gain' | 'pace' | 'hr' | 'fresh' | 'found' | 'total' | 'passes' | 'boulevards'; value: string; unit: string; label: string }
@@ -39,7 +38,7 @@ export const figuresOfWeek = (week: Total): Figure[] => [
 export const figuresOfMap = ({ outing, total_m, places, habits }: ExploredMap): Figure[] => {
 	const total = { key: 'total', value: num(total_m / 1000, total_m < 100_000 ? 1 : 0), unit: 'km', label: outing ? t('Sur ma carte') : t('Chemins découverts') } as const;
 	if (habits) {
-		const wide = habits.paths.filter((p) => p.passes >= GRADES[3].from).reduce((sum, p) => sum + p.length_m, 0), best = habits.favourites[0];
+		const wide = habits.paths.filter((p) => p.passes >= habits.steps[3]).reduce((sum, p) => sum + p.length_m, 0), best = habits.favourites[0];
 		return [
 			...(best ? [{ key: 'passes', value: num(best.passes), unit: '', label: t('Fois au même endroit') } as const] : []),
 			...(wide ? [{ key: 'boulevards', value: num(wide / 1000, 1), unit: 'km', label: t('Boulevards') } as const] : []),

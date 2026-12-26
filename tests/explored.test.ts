@@ -1,6 +1,7 @@
 import { beforeEach, expect, it } from 'vitest';
 import { resetForTests } from '#lib/server/db.js';
 import { discoveryOf, explored, exploredFully, exploreRoutes, forgetExplored, mapSummary } from '#lib/server/explored.js';
+import { stepsFor } from '#lib/map/habits.js';
 import { readHabits } from '#lib/server/habits.js';
 import { readPlaces, readWays, tilesOf } from '#lib/server/places.js';
 import { saveRoute } from '#lib/server/routes.js';
@@ -58,6 +59,20 @@ it('tells the paths taken often from those only crossed', () => {
 	expect(favourites[0].points.length * 10).toBeCloseTo(2000, -2);
 	expect(paths.filter((p) => p.passes === 1).reduce((sum, p) => sum + p.length_m, 0)).toBeGreaterThan(1800);
 	expect(paths.filter((p) => p.passes >= 5).reduce((sum, p) => sum + p.length_m, 0)).toBeGreaterThan(1900);
+});
+
+it('names paths after what is a lot for this runner', () => {
+	const often = (list: [number, number][]) => stepsFor(list.flatMap(([passes, metres]) => Array<number>(metres).fill(passes)));
+	expect(stepsFor([])).toEqual([1, 2, 3, 5]);
+	expect(often([[1, 500], [2, 60], [3, 30], [4, 10]])).toEqual([1, 2, 3, 5]);
+	// Years around the same town.
+	const [, footpath, trail, boulevard] = often([[1, 500], [3, 300], [12, 150], [30, 120], [45, 50], [75, 60]]);
+	expect(footpath).toBeGreaterThan(1);
+	expect(trail).toBeGreaterThanOrEqual(10);
+	expect(boulevard).toBeGreaterThan(trail);
+	expect(boulevard).toBeLessThan(75);
+	// Always the same loop: a boulevard.
+	expect(often([[53, 400]])[3]).toBe(50);
 });
 
 const samples = (line: LinePoint[]) => Array.from({ length: 60 }, (_, i) => {
