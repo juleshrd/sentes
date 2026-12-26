@@ -22,8 +22,15 @@ services:
     restart: unless-stopped
     environment:
       ORIGIN: ${ORIGIN}
+    # Written here rather than in a Caddyfile, so that this file is still the only one to download.
+    command:
+      - sh
+      - -c
+      - |
+        printf '%s\n' "$$ORIGIN" 'encode zstd gzip' 'reverse_proxy sentes:3000' > /etc/caddy/Caddyfile
+        exec caddy run --config /etc/caddy/Caddyfile
     ports: ['80:80', '443:443']
-    volumes: ['./Caddyfile:/etc/caddy/Caddyfile:ro', 'caddy:/data']
+    volumes: ['caddy:/data']
     depends_on: [sentes]
 
 volumes:

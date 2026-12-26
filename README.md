@@ -76,7 +76,7 @@ docker compose logs sentes
 
 The log prints a first-launch path, `/accueil?code=…`: open it on your domain and choose a password.
 
-The `https` profile runs [Caddy](https://caddyserver.com), which gets a certificate for you and needs ports 80 and 443. It also compresses pages and data (gzip, zstd), which makes the app noticeably faster on a slow connection. Already have a reverse proxy, or a platform like Coolify? Leave the profile out and send traffic to port 3000. **Turn compression on in your proxy** (gzip or Brotli): without it, every page and its data cross the network in full. Some platforms do it already. HTTPS is required either way, because assistants refuse to connect without it.
+The `https` profile runs [Caddy](https://caddyserver.com), which gets a certificate for you and needs ports 80 and 443. It also compresses pages, for slow phone networks. Already have a reverse proxy, or a platform like Coolify? Leave the profile out and send traffic to port 3000. Turn on compression in your own proxy if it is off: Sentes leaves its pages to it. HTTPS is required either way, because assistants refuse to connect without it.
 
 ### 2. Connect your watch
 

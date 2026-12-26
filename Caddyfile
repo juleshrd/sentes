@@ -1,4 +1,0 @@
-{$ORIGIN} {
-	encode zstd gzip
-	reverse_proxy sentes:3000
-}
