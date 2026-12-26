@@ -146,7 +146,7 @@ function row(ctx: Ctx, figures: Figure[], x: number, y: number, width: number, s
 
 const placed = (view: View) => (p: Line[number]): [number, number] => [view.cx + (p[0] - view.x) * view.scale, view.cy - (mercatorY(p[1]) - view.y) * view.scale];
 
-/** Mist over the map, open along the paths, with the new ones and the places found. */
+/** Mist over the map, open along the paths, with the new ones and the places found. Habits are drawn on a clear map. */
 function drawExplored(ctx: Ctx, story: Story, view: View, bottom: number, dark: boolean) {
 	const { known, fresh, places, trodden } = story.explored!;
 	const c = INK[dark ? 'dark' : 'light'], xy = placed(view);
@@ -154,10 +154,12 @@ function drawExplored(ctx: Ctx, story: Story, view: View, bottom: number, dark: 
 	const old = lines([...known, ...story.route]), added = lines(fresh);
 	const latitude = 2 * Math.atan(Math.exp((view.y * Math.PI) / 180)) - Math.PI / 2;
 	const metres = (111_195 * Math.cos(latitude)) / view.scale;
-	const mist = document.createElement('canvas');
-	[mist.width, mist.height] = [WIDTH, HEIGHT];
-	createMist()(mist.getContext('2d')!, WIDTH, HEIGHT, dark, [old], clearing(metres * MAP_RATIO) * MAP_RATIO);
-	ctx.drawImage(mist, 0, 0);
+	if (!trodden) {
+		const mist = document.createElement('canvas');
+		[mist.width, mist.height] = [WIDTH, HEIGHT];
+		createMist()(mist.getContext('2d')!, WIDTH, HEIGHT, dark, [old], clearing(metres * MAP_RATIO) * MAP_RATIO);
+		ctx.drawImage(mist, 0, 0);
+	}
 	ctx.lineJoin = ctx.lineCap = 'round';
 	const stroke = (path: Path2D, colour: string, size: number) => { ctx.strokeStyle = colour; ctx.lineWidth = size; ctx.stroke(path); };
 	if (trodden) {
@@ -780,7 +782,7 @@ export async function drawStory(canvas: HTMLCanvasElement, story: Story, current
 		const scene = onMap(ctx, story, logo);
 		scene.paint(null);
 		if (sketch) return { type: 'image/png', missingMap: true };
-		const map = await mapBehind(scene.view, story.look.includes('night'), !story.explored).catch((error) => { console.warn('[map]', error); return null; });
+		const map = await mapBehind(scene.view, story.look.includes('night'), !story.explored || Boolean(story.explored.trodden)).catch((error) => { console.warn('[map]', error); return null; });
 		if (!current()) return null;
 		if (map) scene.paint(map);
 		return { type: 'image/png', missingMap: !map };

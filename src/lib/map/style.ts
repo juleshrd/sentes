@@ -96,9 +96,10 @@ const GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 const ground = (c: typeof LIGHT): LayerSpecification => ({ id: 'ground', type: 'background', paint: { 'background-color': c.ground } });
 
 /** The plan alone, with few names, to draw a route over. */
-export const buildBackdrop = (dark: boolean): StyleSpecification => {
+/** Without street names unless asked for: in a shared picture, they would say too much. */
+export const buildBackdrop = (dark: boolean, streets = false): StyleSpecification => {
 	const c = dark ? DARK : LIGHT;
-	return { version: 8, glyphs: GLYPHS, sources: { osm }, layers: [ground(c), ...plan(c).filter((l) => l.type !== 'symbol' || ['place', 'place-small', 'peak'].includes(l.id))] };
+	return { version: 8, glyphs: GLYPHS, sources: { osm }, layers: [ground(c), ...plan(c).filter((l) => streets || l.type !== 'symbol' || ['place', 'place-small', 'peak'].includes(l.id))] };
 };
 export const groundColour = (dark: boolean) => (dark ? DARK : LIGHT).ground;
 

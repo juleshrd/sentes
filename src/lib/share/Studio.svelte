@@ -83,7 +83,7 @@
 	const looks = $derived.by((): [Look, string][] => {
 		const routed = route.length > 0;
 		if (explored) return ((tab === 'story'
-			? [['fog', t('Brume'), routed], ['fog-night', t('Nuit'), routed], ['poster', t('Affiche'), routed], ['landscape', t('Paysage'), true], ['photo', t('Photo'), true]]
+			? [['fog', explored.habits ? t('Carte') : t('Brume'), routed], ['fog-night', t('Nuit'), routed], ['poster', t('Affiche'), routed], ['landscape', t('Paysage'), true], ['photo', t('Photo'), true]]
 			: [['sticker', routed ? t('Complet') : t('Ligne'), true], ['sticker-card', t('Étiquette'), true], ['sticker-route', t('Tracé'), routed], ['sticker-figures', t('Chiffres'), true]]
 		) as [Look, string, boolean][]).filter(([, , fits]) => fits).map(([key, label]) => [key, label]);
 		const list: [Look, string, boolean][] = {

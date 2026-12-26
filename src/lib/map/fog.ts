@@ -2,7 +2,7 @@
 export type Pixel = [number, number];
 
 const MIST = {
-	light: { base: '#dde5ed', thin: '255,255,255', thick: '206,216,226', cloud: 0.42 },
+	light: { base: '#dde5ed', thin: '255,255,255', thick: '178,193,208', cloud: 0.5 },
 	dark: { base: '#12151a', thin: '58,66,78', thick: '9,11,14', cloud: 0.2 }
 };
 export const INK = { light: { path: '#1a1d22', fresh: '#ed682f', casing: '#ffffff' }, dark: { path: '#f3f3f5', fresh: '#ff915c', casing: '#0c0c0e' } };
@@ -10,7 +10,7 @@ export const INK = { light: { path: '#1a1d22', fresh: '#ed682f', casing: '#fffff
 /** The same clouds every time, so that they stay still while the map moves. */
 function clouds(ctx: CanvasRenderingContext2D, width: number, height: number, dark: boolean) {
 	const c = MIST[dark ? 'dark' : 'light'];
-	ctx.globalAlpha = 0.95;
+	ctx.globalAlpha = 0.97;
 	ctx.fillStyle = c.base;
 	ctx.fillRect(0, 0, width, height);
 	ctx.globalAlpha = 1;
@@ -48,6 +48,8 @@ export function createMist() {
 		}
 		ctx.save();
 		ctx.globalCompositeOperation = 'source-over';
+		// The last path drawn leaves its own transparency behind: the mist must stay thick.
+		ctx.globalAlpha = 1;
 		ctx.clearRect(0, 0, width, height);
 		ctx.drawImage(sky, 0, 0, width, height);
 		ctx.globalCompositeOperation = 'destination-out';

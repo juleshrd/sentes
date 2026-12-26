@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { t } from '#lib/i18n/index.js';
+	import { untrack } from 'svelte';
 	import type { Map } from 'maplibre-gl';
 	import { loadMapLibre } from '#lib/map/engine.js';
 	import { clearing, createMist, INK, pathOf, type Pixel } from '#lib/map/fog.js';
@@ -78,7 +79,9 @@
 		const c = INK[dark ? 'dark' : 'light'];
 		const old = pathOf(known.map((l) => l.map(place)));
 		const run = line && head > 0 ? pathOf([slice(line, 0, head).map(place)]) : null;
-		mist(ctx, width, height, dark, run ? [old, run] : [old], clearing(metres));
+		// Mist is for what is left to find: habits need the whole map.
+		if (trodden) ctx.clearRect(0, 0, width, height);
+		else mist(ctx, width, height, dark, run ? [old, run] : [old], clearing(metres));
 		ctx.lineCap = ctx.lineJoin = 'round';
 		const stroke = (path: Path2D, colour: string, wide: number, opacity = 1) => { ctx.globalAlpha = opacity; ctx.strokeStyle = colour; ctx.lineWidth = wide; ctx.stroke(path); };
 		if (trodden) {
@@ -122,16 +125,25 @@
 		return () => { watcher.disconnect(); scheme.removeEventListener('change', onScheme); };
 	});
 
-	/** Few names, and none of them half under the mist: the places found say the rest. */
-	const style = (night: boolean) => {
+	/** Under the mist, no names: half of them would be cut, and the places found say the rest. */
+	const style = (night: boolean, clear: boolean) => {
+		if (clear) return buildBackdrop(night, true);
 		const all = buildBackdrop(night);
 		return { ...all, layers: all.layers.filter((l) => l.type !== 'symbol') };
 	};
-	let styled: boolean | undefined;
+	const clear = $derived(Boolean(trodden));
+	let styled = '';
 	$effect(() => {
-		const night = dark;
-		if (map && styled !== night) map.setStyle(style(night));
-		styled = night;
+		const wanted = `${dark},${clear}`;
+		if (!map || styled === wanted) return;
+		if (styled) map.setStyle(style(dark, clear));
+		styled = wanted;
+	});
+	/** Going from what was found to the habits, the same map moves to the usual ground. */
+	let framed: Coordinates | undefined;
+	$effect(() => {
+		if (map && framed && framed !== view) recentre();
+		if (map) framed = view;
 	});
 	$effect(() => {
 		let gone = false, created: Map | undefined;
@@ -139,10 +151,12 @@
 			try {
 				const engine = await loadMapLibre();
 				if (gone) return;
-				const night = matchMedia('(prefers-color-scheme: dark)').matches;
+				const night = matchMedia('(prefers-color-scheme: dark)').matches, opened = untrack(() => ({ clear, view }));
+				styled = `${night},${opened.clear}`;
+				framed = opened.view;
 				created = new engine.Map({
 					container: box, attributionControl: false, dragRotate: false, pitchWithRotate: false, maxZoom: 17, fadeDuration: 150,
-					style: style(night), bounds: bounds(view), fitBoundsOptions: { padding: box.clientWidth > 600 ? 80 : 40, maxZoom: 16 },
+					style: style(night, opened.clear), bounds: bounds(opened.view), fitBoundsOptions: { padding: box.clientWidth > 600 ? 80 : 40, maxZoom: 16 },
 					locale: { 'Map.Title': t('Ma carte') }
 				});
 				created.touchZoomRotate?.disableRotation();
