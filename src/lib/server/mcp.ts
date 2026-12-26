@@ -240,13 +240,13 @@ function build(author: string): McpServer {
 		})
 	}, ({ session_id: asked, unplanned, fuel, overwrite = false, ...feedback }) => {
 		if ((asked === undefined) === (unplanned === undefined)) throw new PlanError('Pass either session_id or unplanned.');
-		const session_id = asked ?? addSession(unplanned!);
-		if (unplanned) refill();
-		const session = getSession(session_id);
-		if (!session) throw new PlanError(`No session ${session_id}. Read the plan to find the right one, or pass unplanned.`);
-		const bad = feedback.blocks?.find((b) => b.index >= session.blocks.length);
-		if (bad) throw new PlanError(`Block ${bad.index} does not exist: this session has ${session.blocks.length}.`);
 		return transaction(() => {
+			const session_id = asked ?? addSession(unplanned!);
+			if (unplanned) refill();
+			const session = getSession(session_id);
+			if (!session) throw new PlanError(`No session ${session_id}. Read the plan to find the right one, or pass unplanned.`);
+			const bad = feedback.blocks?.find((b) => b.index >= session.blocks.length);
+			if (bad) throw new PlanError(`Block ${bad.index} does not exist: this session has ${session.blocks.length}.`);
 			const { kept } = logFeedback(session, feedback, author, overwrite);
 			if (fuel) {
 				const known = Object.fromEntries(Object.entries(fuel).filter(([, v]) => v !== null && v !== undefined));

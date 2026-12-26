@@ -203,6 +203,15 @@ describe('who the runner trained with', () => {
 	});
 });
 
+describe('log_session refused call', () => {
+	it('leaves the plan unchanged when a block does not exist', async () => {
+		const args = { unplanned: { date: '2030-01-07', type: 'EF', title: 'Run' }, blocks: [{ index: 0, done_reps: 3 }] };
+		expect(await call('log_session', args)).toContain('Block 0 does not exist');
+		expect(await call('log_session', args)).toContain('Block 0 does not exist');
+		expect(get('select count(*) n from session')).toEqual({ n: 0 });
+	});
+});
+
 describe('past midnight', () => {
 	afterEach(() => void vi.useRealTimers());
 	it('stays on the day before until the runner sleeps, unless a date is given', async () => {
