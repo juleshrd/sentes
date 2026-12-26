@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDays } from '#lib/dates.js';
-import { bucketsOf, clockTime, eveningMinutes, gridFor, spanOf, stepDate } from '#lib/history.js';
+import { clockTime, eveningMinutes } from '#lib/clock.js';
+import { bucketsOf, gridFor, spanOf, stepDate } from '#lib/history.js';
 import { resetForTests, run } from '#lib/server/db.js';
 import { saveDay } from '#lib/server/watch/sync.js';
 import { measureHistory, movementHistory, ratingsByNight, sleepHistory } from '#lib/server/history.js';

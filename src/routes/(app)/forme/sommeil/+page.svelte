@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { bucketLabel, clockTime, rowLabel, ticksOf } from '#lib/history.js';
+	import { clockTime } from '#lib/clock.js';
+	import { bucketLabel, rowLabel, ticksOf } from '#lib/history.js';
 	import { t, tn } from '#lib/i18n/index.js';
 	import { change, duration, num } from '#lib/format.js';
 	import Header from '#lib/components/Header.svelte';

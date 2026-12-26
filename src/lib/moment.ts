@@ -2,7 +2,7 @@
  * What Today puts first. The state of the day decides and the clock settles the rest: a run at
  * 6 a.m. brings the "done" view at 7, one at 7 p.m. at 8.
  */
-import { morningMinutes, toMinutes } from './history.js';
+import { morningMinutes, toMinutes } from './clock.js';
 
 export type Moment = 'morning' | 'day' | 'done' | 'evening';
 

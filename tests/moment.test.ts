@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { clockTime, toMinutes } from '#lib/history.js';
+import { clockTime, toMinutes } from '#lib/clock.js';
 import { bedtime, momentOf } from '#lib/moment.js';
 import { resetForTests, run } from '#lib/server/db.js';
 import { addSession } from '#lib/server/plan.js';

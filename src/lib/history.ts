@@ -49,19 +49,6 @@ export function bucketsOf(view: View, { from, to }: Span): Span[] {
 	return Array.from({ length: (daysBetween(from, to) + 1) / size }, (_, i) => ({ from: addDays(from, i * size), to: addDays(from, (i + 1) * size - 1) }));
 }
 
-/** Minutes since midnight of the evening before the night, so that 23:30 comes before 00:30. */
-export const eveningMinutes = (time: string) => {
-	const minutes = toMinutes(time);
-	return minutes < 12 * 60 ? minutes + 24 * 60 : minutes;
-};
-/** The same clock for getting up, always on the day after. */
-export const morningMinutes = (time: string) => toMinutes(time) + 24 * 60;
-export const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
-export function clockTime(minutes: number): string {
-	const m = ((Math.round(minutes) % 1440) + 1440) % 1440;
-	return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-}
-
 /** The name of a whole period, e.g. "21 déc. – 27 déc. 2026". */
 export function spanLabel(view: View, { from, to }: Span): string {
 	if (view === 'mois') return capitalize(monthYear(from));
