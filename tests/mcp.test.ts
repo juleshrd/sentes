@@ -120,6 +120,18 @@ describe('heart-rate zones', () => {
 			zones: [{ zone: 1, from: 95, to: 113 }, { zone: 2, from: 114, to: 132 }, { zone: 3, from: 133, to: 151 }, { zone: 4, from: 152, to: 170 }, { zone: 5, from: 171, to: 190 }]
 		});
 	});
+	it('keeps one cap for easy runs, told from the watch until agreed, and exports it', async () => {
+		expect((await call('get_profile')).easy_cap).toMatch(/^Unknown/);
+		saveZones(readZones([{ sport: 'DEFAULT', ...floors }])!);
+		expect((await call('get_today')).easy_cap).toEqual({ bpm: 132, from: expect.stringContaining('not agreed') });
+		expect((await call('save_profile', { easy_hr_cap: 141 })).easy_cap).toEqual({ bpm: 141, agreed: true });
+		expect((await call('get_profile')).easy_cap).toEqual({ bpm: 141, agreed: true });
+		const file = exportSchema.parse(JSON.parse(JSON.stringify(exportAll())));
+		await call('save_profile', { easy_hr_cap: null });
+		expect((await call('get_profile')).easy_cap.bpm).toBe(132);
+		importAll(file);
+		expect((await call('get_profile')).easy_cap.bpm).toBe(141);
+	});
 	it('ignores an answer it cannot trust', () => {
 		expect(readZones([])).toBeNull();
 		expect(readZones([{ sport: 'DEFAULT', ...floors, zone3Floor: null }])).toBeNull();

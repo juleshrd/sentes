@@ -143,7 +143,7 @@
 				{#if !s.blocks.length}<Ask label={t('Détailler cette séance')} text={t('Détaille ma séance Sentes « {title} » bloc par bloc, avec les allures ou la fréquence cardiaque.', { title: what })} />{/if}
 			</div>
 		{/if}
-		{#if s.zones}<div class="stack" style="--o: 4"><Zones zones={s.zones} easy={s.easy_share} bounds={data.bounds} /></div>{/if}
+		{#if s.zones}<div class="stack" style="--o: 4"><Zones zones={s.zones} easy={s.easy} bounds={data.bounds} /></div>{/if}
 	</div>
 </div>
 

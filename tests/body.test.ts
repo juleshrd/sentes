@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, daysBetween, isDate, weekStart } from '#lib/dates.js';
-import { easyShare } from '#lib/server/effort.js';
+import { averageHr, easeOf } from '#lib/server/effort.js';
 import { findClimbs, buildTrack } from '#lib/server/climbs.js';
 import { computeRecovery } from '#lib/server/recovery.js';
 import type { Day } from '#lib/types.js';
@@ -23,9 +23,12 @@ describe('recovery', () => {
 	it('still scores when the resting heart rate is missing', () => expect(computeRecovery(day('2030-01-31', 56, 80, null), month)!.parts).toHaveLength(2));
 });
 
-it('measures how easy a run was', () => {
-	expect(easyShare([{ z1: 300, z2: 500, z3: 200, z4: 0, z5: null }])).toBe(80);
-	expect(easyShare([])).toBeNull();
+it('measures an easy run against the cap', () => {
+	expect(averageHr([{ hr: 130, duration_s: 3000 }, { hr: 150, duration_s: 1000 }, { hr: null, duration_s: 900 }])).toBe(135);
+	expect(averageHr([])).toBeNull();
+	expect(easeOf(140.4, { bpm: 140, agreed: true })).toEqual({ hr: 140, cap: 140, agreed: true, over: false });
+	expect(easeOf(141, { bpm: 140, agreed: false })).toMatchObject({ over: true, agreed: false });
+	expect(easeOf(141, null)).toBeNull();
 });
 
 describe('climbs', () => {

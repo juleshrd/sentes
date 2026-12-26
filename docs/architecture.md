@@ -31,7 +31,7 @@ One SvelteKit app, one SQLite file, one container. The MCP server and its OAuth 
 
 - **Recovery**: overnight HRV (40%), sleep score (35%) and resting heart rate (25%), compared with the runner's previous 30 days. An average night gives about 65.
 - **Carb step**: 10 g/h more after a successful test, same step while the stomach score is under 6 out of 10.
-- **Easy endurance**: share of time spent in zones 1 and 2.
+- **Easy endurance**: average heart rate of the run against one cap (`easyCap` in `effort.ts`): the one agreed with the assistant (`save_profile`, `easy_hr_cap`), else the top of zone 2 in the watch. The app only says to slow down once a cap was agreed.
 
 ## Sync
 

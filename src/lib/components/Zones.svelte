@@ -1,14 +1,15 @@
 <script lang="ts">
 	import { t } from '#lib/i18n/index.js';
-	import { clock, percent } from '#lib/format.js';
+	import { clock } from '#lib/format.js';
+	import type { Ease } from '#lib/server/effort.js';
 	/** `bounds` are the limits of each zone in bpm, once the watch has given them. */
-	let { zones, easy = null, bounds = null }: { zones: number[]; easy?: number | null; bounds?: { from: number; to: number | null }[] | null } = $props();
+	let { zones, easy = null, bounds = null }: { zones: number[]; easy?: Ease | null; bounds?: { from: number; to: number | null }[] | null } = $props();
 	const total = $derived(zones.reduce((a, b) => a + b, 0));
 	const COLORS = ['var(--field)', 'color-mix(in srgb, var(--rec) 55%, var(--card))', 'var(--rec)', 'var(--effort)', 'color-mix(in srgb, var(--effort) 75%, #900)'];
 </script>
 
 <section class="card">
-	<div class="head"><h2>{t('Zones cardiaques')}</h2><span>{[bounds ? t('en bpm') : '', easy !== null ? t('{share} en facile', { share: percent(easy) }) : ''].filter(Boolean).join(', ')}</span></div>
+	<div class="head"><h2>{t('Zones cardiaques')}</h2><span>{[bounds ? t('en bpm') : '', easy ? t('{n} de moyenne', { n: easy.hr }) : ''].filter(Boolean).join(', ')}</span></div>
 	<div class={['zones', { bpm: bounds }]}>
 		{#each zones as seconds, i (i)}
 			<div>
@@ -18,10 +19,11 @@
 			</div>
 		{/each}
 	</div>
-	{#if easy !== null}
+	{#if easy}
 		<p class="small muted">
-			{#if easy >= 80}{t('Endurance bien tenue : l’essentiel du temps en zones 1 et 2.')}
-			{:else}{t('Pour de l’endurance, vise environ 80 % du temps en zones 1 et 2. Si tu parlais sans effort à cette fréquence, tes zones sont peut-être à recaler dans ta montre.')}{/if}
+			{#if !easy.over}{t('{hr} bpm de moyenne, sous ton repère facile à {cap}.', { hr: easy.hr, cap: easy.cap })}
+			{:else if easy.agreed}{t('{hr} bpm de moyenne, pour un plafond facile à {cap}. La prochaine, ralentis.', { hr: easy.hr, cap: easy.cap })}
+			{:else}{t('{hr} bpm de moyenne, au-dessus de la zone 2 de ta montre ({cap}). Tu parlais sans effort ? Garde ton allure et choisis ton plafond avec ton assistant.', { hr: easy.hr, cap: easy.cap })}{/if}
 		</p>
 	{/if}
 </section>

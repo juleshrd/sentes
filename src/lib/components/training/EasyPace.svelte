@@ -102,7 +102,7 @@
 			/>
 			<Legend tone="rec" items={[{ shade: 0, label: t('Sous {n} bpm', { n: ceiling }) }, { shade: 2, label: t('Au-dessus') }]} />
 		{/if}
-		<p class="small muted">{t('Fréquence moyenne de chaque footing. {n} bpm est le haut de la zone 2 réglée dans ta montre.', { n: ceiling })}{#if under < easy.total / 2}{' '}{t('Si tu parles sans effort sur ces sorties, tes zones sont peut-être mal réglées dans la montre : vérifie avant de ralentir.')}{/if}</p>
+		<p class="small muted">{#if easy.agreed}{t('Fréquence moyenne de chaque footing. {n} bpm est le plafond choisi avec ton assistant.', { n: ceiling })}{:else}{t('Fréquence moyenne de chaque footing. {n} bpm est le haut de la zone 2 réglée dans ta montre.', { n: ceiling })}{' '}{t('Si tu parles sans effort au-dessus, choisis ton propre plafond avec ton assistant.')}{/if}</p>
 	</section>
 	{#if easy.worst.length}
 		<section class="card">

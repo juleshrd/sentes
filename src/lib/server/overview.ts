@@ -2,7 +2,7 @@
 import { addDays, daysBetween, weekStart } from '../dates.js';
 import type { Activity, Day, Fuel, Session } from '../types.js';
 import { all } from './db.js';
-import { easyShare, isEasyType, zoneTimes } from './effort.js';
+import { averageHr, easeOf, easyCap, isEasyType, zoneTimes, type Ease } from './effort.js';
 import { listIssues } from './issues.js';
 import { daysBetweenDates, recoveryOn } from './recovery.js';
 import { listRaces } from './races.js';
@@ -18,7 +18,8 @@ export const knownSteps = (day: Day) => day.steps_manual ?? (wasWorn(day) && !da
 export interface SessionView extends Session {
 	activities: Activity[];
 	zones: number[] | null;
-	easy_share: number | null;
+	/** Easy sessions only. */
+	easy: Ease | null;
 	planned_gh: number | null;
 }
 
@@ -33,6 +34,7 @@ export function viewSessions(from: string, to: string) {
 		from, to
 	);
 	const planned = new Map(targets.map((f) => [f.session_id, f.planned_gh]));
+	const cap = easyCap();
 	const used = new Set<string>();
 	const views = sessions.map((s): SessionView => {
 		const matched = matchActivities(s, sessionsByDay.get(s.date)!, activitiesByDay.get(s.date) ?? []);
@@ -42,7 +44,7 @@ export function viewSessions(from: string, to: string) {
 			...s,
 			activities: matched,
 			zones: zoneTimes(matched),
-			easy_share: isEasyType(s.type) ? easyShare(runs) : null,
+			easy: isEasyType(s.type) ? easeOf(averageHr(runs), cap) : null,
 			planned_gh: planned.get(s.id) ?? null
 		};
 	});

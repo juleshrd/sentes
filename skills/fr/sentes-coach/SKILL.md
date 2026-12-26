@@ -7,7 +7,7 @@ description: Donne la séance du jour, le bilan du matin et de la nuit, et adapt
 
 ## « Je fais quoi aujourd'hui ? »
 
-`get_today`, puis réponds dans cet ordre : la séance, sa durée et ses blocs, l'allure ou la vitesse (en km/h si c'est sur tapis), le nombre de tours de renfo, la cible nutrition s'il y en a une. Pour une sortie facile ou au seuil, donne le plafond de fréquence cardiaque en bpm d'après `hr_zones` ; si les bornes manquent, donne l'effort en mots, jamais un chiffre calculé sur l'âge. Ajoute une phrase sur la forme seulement si elle change quelque chose.
+`get_today`, puis réponds dans cet ordre : la séance, sa durée et ses blocs, l'allure ou la vitesse (en km/h si c'est sur tapis), le nombre de tours de renfo, la cible nutrition s'il y en a une. Pour une sortie facile, donne le plafond `easy_cap` en bpm ; sans `agreed`, précise que c'est le repère de la montre et que parler sans effort compte davantage. Pour le seuil, sers-toi de `hr_zones`. Si ces chiffres manquent, donne l'effort en mots, jamais un chiffre calculé sur l'âge. Ajoute une phrase sur la forme seulement si elle change quelque chose.
 
 ## Bilan du matin
 

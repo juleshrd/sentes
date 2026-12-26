@@ -7,6 +7,7 @@ import { FACT_KINDS, ISSUE_KINDS, PRODUCT_KINDS, type Day, type Track } from '..
 import { listCompanions } from './companions.js';
 import { circuitSchema, deleteCircuit, listCircuits, saveCircuit } from './circuits.js';
 import { setSetting, transaction, upsert } from './db.js';
+import { easyCap, saveEasyCap } from './effort.js';
 import { syncNow, syncStatus } from './watch/sync.js';
 import { closeIssue, listIssues, logIssue, openIssue, reopenIssue } from './issues.js';
 import { bestRate, deleteProduct, fuelGoal, fuelsBetween, fuelTests, getFuel, nextLevel, productRecords, saveFuel, saveProduct } from './nutrition.js';
@@ -38,7 +39,7 @@ Rules:
 - What the runner entered wins over what you infer. log_session keeps earlier values and lists them in "kept"; set overwrite only when they ask for a correction.
 - When logging a debrief, save one or two personal sentences in log_session.coach for the runner to read in Sentes. For training, relate a measured change to similar sessions or the plan. For a race, connect one recorded moment to what the runner told you. Leave out comparisons when evidence is missing.
 - The watch fills in sleep, steps, pace, heart rate and distance. Do not copy these into text fields.
-- Give heart-rate caps from hr_zones, in bpm. Never work zones out from age.
+- The cap of an easy run is easy_cap, an average in bpm, the same one the app shows. When easy_cap.agreed is missing it is only the watch's zone 2: never tell the runner to slow down on its word alone, settle the cap with them first (sentes-seance skill). Other limits come from hr_zones. Never work them out from age.
 - A field missing from an answer is empty or unknown.
 - Pain and illness go in log_issue. Food and drink taken during a session go in "fuel".
 - You are not a doctor. Send the runner to one for lasting pain or anything alarming.
@@ -75,6 +76,10 @@ const describeReview = (date: string) => {
 	const review = getWeekReview(date);
 	return review && { text: review.text, adjust: review.adjust, by: review.author };
 };
+const describeCap = () => {
+	const cap = easyCap();
+	return cap ? { bpm: cap.bpm, ...(cap.agreed ? { agreed: true } : { from: 'watch zone 2, not agreed with the runner yet' }) } : 'Unknown: agree on one with the runner.';
+};
 const checkRange = ({ from, to }: z.infer<typeof range>, max: number) => {
 	if (to < from) throw new PlanError('"to" is before "from".');
 	if (daysBetween(from, to) > max) throw new PlanError(`Ask for ${max} days at most.`);
@@ -106,7 +111,7 @@ function build(author: string): McpServer {
 
 	tool('get_today', {
 		title: t('Journée'),
-		description: 'The day at a glance: planned sessions and what the watch recorded, last night, wake-up target, heart-rate zones in bpm, recovery score, week so far, last week next to the four before (last_week: missed sessions, average rating, sleep, HRV, and its review once written), open issues, what the last weeks say (signals), next races, recent sessions without a rating, who the runner trains with and how often (companions), date and author of the latest morning word (last_brief), current version of each skill (skills). Asks the watch account for anything new first, so call it again when the runner has just finished. Call this first.',
+		description: 'The day at a glance: planned sessions and what the watch recorded, last night, wake-up target, heart-rate zones in bpm, cap of easy runs (easy_cap), recovery score, week so far, last week next to the four before (last_week: missed sessions, average rating, sleep, HRV, and its review once written), open issues, what the last weeks say (signals), next races, recent sessions without a rating, who the runner trains with and how often (companions), date and author of the latest morning word (last_brief), current version of each skill (skills). Asks the watch account for anything new first, so call it again when the runner has just finished. Call this first.',
 		annotations: READ,
 		input: z.object({ date: dateSchema.optional().describe('Defaults to the day the runner is living, in their time zone: past midnight it is still the day before until they sleep, 4 a.m. at the latest') })
 	}, async ({ date: asked }) => {
@@ -126,6 +131,7 @@ function build(author: string): McpServer {
 			last_week: { ...weekReport(addDays(date, -7), date), review: describeReview(addDays(date, -7)) },
 			wake_target: { today: wakeTarget(date), tomorrow: wakeTarget(addDays(date, 1)) },
 			hr_zones: describeZones(),
+			easy_cap: describeCap(),
 			tomorrow: viewSessions(addDays(date, 1), addDays(date, 1)).sessions,
 			races: races.slice(0, 3),
 			pending_proposals: pendingProposals().map(({ id, summary, changes }) => ({ id, summary, changes: changes.length })),
@@ -138,7 +144,7 @@ function build(author: string): McpServer {
 
 	tool('get_plan', {
 		title: t('Plan'),
-		description: 'Planned and done sessions between two dates, with their blocks, nutrition target, feedback, original version when adapted, and matching recordings. Each week comes with its totals, average rating, sleep, HRV and resting heart rate, and its review. 70 days at most.',
+		description: 'Planned and done sessions between two dates, with their blocks, nutrition target, feedback, original version when adapted, and matching recordings. easy: average heart rate of an easy session against easy_cap. Each week comes with its totals, average rating, sleep, HRV and resting heart rate, and its review. 70 days at most.',
 		annotations: READ, input: range
 	}, (input) => {
 		checkRange(input, 70);
@@ -416,11 +422,11 @@ function build(author: string): McpServer {
 	}, ({ name }) => ({ deleted: deleteCircuit(name) }));
 
 	tool('get_profile', {
-		title: t('Profil'), description: 'Who the runner is: past injuries, equipment, terrain, availability, tastes, open issues, heart-rate zones in bpm, wake-up targets, and their guide notes. Read it before planning anything.',
+		title: t('Profil'), description: 'Who the runner is: past injuries, equipment, terrain, availability, tastes, open issues, heart-rate zones in bpm, cap of easy runs, wake-up targets, and their guide notes. Read it before planning anything.',
 		annotations: READ, input: z.object({})
 	}, () => {
 		const known = constraints();
-		return { ...known, ...(!known.facts.length && { next: 'Nothing is known yet: follow the sentes-demarrage skill.' }), fuel_goal_gh: fuelGoal(), hr_zones: describeZones(),
+		return { ...known, ...(!known.facts.length && { next: 'Nothing is known yet: follow the sentes-demarrage skill.' }), fuel_goal_gh: fuelGoal(), hr_zones: describeZones(), easy_cap: describeCap(),
 			wake_targets: listWakeSteps().map(({ start, wake, weekend }) => ({ from: start, wake: wake ?? 'none', weekend })),
 			guides: listGuides()
 		};
@@ -449,11 +455,12 @@ function build(author: string): McpServer {
 
 	tool('save_profile', {
 		title: t('Mettre à jour le profil'),
-		description: 'Replaces the free-text summary of the runner, sets the carbohydrate goal, the time they aim to get up, or saves a guide note such as what each pace means. Lasting facts go through remember instead.',
+		description: 'Replaces the free-text summary of the runner, sets the carbohydrate goal, the heart-rate cap of easy runs, the time they aim to get up, or saves a guide note such as what each pace means. Lasting facts go through remember instead.',
 		annotations: WRITE,
 		input: z.object({
 			profile: z.string().trim().min(1).max(6000).optional().describe('The whole profile, in short lines'),
 			fuel_goal_gh: z.number().min(20).max(150).optional(),
+			easy_hr_cap: z.number().int().min(80).max(200).nullable().optional().describe('Average bpm not to pass on easy runs, used everywhere in the app. Only a figure the runner agreed to. null goes back to zone 2 of the watch.'),
 			wake_targets: z.array(z.object({
 				from: dateSchema.describe('First day of this step. It lasts until the next one.'),
 				wake: timeSchema.nullable().describe('null for a pause, e.g. holidays'),
@@ -461,12 +468,13 @@ function build(author: string): McpServer {
 			})).min(1).max(60).optional().describe('Agreed with the runner. Send every step from the first one that changes: later ones already saved are replaced, earlier ones stay.'),
 			guide: z.object({ title: z.string().trim().min(1).max(120), body: z.string().trim().min(1).max(4000) }).optional()
 		})
-	}, ({ profile, fuel_goal_gh, wake_targets, guide }) => {
+	}, ({ profile, fuel_goal_gh, easy_hr_cap, wake_targets, guide }) => {
 		if (wake_targets) saveWakeSteps(wake_targets.map(({ from, ...step }) => ({ start: from, ...step })));
 		if (profile) setSetting('profile', profile);
 		if (fuel_goal_gh) setSetting('fuel_goal', String(fuel_goal_gh));
+		if (easy_hr_cap !== undefined) saveEasyCap(easy_hr_cap);
 		if (guide) saveGuide(guide.title, guide.body);
-		return { saved: true };
+		return { saved: true, ...(easy_hr_cap !== undefined && { easy_cap: describeCap() }) };
 	});
 
 	tool('read_skill', {

@@ -2,7 +2,7 @@ import { addDays, weekStart } from '../../dates.js';
 import { duration, exact, num, percent } from '../../format.js';
 import { t, tn, type Message } from '../../i18n/index.js';
 import type { Fact, FactKind } from '../../rewards.js';
-import { EASY_TARGET, isEasyType } from '../effort.js';
+import { isEasyType } from '../effort.js';
 import { GUT_OK } from '../nutrition.js';
 import { isDone, type Entry } from './entry.js';
 
@@ -89,17 +89,14 @@ function runFacts(entry: Entry, before: Entry[]): Fact[] {
 		}
 	}
 
-	const share = entry.easy_share;
-	if (entry.type && isEasyType(entry.type) && share !== null) {
-		const recent = known(sameType.map((e) => e.easy_share)).slice(-4);
-		if (share >= EASY_TARGET) {
-			const detail = recent.length >= 3 && share > Math.round(mean(recent))
-				? t('Contre {share} en moyenne sur tes {n} dernières séances de ce type.', { share: percent(Math.round(mean(recent))), n: recent.length })
-				: t('Tu as tenu ton objectif d’endurance facile.');
-			facts.push({ kind: 'easy', value: percent(share), title: t('Du temps en zones 1 et 2'), detail });
-		} else if (recent.length >= 3 && share - mean(recent) >= 10) {
-			facts.push({ kind: 'easier', value: percent(share), title: t('Du temps en zones 1 et 2'), detail: t('Contre {share} sur tes {n} dernières.', { share: percent(Math.round(mean(recent))), n: recent.length }) });
-		}
+	const { easy } = entry;
+	if (easy) {
+		const recent = known(sameType.map((e) => e.easy?.hr ?? null)).slice(-4);
+		const lower = recent.length >= 3 ? Math.round(mean(recent)) - easy.hr : 0;
+		const compared = () => t('Contre {hr} bpm en moyenne sur tes {n} dernières séances de ce type.', { hr: Math.round(mean(recent)), n: recent.length });
+		if (!easy.over) {
+			facts.push({ kind: 'easy', value: `${easy.hr} bpm`, title: t('De moyenne, vraiment facile'), detail: lower >= 3 ? compared() : t('Ton repère facile : {n} bpm.', { n: easy.cap }) });
+		} else if (lower >= 5) facts.push({ kind: 'easier', value: `${easy.hr} bpm`, title: t('De moyenne, plus facile'), detail: compared() });
 	}
 
 	if (withinPlan(entry) && gain >= 50) {
@@ -169,8 +166,12 @@ export function pickFacts(entry: Entry, earlier: Entry[], lastKinds: FactKind[] 
 }
 
 export function pickTip(entry: Entry): string | null {
-	if (entry.type === 'EF' && entry.easy_share !== null && entry.easy_share < 50) {
-		return t('Cœur un peu haut pour une endurance : {share} en Z1 et Z2. La prochaine, ralentis.', { share: percent(entry.easy_share) });
+	if (entry.type === 'EF' && entry.easy?.over) {
+		const { hr, cap, agreed } = entry.easy;
+		// Nobody checked the watch's limit with the runner: it is no reason to slow down.
+		return agreed
+			? t('{hr} bpm de moyenne, pour un plafond facile à {cap}. La prochaine, ralentis.', { hr, cap })
+			: t('{hr} bpm de moyenne, au-dessus de la zone 2 de ta montre ({cap}). Tu parlais sans effort ? Garde ton allure et choisis ton plafond avec ton assistant.', { hr, cap });
 	}
 	if (entry.minutes !== null && entry.planned_min && entry.minutes > entry.planned_min * OVERSHOOT) {
 		return t('La séance a dépassé la durée prévue ({time}). Garde de la marge pour la suite de la semaine.', { time: time(entry.planned_min) });

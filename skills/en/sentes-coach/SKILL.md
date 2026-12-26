@@ -7,7 +7,7 @@ description: Gives the session of the day, the morning and sleep check-in, and a
 
 ## “What am I doing today?”
 
-`get_today`, then answer in this order: the session, its length and blocks, the pace or speed (in km/h on a treadmill), the number of strength rounds, the fuelling target if there is one. For an easy or threshold run, give the heart-rate cap in bpm from `hr_zones`; if the limits are missing, describe the effort in words, never with a number worked out from age. Add a sentence on form only if it changes something.
+`get_today`, then answer in this order: the session, its length and blocks, the pace or speed (in km/h on a treadmill), the number of strength rounds, the fuelling target if there is one. For an easy run, give the `easy_cap` in bpm; without `agreed`, say that it is the watch's limit and that talking without effort matters more. For threshold, use `hr_zones`. If these figures are missing, describe the effort in words, never with a number worked out from age. Add a sentence on form only if it changes something.
 
 ## Morning check-in
 

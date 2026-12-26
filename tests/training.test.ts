@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDays } from '#lib/dates.js';
 import { saveCircuit } from '#lib/server/circuits.js';
 import { resetForTests, run } from '#lib/server/db.js';
+import { saveEasyCap } from '#lib/server/effort.js';
+import { viewSessions } from '#lib/server/overview.js';
 import { fitness, openMeasure } from '#lib/server/fitness.js';
 import { addSession } from '#lib/server/plan.js';
 import { saveActivity } from '#lib/server/watch/sync.js';
@@ -93,6 +95,19 @@ describe('easy pace', () => {
 	it('gives a slower pace to the same speed at a higher heart rate', () => {
 		for (const back of [2, 6, 9]) outing(addDays(TODAY, -back), { hr: 155, hr_max: 165 });
 		expect(easyRuns().line.at(-1)!.pace).toBeCloseTo(400 * (105 / 95));
+	});
+	it('uses the cap agreed with the runner everywhere, in place of the watch', () => {
+		const id = addSession({ date: addDays(TODAY, -2), type: 'EF', title: 'Footing', planned_min: 60 });
+		for (const back of [2, 6, 9]) outing(addDays(TODAY, -back), { hr: 148 });
+		const session = () => viewSessions(addDays(TODAY, -2), addDays(TODAY, -2)).sessions.find((s) => s.id === id)!.easy;
+		expect(easyRuns()).toMatchObject({ ceiling: 145, agreed: false, over: 3 });
+		expect(session()).toMatchObject({ hr: 148, cap: 145, agreed: false, over: true });
+		saveEasyCap(150);
+		expect(easyRuns()).toMatchObject({ at: 150, ceiling: 150, agreed: true, over: 0 });
+		expect(easyRuns().line.at(-1)!.pace).toBeCloseTo(400 * (98 / 100));
+		expect(session()).toMatchObject({ cap: 150, agreed: true, over: false });
+		saveEasyCap(null);
+		expect(easyRuns()).toMatchObject({ ceiling: 145, agreed: false });
 	});
 	it('leaves out the treadmill, hills, short runs and hard efforts', () => {
 		outing(addDays(TODAY, -2), { sport: 'treadmill_running' });

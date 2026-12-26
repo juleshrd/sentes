@@ -3,6 +3,7 @@ import * as z from 'zod';
 import { FACT_KINDS, ISSUE_KINDS, PRODUCT_KINDS } from '../types.js';
 import { circuitSchema, listCircuits, saveCircuit } from './circuits.js';
 import { all, get, getSetting, run, setSetting, transaction, upsert } from './db.js';
+import { saveEasyCap } from './effort.js';
 import { closeIssue, listIssues, logIssue, openIssue } from './issues.js';
 import { fuelsBetween, listProducts, saveFuel, saveProduct, type ProductInput } from './nutrition.js';
 import { addSession, blockSchema, dateSchema, refill, saveWeek, sessionSchema, timeSchema, weekSchema } from './plan.js';
@@ -43,6 +44,7 @@ export const exportSchema = z.object({
 	sentes: z.literal(1),
 	profile: z.string().max(8000).nullish(),
 	fuel_goal: z.number().nullish(),
+	easy_hr: z.number().nullish(),
 	wake_steps: z.array(z.object({ start: dateSchema, wake: timeSchema.nullish(), weekend: timeSchema.nullish() })).optional(),
 	days: z.array(z.object({
 		date: dateSchema, nap_min: z.number().int().nullish(), steps_manual: z.number().int().nullish(), worn_part: z.union([z.literal(0), z.literal(1)]).nullish()
@@ -76,6 +78,7 @@ export function exportAll() {
 		sentes: 1 as const,
 		profile: getSetting('profile'),
 		fuel_goal: getSetting('fuel_goal') === undefined ? undefined : Number(getSetting('fuel_goal')),
+		easy_hr: getSetting('easy_hr') ? Number(getSetting('easy_hr')) : undefined,
 		wake_steps: listWakeSteps().map(without),
 		days: all<object>(
 			`select date, nap_min, steps_manual, worn_part from day
@@ -105,6 +108,7 @@ export function importAll(data: Export) {
 		for (const table of ['fuel', 'session', 'week', 'race', 'product', 'circuit', 'issue', 'guide', 'fact', 'proposal']) run(`delete from ${table}`);
 		if (data.profile) setSetting('profile', data.profile);
 		if (data.fuel_goal) setSetting('fuel_goal', String(data.fuel_goal));
+		if (data.easy_hr) saveEasyCap(data.easy_hr);
 		if (data.wake_steps) {
 			run('delete from wake_step');
 			saveWakeSteps(data.wake_steps);

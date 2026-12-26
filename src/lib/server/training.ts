@@ -5,11 +5,11 @@ import { TRAINING_VIEWS, type Span, type View } from '../history.js';
 import type { Activity } from '../types.js';
 import { getCircuit } from './circuits.js';
 import { all, get } from './db.js';
-import { isEasyType } from './effort.js';
+import { easyCap, isEasyType } from './effort.js';
 import { readPeriod } from './history.js';
 import { type SessionView, viewSessions } from './overview.js';
 import { isRun, isStrength, sessionsBetween } from './sessions.js';
-import { heartZones, zoneBounds } from './zones.js';
+import { heartZones } from './zones.js';
 
 const PERIOD = 28;
 /** Weeks of the plan shown after the current one. */
@@ -85,7 +85,7 @@ export function longRuns(date: string) {
 	};
 }
 
-/** The effort the pace is brought back to, as a share of the heart-rate reserve. */
+/** The usual easy effort, as a share of the heart-rate reserve. Runs are compared around it. */
 const EASY_EFFORT = 0.62;
 /** Too far from that effort, the correction would weigh more than the run itself. */
 const MAX_GAP = 0.13;
@@ -112,7 +112,7 @@ const median = (values: number[]) => {
 	return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 };
 
-/** Seconds per kilometre at one and the same heart rate, and how each easy run sits against the ceiling of zone 2. */
+/** Seconds per kilometre at one and the same heart rate, and how each easy run sits against the cap. */
 export function easyHistory(params: URLSearchParams) {
 	const { buckets, end, period: { previous: _, ...period } } = open(params);
 	const { view, span } = period;
@@ -121,11 +121,14 @@ export function easyHistory(params: URLSearchParams) {
 	const max = zones?.max ?? get<{ hr: number | null }>("select max(hr_max) hr from activity where sport like '%running'")!.hr;
 	const rest = zones?.resting ?? get<{ hr: number | null }>('select avg(rhr) hr from (select rhr from day where rhr is not null order by date desc limit 30)')!.hr;
 	const found = easyRuns(views);
-	const at = max && rest && max > rest ? Math.round((rest + EASY_EFFORT * (max - rest)) / 5) * 5 : null;
+	const cap = easyCap();
+	const usual = max && rest && max > rest ? Math.round((rest + EASY_EFFORT * (max - rest)) / 5) * 5 : null;
+	// The pace is told at the runner's cap, so that the screens only ever show one figure.
+	const at = usual && (cap && cap.bpm > rest! ? cap.bpm : usual);
 	const runs = at === null ? [] : found.flatMap(({ a }) => {
 		const speed = a.gap_speed ?? a.speed;
 		if (!speed || speed < 1 || a.duration_s < MIN_RUN_S || isIndoor(a.sport) || isHilly(a)) return [];
-		if (Math.abs(a.hr! - at) > MAX_GAP * (max! - rest!)) return [];
+		if (Math.abs(a.hr! - usual!) > MAX_GAP * (max! - rest!)) return [];
 		return [{ date: a.date, pace: (1000 / speed) * ((a.hr! - rest!) / (at - rest!)) }];
 	});
 	const step = STEPS[view] ?? STEP;
@@ -134,7 +137,7 @@ export function easyHistory(params: URLSearchParams) {
 		const recent = within(runs, addDays(day, 1 - PERIOD), day);
 		return recent.length >= MIN_RUNS ? [{ date: day, pace: median(recent.map((r) => r.pace)) }] : [];
 	});
-	const ceiling = zones && zoneBounds(zones)[1].to;
+	const ceiling = cap?.bpm ?? null;
 	const easy = found.filter(({ a }) => a.date >= span.from).map(({ a, session }) => ({
 		href: session ? `/seance/${session.id}` : `/activite/${a.id}`, date: a.date, hr: Math.round(a.hr!),
 		title: session?.title ?? a.name, note: session?.feeling ?? null
@@ -142,7 +145,7 @@ export function easyHistory(params: URLSearchParams) {
 	const over = ceiling === null ? [] : easy.filter((r) => r.hr > ceiling);
 	return {
 		...period, end, at, line, // Years of single runs would only make a blur.
-		runs: view === 'tout' ? [] : runs.filter((r) => r.date >= span.from), ceiling, total: easy.length, over: over.length,
+		runs: view === 'tout' ? [] : runs.filter((r) => r.date >= span.from), ceiling, agreed: cap?.agreed ?? false, total: easy.length, over: over.length,
 		// One by one over a month, counted by bar beyond.
 		each: view === 'mois' ? easy.map(({ date, hr }) => ({ date, hr })) : null,
 		bars: buckets.map((b) => {

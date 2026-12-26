@@ -4,7 +4,7 @@ import type { FactKind, Reward, Skill, Streak, WeekCount } from '../../rewards.j
 import type { Total } from '../../share/figures.js';
 import type { Activity, Session, Track } from '../../types.js';
 import { all, get, run } from '../db.js';
-import { easyShare } from '../effort.js';
+import { averageHr } from '../effort.js';
 import { syncStatus } from '../watch/sync.js';
 import { listIssues } from '../issues.js';
 import { fuelTests } from '../nutrition.js';
@@ -24,12 +24,6 @@ const PROFILE_POINTS = 60;
 
 interface RecordedEntry extends Entry { session: Session | null; activities: Activity[] }
 interface Source { entries: RecordedEntry[]; pauses: Pause[] }
-
-function heartRate(activities: Activity[]): number | null {
-	const measured = activities.filter((a) => a.hr !== null);
-	const seconds = measured.reduce((total, a) => total + a.duration_s, 0);
-	return seconds ? measured.reduce((total, a) => total + a.hr! * a.duration_s, 0) / seconds : null;
-}
 
 /** The whole plan, with what was done outside it. */
 function readEntries(date: string): Source {
@@ -51,7 +45,7 @@ function readEntries(date: string): Source {
 			key, date: s.date, at: s.activities[0]?.start ?? `${s.date} 12:0${s.position}`,
 			type: s.type, strength: s.type === 'Renfo', planned_min: s.planned_min,
 			done: Boolean(s.done), minutes: s.actual_min, km: s.km, gain_m: s.gain_m,
-			hr: heartRate(runs.length ? runs : s.activities), easy_share: s.easy_share,
+			hr: averageHr(runs.length ? runs : s.activities), easy: s.easy,
 			indoor: runs.some((a) => /treadmill|indoor/.test(a.sport)), fuel: fuels.get(s.id) ?? null,
 			goals: goalsOf(s, fuels.get(s.id) ?? null)
 		});
@@ -62,7 +56,7 @@ function readEntries(date: string): Source {
 			session: null, activities: [a],
 			key, date: a.date, at: a.start, type: null, strength: isStrength(a.sport), planned_min: null,
 			done: true, minutes: Math.round(a.duration_s / 60), km: isRun(a.sport) && a.distance_m ? a.distance_m / 1000 : null,
-			gain_m: isRun(a.sport) ? a.gain_m : null, hr: a.hr, easy_share: isRun(a.sport) ? easyShare([a]) : null,
+			gain_m: isRun(a.sport) ? a.gain_m : null, hr: a.hr, easy: null,
 			indoor: /treadmill|indoor/.test(a.sport), fuel: null, goals: []
 		});
 	}

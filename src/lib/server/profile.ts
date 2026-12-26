@@ -2,10 +2,8 @@
 import { addDays, today } from '../dates.js';
 import type { Fact } from '../types.js';
 import { all, get, getSetting, run } from './db.js';
-import { easyShare, isEasyType } from './effort.js';
 import { listIssues } from './issues.js';
 import { viewSessions } from './overview.js';
-import { isRun } from './sessions.js';
 
 export const listFacts = () => all<Fact>('select * from fact order by kind, id');
 export const forget = (id: number) => run('delete from fact where id = ?', id).changes > 0;
@@ -37,8 +35,10 @@ export function signals(date: string) {
 	const recent = training.filter((s) => s.date >= recentFrom);
 	const before = training.filter((s) => s.date < recentFrom);
 	const rating = (list: typeof training) => mean(list.flatMap((s) => s.rating ?? []));
-	const easy = (list: typeof training) =>
-		easyShare(list.filter((s) => isEasyType(s.type)).flatMap((s) => s.activities).filter((a) => isRun(a.sport)));
+	const easy = (list: typeof training) => {
+		const runs = list.flatMap((s) => s.easy ?? []);
+		return runs.length ? { runs: runs.length, over_cap: runs.filter((r) => r.over).length, hr: mean(runs.map((r) => r.hr)) } : null;
+	};
 	const rounds = recent.flatMap((s) => s.blocks).filter((b) => b.kind === 'strength' && b.reps && b.done_reps !== undefined);
 	return {
 		period: { recent: [recentFrom, date], before: [addDays(date, -41), addDays(recentFrom, -1)] },
@@ -48,7 +48,7 @@ export function signals(date: string) {
 		),
 		low_ratings: recent.filter((s) => s.rating !== null && s.rating <= 6).map(({ date, title, rating, feeling }) => ({ date, title, rating, feeling })),
 		missed: recent.filter((s) => !s.done && s.date < date).map(({ date, title, type }) => ({ date, title, type })),
-		easy_share: { recent: easy(recent), before: easy(before) },
+		easy_runs: { recent: easy(recent), before: easy(before) },
 		strength_rounds: rounds.length ? { planned: rounds.reduce((n, b) => n + b.reps!, 0), done: rounds.reduce((n, b) => n + b.done_reps!, 0) } : null
 	};
 }

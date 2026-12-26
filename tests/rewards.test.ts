@@ -1,3 +1,4 @@
+import { easeOf } from '#lib/server/effort.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDays } from '#lib/dates.js';
 import { resetForTests } from '#lib/server/db.js';
@@ -16,6 +17,8 @@ import { fillFromActivities, getSession, logFeedback } from '#lib/server/session
 import type { Block, SessionType } from '#lib/types.js';
 import { activity } from './helpers.js';
 
+const CAP = { bpm: 140, agreed: true };
+
 const MONDAY = '2027-01-04';
 const on = (offset: number) => addDays(MONDAY, offset);
 const WEEK: SessionType[] = ['Repos', 'EF', 'Renfo', 'EF', 'Repos', 'Sortie longue', 'EF'];
@@ -23,7 +26,7 @@ const WEEK: SessionType[] = ['Repos', 'EF', 'Renfo', 'EF', 'Repos', 'Sortie long
 const entry = (date: string, type: SessionType | null, over: Partial<Entry> = {}): Entry => ({
 	key: `s${date}${type}`, date, at: `${date} 08:00`, type, strength: type === 'Renfo', planned_min: type && type !== 'Repos' ? 40 : null,
 	done: type !== 'Repos', minutes: type === 'Repos' ? null : 40, km: type === 'Renfo' || type === 'Repos' ? null : 6, gain_m: null, hr: null,
-	easy_share: null, indoor: false, fuel: null, goals: [], ...over
+	easy: null, indoor: false, fuel: null, goals: [], ...over
 });
 /** Every session done, except on the given days. */
 const season = (weeks: number, missed: number[] = []) =>
@@ -141,12 +144,16 @@ describe('facts', () => {
 		expect(kinds(entry(later, 'Sortie longue', { fuel: { ...fuel, gut: 5 } }))).not.toContain('fuel');
 	});
 	it('celebrates easy running, and only advises when it was too hard', () => {
-		const easy = entry(later, 'EF', { easy_share: 88 });
+		const easy = entry(later, 'EF', { easy: easeOf(132, CAP) });
 		expect(kinds(easy)[0]).toBe('easy');
 		expect(pickTip(easy)).toBeNull();
-		const hard = entry(later, 'EF', { easy_share: 8 });
+		const hard = entry(later, 'EF', { easy: easeOf(150, CAP) });
 		expect(kinds(hard)).not.toContain('easy');
-		expect(pickTip(hard)).toContain('8\u00a0%');
+		expect(pickTip(hard)).toContain('ralentis');
+		// The watch's own zone 2 is no reason to slow down.
+		const unsure = pickTip(entry(later, 'EF', { easy: easeOf(150, { ...CAP, agreed: false }) }));
+		expect(unsure).toContain('assistant');
+		expect(unsure).not.toContain('ralentis');
 	});
 	it('does not celebrate a record that went far past the plan', () => {
 		expect(kinds(entry(later, 'EF', { minutes: 44, gain_m: 300 }))).toEqual(expect.arrayContaining(['longest', 'climb']));
@@ -155,13 +162,13 @@ describe('facts', () => {
 		expect(beyond).not.toContain('climb');
 	});
 	it('compares easy running only with recent sessions of the same type', () => {
-		const history = [50, 60, 70, 80, 90].map((easy_share, i) => entry(on(i), 'EF', { easy_share }));
-		history.push(entry(on(6), 'Sortie longue', { easy_share: 25 }));
-		const facts = pickFacts(entry(later, 'EF', { easy_share: 85 }), history);
-		expect(facts.find(f => f.kind === 'easy')?.detail).toContain('75\u00a0% en moyenne sur tes 4');
+		const history = [170, 144, 142, 140, 138].map((hr, i) => entry(on(i), 'EF', { easy: easeOf(hr, CAP) }));
+		history.push(entry(on(6), 'Sortie longue', { easy: easeOf(180, CAP) }));
+		const facts = pickFacts(entry(later, 'EF', { easy: easeOf(135, CAP) }), history);
+		expect(facts.find(f => f.kind === 'easy')?.detail).toContain('141 bpm en moyenne sur tes 4');
 	});
 	it('changes from one session to the next', () => {
-		const easy = entry(later, 'EF', { easy_share: 88 });
+		const easy = entry(later, 'EF', { easy: easeOf(132, CAP) });
 		expect(kinds(easy, season(1), ['easy'])[0]).not.toBe('easy');
 	});
 	it('counts weeks of strength work in a row', () => {
