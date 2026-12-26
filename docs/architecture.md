@@ -49,6 +49,8 @@ COROS has no API for individuals, only an MCP server meant for assistants. Its a
 
 A new activity is announced once, except when it belongs to the first import, is older than yesterday, has already been told to the assistant or celebrated, or when the app was opened since it arrived. While the assistant is in use, the message waits up to 15 minutes. The text never holds figures, names or places, since it shows on a locked screen.
 
+When the watch account refuses its key, the sync asks again half an hour later. A second refusal is announced once, between 8:00 and 22:00, and nothing more is said until the watch answers again. A brand that is down or slow is never announced.
+
 The key that identifies the instance to push services is made on first use and stored encrypted in the database.
 
 ## Outside services

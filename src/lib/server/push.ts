@@ -2,7 +2,7 @@
 import {
 	createCipheriv, createECDH, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes, sign, type JsonWebKey
 } from 'node:crypto';
-import { decrypt, encrypt, sha256 } from './crypto.js';
+import { encrypt, sha256, tryDecrypt } from './crypto.js';
 import { all, get, getSetting, run, setSetting, upsert } from './db.js';
 
 /** A phone that stays off longer than this has nothing to learn from the message. */
@@ -23,8 +23,13 @@ const bytes = (text: string) => Buffer.from(text, 'base64url');
 /** What identifies this instance to push services. Made on first use, then kept with the data. */
 function identity() {
 	const sealed = getSetting('push_key');
-	const jwk: JsonWebKey = sealed ? JSON.parse(decrypt(sealed)) : generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'jwk' });
-	if (!sealed) setSetting('push_key', encrypt(JSON.stringify(jwk)));
+	const known = sealed && tryDecrypt(sealed);
+	const jwk: JsonWebKey = known ? JSON.parse(known) : generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'jwk' });
+	if (!known) {
+		// Devices only accept messages signed with the key they were turned on with.
+		if (sealed) run('delete from device');
+		setSetting('push_key', encrypt(JSON.stringify(jwk)));
+	}
 	return {
 		key: createPrivateKey({ key: jwk, format: 'jwk' }),
 		publicKey: Buffer.concat([Buffer.of(4), bytes(jwk.x!), bytes(jwk.y!)]).toString('base64url')

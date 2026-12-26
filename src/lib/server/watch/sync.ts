@@ -4,7 +4,7 @@ import { buildTrack } from '../climbs.js';
 import { coros } from '../coros/source.js';
 import { all, deleteSetting, get, getSetting, run, setSetting, transaction, upsert } from '../db.js';
 import { garmin } from '../garmin/source.js';
-import { announce, sendNotices } from '../notices.js';
+import { accessRefused, accessWorks, announce, sendAccessNotice, sendNotices } from '../notices.js';
 import { hasDevices } from '../push.js';
 import { ROUTE_FROM_M, saveRoute, TRACK_TRIES } from '../routes.js';
 import { activitiesBetween, fillFromActivities, getActivity, isRun } from '../sessions.js';
@@ -33,6 +33,9 @@ const BACKGROUND_MINUTES = 30;
  */
 const LOOK_MINUTES = 5;
 const LOOK_HOURS = [6, 22];
+/** A refusal can be a passing trouble on their side: ask again soon, then leave them alone. */
+const REFUSED_AGAIN_MINUTES = 30;
+const REFUSED_MINUTES = 6 * 60;
 const BACKGROUND_MINUTES_LOOKING = 60;
 const TICK_MS = 30_000;
 const TRACKS_PER_SYNC = 100;
@@ -51,6 +54,7 @@ export function useWatch(brand: Brand) {
 	// Before other brands were supported, every watch was a Garmin one.
 	if ((getSetting('watch') ?? 'garmin') !== brand) PROGRESS.forEach(deleteSetting);
 	setSetting('watch', brand);
+	accessWorks();
 	pausedUntil = pastPausedUntil = 0;
 	void sync();
 }
@@ -59,6 +63,7 @@ export function forgetWatch() {
 	const source = watch();
 	if (!source) return;
 	source.forget();
+	accessWorks();
 	deleteSetting('sync_error');
 	deleteSetting('track_error');
 	deleteSetting('format_error');
@@ -79,6 +84,7 @@ export function sync(): Promise<void> {
 		.then(() => {
 			if (replaced()) return;
 			deleteSetting('sync_error');
+			accessWorks();
 			pausedUntil = 0;
 		})
 		.catch((error: unknown) => {
@@ -98,7 +104,8 @@ const isRefusal = (error: unknown) => error instanceof WatchError && error.isKey
 
 /** No brand says how many requests are too many: when one says no, leave it alone for a while. */
 function pauseAfter(error: unknown) {
-	pausedUntil = Date.now() + (isRefusal(error) ? 6 * 60 : error instanceof WatchError && error.status === 429 ? 30 : 5) * 60_000;
+	const refused = isRefusal(error) && (accessRefused() ? REFUSED_MINUTES : REFUSED_AGAIN_MINUTES);
+	pausedUntil = Date.now() + (refused ? refused : error instanceof WatchError && error.status === 429 ? 30 : 5) * 60_000;
 }
 
 const isStale = (minutes: number) =>
@@ -128,6 +135,7 @@ function tick() {
 	void lookForActivity();
 	void importPast().catch((error) => console.error('[sync]', error));
 	void sendNotices().catch((error) => console.error('[notices]', error));
+	void sendAccessNotice().catch((error) => console.error('[notices]', error));
 }
 
 let lookedAt = 0;
@@ -140,6 +148,7 @@ export async function lookForActivity(now = new Date()) {
 	lookedAt = now.getTime();
 	try {
 		const latest = await source.activities(addDays(today(now), -1), today(now), 5).next();
+		accessWorks();
 		if (!latest.done && latest.value.some((a) => !isKnown(a.id))) await sync();
 	} catch (error) {
 		pauseAfter(error);

@@ -48,6 +48,24 @@ If the database did not change between the two versions, set `SENTES_VERSION` to
 
 3. Set `SENTES_VERSION` to the previous version in `.env`, then `docker compose up -d`.
 
+## Restoring a backup
+
+This puts back the `backup` folder made with the command in the [README](../README.md#update-and-back-up), on the same server or on a new one. On a new one, copy `compose.yaml` and your `.env` first. The version has to be the one that made the backup, or a later one.
+
+```sh
+docker compose stop sentes
+(cd backup && tar c sentes.db*) | docker compose run --rm --no-deps -T sentes sh -c '
+  cd /data && mkdir -p set-aside &&
+  for f in sentes.db*; do [ ! -e "$f" ] || mv "$f" set-aside/; done && tar x'
+docker compose up -d
+```
+
+What was there moves to `/data/set-aside`. Do not use `docker compose cp` to put files back: they would belong to another user, and the app could not write to them.
+
+With another `SENTES_SECRET`, everything is there except the access to your watch and the notifications: connect the watch and turn them on again in the settings.
+
+To try a backup without touching your instance, do the same in another folder, with its own `compose.yaml` on another port and its own project name (`docker compose -p sentes-try`).
+
 ## Skills and tools of your assistant
 
 A skill installed in an assistant is a copy that nobody updates. Each one carries a version, and Sentes gives the current ones at the start of a conversation: an assistant with an outdated copy reads the new text from Sentes and offers to update yours.

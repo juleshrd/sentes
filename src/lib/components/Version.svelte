@@ -4,14 +4,14 @@
 	import Fold from '#lib/components/Fold.svelte';
 	import Copy from '#lib/components/Copy.svelte';
 	import { num } from '#lib/format.js';
-	import { lastLaunch, type Launch } from '#lib/launch.js';
+	import type { Launch } from '#lib/launch.js';
 	import { t } from '#lib/i18n/index.js';
 	import type { VersionStatus } from '#lib/server/version.js';
 	let { status }: { status: VersionStatus } = $props();
 	const COMMAND = 'docker compose pull && docker compose up -d';
 	let launch = $state<Launch | null>(null);
 	onMount(() => {
-		launch = lastLaunch();
+		try { launch = JSON.parse(localStorage.getItem('launch') ?? 'null'); } catch {}
 		if (status.unseen) void fetch('/nouveautes', { method: 'POST' }).catch(() => undefined);
 	});
 </script>

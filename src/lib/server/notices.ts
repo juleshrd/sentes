@@ -3,7 +3,7 @@ import { addDays, today } from '../dates.js';
 import { t } from '../i18n/index.js';
 import { sportLabel, typeLabel } from '../labels.js';
 import type { Activity, Session } from '../types.js';
-import { all, get, run } from './db.js';
+import { all, deleteSetting, get, getSetting, run, setSetting } from './db.js';
 import { connectedClients } from './oauth.js';
 import { hasDevices, sendToAll, type Message } from './push.js';
 import { MIN_MINUTES } from './rewards/entry.js';
@@ -16,6 +16,11 @@ const TALK_MS = 3 * 60_000;
 const LONGEST_WAIT_MS = 15 * 60_000;
 /** A push service that is still down after this has lost the moment. */
 const GIVE_UP_MS = 2 * 3_600_000;
+/** The brand has to refuse twice, this far apart: one refusal alone can be trouble on their side. */
+const REFUSED_FOR_MS = 25 * 60_000;
+/** It can wait for the morning, and for a push service that is down. */
+const ACCESS_HOURS = [8, 22];
+const ACCESS_RETRY_MS = 30 * 60_000;
 
 let appSeenAt = 0;
 let assistantSeenAt = 0;
@@ -82,4 +87,36 @@ export async function sendNotices(now = Date.now()) {
 	} finally {
 		sending = false;
 	}
+}
+
+/** The watch account refused its key. True once it is certain, and not just a passing trouble. */
+export function accessRefused(now = Date.now()): boolean {
+	const since = Number(getSetting('refused_at') ?? 0);
+	if (!since) setSetting('refused_at', String(now));
+	if (!since || now - since < REFUSED_FOR_MS) return false;
+	if (!getSetting('refused_notice')) setSetting('refused_notice', 'due');
+	return true;
+}
+
+/** It answers again, or the runner connected it again: the next refusal will be another story. */
+export function accessWorks() {
+	deleteSetting('refused_at');
+	deleteSetting('refused_notice');
+	accessTriedAt = 0;
+}
+
+let accessTriedAt = 0;
+/** Without it, the figures just stop, and only the app says why. Told once, until the watch answers again. */
+export async function sendAccessNotice(now = new Date()) {
+	const [from, to] = ACCESS_HOURS;
+	if (getSetting('refused_notice') !== 'due' || !hasDevices() || now.getHours() < from || now.getHours() >= to) return;
+	if (now.getTime() - accessTriedAt < ACCESS_RETRY_MS) return;
+	accessTriedAt = now.getTime();
+	const sent = await sendToAll({
+		title: t('Ta montre n’est plus reliée à Sentes'),
+		body: getSetting('watch') === 'coros' ? t('COROS refuse l’accès. Touche pour te reconnecter.') : t('Garmin refuse ta clé, elle a sans doute expiré. Touche pour en mettre une nouvelle.'),
+		path: '/reglages#garmin'
+	});
+	// Fixed while it was being sent: nothing left to remember.
+	if (sent && getSetting('refused_notice')) setSetting('refused_notice', 'sent');
 }

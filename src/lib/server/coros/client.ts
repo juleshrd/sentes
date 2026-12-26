@@ -3,7 +3,7 @@
  * an assistant would (OAuth 2, public client, PKCE) and only calls tools that read.
  * https://github.com/coroslab/COROS-MCP
  */
-import { decrypt, encrypt, safeEqual, sha256, token as randomToken } from '../crypto.js';
+import { encrypt, safeEqual, sha256, token as randomToken, tryDecrypt } from '../crypto.js';
 import { deleteSetting, getSetting, setSetting } from '../db.js';
 import { WatchError } from '../watch/source.js';
 
@@ -27,7 +27,8 @@ interface Access { issuer: string; clientId: string; access: string; refresh: st
 
 function readSealed<T>(key: string): T | undefined {
 	const sealed = getSetting(key);
-	return sealed ? JSON.parse(decrypt(sealed)) : undefined;
+	const text = sealed && tryDecrypt(sealed);
+	return text ? JSON.parse(text) : undefined;
 }
 const seal = (key: string, value: Pending | Access) => setSetting(key, encrypt(JSON.stringify(value)));
 

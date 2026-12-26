@@ -1,10 +1,10 @@
 import { createDecipheriv, createECDH, createPublicKey, hkdfSync, randomBytes, verify } from 'node:crypto';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDays, today } from '#lib/dates.js';
 import { all, getSetting, resetForTests, run } from '#lib/server/db.js';
 import { saveKey } from '#lib/server/garmin/client.js';
-import { lookForActivity, sync } from '#lib/server/watch/sync.js';
-import { announce, appSeen, assistantSeen, messageFor, sendNotices } from '#lib/server/notices.js';
+import { lookForActivity, sync, syncIfStale, syncStatus } from '#lib/server/watch/sync.js';
+import { announce, appSeen, assistantSeen, messageFor, sendAccessNotice, sendNotices } from '#lib/server/notices.js';
 import { addSession } from '#lib/server/plan.js';
 import { hasDevices, publicKey, saveDevice, seal, sendTo } from '#lib/server/push.js';
 import { getActivity } from '#lib/server/sessions.js';
@@ -34,6 +34,8 @@ let received: { headers: Headers; message: ReturnType<typeof unseal> }[];
 let status: number;
 let garmin: { id: number; date: string }[];
 let requests: string[];
+/** What Garmin answers when asked for a token. */
+let keyStatus: number;
 /** Each test starts a day after the last one, so that nothing kept in memory carries over. */
 let clock = new Date(2030, 0, 1, 12).getTime();
 const later = (minutes: number) => vi.setSystemTime(Date.now() + minutes * 60_000);
@@ -42,7 +44,7 @@ beforeEach(() => {
 	vi.useFakeTimers({ toFake: ['Date'] });
 	vi.setSystemTime((clock += 86_400_000));
 	resetForTests();
-	[received, status, garmin, requests] = [[], 201, [], []];
+	[received, status, garmin, requests, keyStatus] = [[], 201, [], [], 200];
 	vi.stubEnv('SENTES_SECRET', 'x'.repeat(40));
 	vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
 		const url = new URL(input);
@@ -50,7 +52,7 @@ beforeEach(() => {
 			received.push({ headers: new Headers(init.headers), message: unseal(Buffer.from(init.body as Uint8Array)) });
 			return new Response(status === 201 ? null : 'no', { status });
 		}
-		if (url.pathname.includes('personal-api-key')) return new Response('token');
+		if (url.pathname.includes('personal-api-key')) return new Response('token', { status: keyStatus });
 		requests.push(url.pathname);
 		if (!url.pathname.includes('activities')) return new Response('');
 		return Response.json(garmin.map(({ id, date }) => ({
@@ -182,4 +184,76 @@ it('tries again when the push service is down', async () => {
 	await sendNotices();
 	await sendNotices();
 	expect(received).toHaveLength(2);
+});
+
+describe('when the watch account refuses its key', () => {
+	/** The clock of the app, for some hours. The token in memory is short-lived, so the key serves again and again. */
+	async function live(hours: number) {
+		for (let i = 0; i < hours * 6; i++) {
+			later(10);
+			syncIfStale(60);
+			if (syncStatus().syncing) await sync();
+			await sendAccessNotice();
+		}
+	}
+	beforeEach(async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		saveDevice(device);
+		await saveKey('good');
+		await sync();
+	});
+
+	it('says so once per incident, and never for a passing trouble', async () => {
+		keyStatus = 401;
+		await live(2);
+		await live(24);
+		expect(received.map((r) => r.message)).toMatchObject([{
+			title: 'Ta montre n’est plus reliée à Sentes', navigate: 'https://sentes.example/reglages#garmin'
+		}]);
+
+		keyStatus = 200;
+		await saveKey('new');
+		await sync();
+		await live(24);
+		expect(received).toHaveLength(1);
+		keyStatus = 403;
+		await live(26);
+		expect(received).toHaveLength(2);
+	});
+
+	it('stays silent when Garmin is down, or refuses only once', async () => {
+		keyStatus = 503;
+		await live(26);
+		keyStatus = 401;
+		while (syncStatus().error !== 'key') await live(1 / 6);
+		keyStatus = 200;
+		await live(26);
+		expect(received).toEqual([]);
+	});
+
+	it('waits for the morning and for a push service that is down', async () => {
+		keyStatus = 401;
+		vi.setSystemTime(new Date().setHours(23, 0));
+		await live(3);
+		expect(received).toEqual([]);
+		status = 503;
+		await live(7);
+		expect(received.length).toBeGreaterThan(0);
+		status = 201;
+		await live(24);
+		expect(received.length).toBeLessThan(8);
+		const { length } = received;
+		await live(12);
+		expect(received).toHaveLength(length);
+	});
+
+	it('goes on after a restore without the secret: new push key, and the watch to connect again', async () => {
+		const before = publicKey();
+		vi.stubEnv('SENTES_SECRET', 'y'.repeat(40));
+		expect(publicKey()).not.toBe(before);
+		expect(hasDevices()).toBe(false);
+		later(120);
+		await sync();
+		expect(syncStatus().error).toBe('key');
+	});
 });

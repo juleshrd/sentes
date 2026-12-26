@@ -92,6 +92,9 @@ export default {
 	'VFC de {hrv} ms cette nuit, {where}.': 'HRV of {hrv} ms last night, {where}.',
 	'Synchronisation…': 'Syncing…',
 	'Vérifier {name}': 'Check {name}',
+	'Ta montre n’est plus reliée à Sentes': 'Your watch is no longer connected to Sentes',
+	'Garmin refuse ta clé, elle a sans doute expiré. Touche pour en mettre une nouvelle.': 'Garmin refuses your key, it has probably expired. Tap to add a new one.',
+	'COROS refuse l’accès. Touche pour te reconnecter.': 'COROS refuses access. Tap to sign in again.',
 	'COROS refuse l’accès. Reconnecte-toi dans les réglages.': 'COROS refuses access. Sign in again in the settings.',
 	'Garmin refuse ta clé. Mets-la à jour dans les réglages.': 'Garmin refuses your key. Update it in the settings.',
 	'Revivre ma course': 'Relive my race',
@@ -1058,7 +1061,7 @@ export default {
 	'À ta portée cette semaine': 'Within reach this week',
 	'Aucune séance du plan faite cette semaine-là.': 'No planned session was done that week.',
 	'Activité chargée, viens voir tes paliers !': 'Activity in, come and see your levels!',
-	'Un message dès qu’une activité arrive de ta montre, pour voir tes paliers et la raconter à chaud. Sentes regarde toutes les 5 minutes de 6 h à 22 h, toutes les heures la nuit.': 'A message as soon as an activity arrives from your watch, so you can see your levels and tell it while it is fresh. Sentes checks every 5 minutes from 6:00 to 22:00, every hour at night.',
+	'Un message dès qu’une activité arrive de ta montre, pour voir tes paliers et la raconter à chaud. Sentes regarde toutes les 5 minutes de 6 h à 22 h, toutes les heures la nuit. Et un seul message si ta montre n’est plus reliée.': 'A message as soon as an activity arrives from your watch, so you can see your levels and tell it while it is fresh. Sentes checks every 5 minutes from 6:00 to 22:00, every hour at night. And a single message if your watch is no longer connected.',
 
 	// The map that uncovers itself
 	'Ma carte': 'My map',

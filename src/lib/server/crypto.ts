@@ -36,6 +36,16 @@ export function encrypt(plain: string): string {
 	return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64url');
 }
 
+/** Undefined when it was sealed with another SENTES_SECRET, as after restoring a backup without it. */
+export function tryDecrypt(sealed: string): string | undefined {
+	secretKey();
+	try {
+		return decrypt(sealed);
+	} catch {
+		return undefined;
+	}
+}
+
 export function decrypt(sealed: string): string {
 	const raw = Buffer.from(sealed, 'base64url');
 	const decipher = createDecipheriv('aes-256-gcm', secretKey(), raw.subarray(0, 12));

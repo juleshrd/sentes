@@ -1,5 +1,5 @@
 /** Read-only client for Garmin's official Personal API. */
-import { decrypt, encrypt } from '../crypto.js';
+import { encrypt, tryDecrypt } from '../crypto.js';
 import { deleteSetting, getSetting, setSetting } from '../db.js';
 import { WatchError } from '../watch/source.js';
 
@@ -53,7 +53,9 @@ async function getBearer(refused?: string): Promise<string> {
 	renewing ??= (async () => {
 		const sealed = getSetting('garmin_key');
 		if (!sealed) throw new GarminError(401, 'No Garmin key');
-		bearer = await exchangeKey(decrypt(sealed));
+		const key = tryDecrypt(sealed);
+		if (!key) throw new GarminError(401, 'The Garmin key was saved with another SENTES_SECRET');
+		bearer = await exchangeKey(key);
 		return bearer.token;
 	})().finally(() => (renewing = undefined));
 	return renewing;

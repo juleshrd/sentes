@@ -116,7 +116,7 @@ Everything lives in one SQLite file. To copy it safely:
 docker compose stop sentes && docker compose cp sentes:/data ./backup && docker compose start sentes
 ```
 
-Keep a copy of `.env` too, but somewhere else: with both, anyone could use your watch access. Without `SENTES_SECRET`, you only have to connect your watch again. The rest of the database is not encrypted, so protect the backup.
+Keep a copy of `.env` too, but somewhere else: with both, anyone could use your watch access. Without `SENTES_SECRET`, you only have to connect your watch and turn notifications on again. The rest of the database is not encrypted, so protect the backup. [Putting it back](docs/updates.md#restoring-a-backup) takes one command: try it once, before you need it.
 
 ## Good to know
 

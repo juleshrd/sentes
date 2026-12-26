@@ -22,6 +22,16 @@ jobs:
       - run: npm run build
       - run: npm run weight
 
+  # A pull request publishes nothing, but its image has to work too.
+  try:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: docker build --tag sentes:try .
+      - run: node scripts/try-image.mjs sentes:try
+
   # The experimental branch becomes the "experimental" image. A tag such as v1.2.0, on the stable
   # branch, becomes the "stable" image and a GitHub release.
   # Nothing is published while the repository is private.
@@ -54,6 +64,17 @@ jobs:
           fi
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      # Nothing is published until this image has started and answered. The next build reuses its layers.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          load: true
+          tags: sentes:try
+          build-args: |
+            CHANNEL=${{ steps.choose.outputs.channel }}
+            SOURCE_COMMIT=${{ github.sha }}
+          cache-from: type=gha
+      - run: node scripts/try-image.mjs sentes:try
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
