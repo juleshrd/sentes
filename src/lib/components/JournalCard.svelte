@@ -33,7 +33,7 @@
 	</span>
 	<span class="text">
 		<span class="title">{e.title}</span>
-		<span class="line"><span class="figure">{figure ?? t('Faite')}</span>{#if e.rating !== null}<span class="mark" aria-label={t('Ressenti {score} sur 10', { score: exact(e.rating) })}>{exact(e.rating)}</span>{/if}</span>
+		<span class="line"><span class="figure">{figure ?? t('Faite')}</span>{#if e.rating !== null}<span class="mark" aria-label={t('Ressenti {score} sur 10', { score: exact(e.rating) })}>{exact(e.rating)}<small>/10</small></span>{/if}</span>
 		<span class="small muted">{details}</span>
 	</span>
 </a>
@@ -51,6 +51,7 @@
 	.text { display: flex; flex-direction: column; flex: 1; gap: 2px; padding: 10px 6px 6px; }
 	.line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 	.title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; line-height: 1.3; font-size: 15px; font-weight: 560; }
+	small { font-size: inherit; font-weight: 500; }
 	.figure { font-size: 17px; font-weight: 650; letter-spacing: -0.03em; white-space: nowrap; }
 	.mark { flex: none; min-width: 26px; padding: 1px 6px; border-radius: 7px; background: var(--rec-soft); color: var(--rec); font-size: 13px; font-weight: 650; text-align: center; }
 </style>

@@ -102,6 +102,7 @@
 			/>
 			<Legend tone="rec" items={[{ shade: 0, label: t('Sous {n} bpm', { n: ceiling }) }, { shade: 2, label: t('Au-dessus') }]} />
 		{/if}
+		{#if easy.felt.told >= 3}<p>{t('Au ressenti, tu en as trouvé {n} faciles sur {total} racontés.', { n: easy.felt.easy, total: easy.felt.told })}</p>{/if}
 		<p class="small muted">{#if easy.agreed}{t('Fréquence moyenne de chaque footing. {n} bpm est le plafond choisi avec ton assistant.', { n: ceiling })}{:else}{t('Fréquence moyenne de chaque footing. {n} bpm est le haut de la zone 2 réglée dans ta montre.', { n: ceiling })}{' '}{t('Si tu parles sans effort au-dessus, choisis ton propre plafond avec ton assistant.')}{/if}</p>
 	</section>
 	{#if easy.worst.length}

@@ -22,7 +22,7 @@
 			{[s.title.startsWith(typeLabel(s.type)) ? '' : typeLabel(s.type), figure, s.planned_gh ? `${s.planned_gh} g/h` : '', s.original ? t('adaptée') : '', instead ? t('repos prévu') : ''].filter(Boolean).join(' · ')}
 		</span>
 	</span>
-	{#if s.rating !== null}<span class="mark strong" aria-label={t('Ressenti {score} sur 10', { score: exact(s.rating) })}>{exact(s.rating)}</span>
+	{#if s.rating !== null}<span class="mark strong" aria-label={t('Ressenti {score} sur 10', { score: exact(s.rating) })}>{exact(s.rating)}<small>/10</small></span>
 	{:else if s.done}<span class="mark" aria-label={t('Faite, sans ressenti')}>✓</span>
 	{:else if s.type !== 'Repos' && s.date < today}<span class="small muted">{t('pas faite')}</span>
 	{:else}<span></span>{/if}
@@ -34,5 +34,6 @@
 	[aria-current] .date { color: var(--ink); font-weight: 650; }
 	.line:hover .title { color: var(--rec); }
 	.title { display: block; font-weight: 580; }
-	.mark { min-width: 38px; text-align: center; padding: 6px 4px; border-radius: 8px; background: var(--rec-soft); color: var(--rec); }
+	small { font-size: 13px; font-weight: 500; }
+	.mark { min-width: 38px; text-align: center; padding: 6px 8px; border-radius: 8px; background: var(--rec-soft); color: var(--rec); }
 </style>

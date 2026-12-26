@@ -1,13 +1,15 @@
 <script lang="ts">
 	import { locale, t, tn } from '#lib/i18n/index.js';
-	import { fullDate, shortDate } from '#lib/dates.js';
+	import { monthYear, shortDate, shortDateYear } from '#lib/dates.js';
 	import { bucketLabel, DAILY_VIEWS, ticksOf, TRAINING_VIEWS } from '#lib/history.js';
-	import { change, clock, duration, exact, num, percent } from '#lib/format.js';
-	import { BODY_PART_LABELS, ISSUE_LABELS, SIDE_LABELS, TAG_LABELS } from '#lib/labels.js';
+	import { change, clock, duration, exact, list as listed, num, percent } from '#lib/format.js';
+	import { BODY_PART_LABELS, ISSUE_LABELS, SIDE_LABELS, TAG_LABELS, TAG_TONES, typeLabel } from '#lib/labels.js';
 	import { MEASURES, type Measure } from '#lib/measures.js';
 	import type { fitness, openMeasure } from '#lib/server/fitness.js';
+	import type { Issue } from '#lib/types.js';
 	import Ask from './Ask.svelte';
 	import Header from './Header.svelte';
+	import Icon from './Icon.svelte';
 	import HistoryChart from './HistoryChart.svelte';
 	import LineChart from './LineChart.svelte';
 	import LinkRow from './LinkRow.svelte';
@@ -32,23 +34,39 @@
 		hrv < low ? t('Sous ta plage habituelle') : hrv > high ? t('Au-dessus de ta plage habituelle') : t('Dans ta plage habituelle');
 
 	interface Line { key: string; title: string; sub: string; value: string; tone: 'rec' | 'sleep' | 'effort'; spark: (number | null)[] }
-	const groups = $derived([
-		{ name: t('Corps'), lines: [
+	const all = $derived([
+		{ name: t('Corps'), training: false, lines: [
 			{ key: 'recuperation', title: t('Score de récupération'), sub: data.recovery?.label ?? t('pas de score'), value: data.recovery ? num(data.recovery.score) : '–', tone: 'rec', spark: [] },
 			{ key: 'sommeil', title: t('Sommeil'), sub: data.sleep ? t('{time} par nuit', { time: duration(data.sleep) }) : '', value: today?.sleep_score ? num(today.sleep_score) : '–', tone: 'sleep', spark: recent.map((d) => d.sleep_score) },
 			{ key: 'vfc', title: t('VFC nocturne'), sub: today?.hrv && band ? where(today.hrv, band.hrv_low!, band.hrv_high!) : '', value: today?.hrv ? `${today.hrv} ms` : '–', tone: 'sleep', spark: recent.map((d) => d.hrv) },
 			{ key: 'fc-repos', title: t('FC au repos'), sub: mean(parts.rhr?.mean), value: today?.rhr ? `${today.rhr} bpm` : '–', tone: 'rec', spark: recent.map((d) => d.rhr) },
 			{ key: 'vo2max', title: t('VO2max'), sub: vo2.length ? t('le {date}', { date: shortDate(vo2.at(-1)!.date) }) : '', value: vo2.length ? num(vo2.at(-1)!.vo2max!, 1) : '–', tone: 'effort', spark: data.days.map((d) => d.vo2max) }
 		] },
-		{ name: t('Entraînement'), lines: [
+		{ name: t('Entraînement'), training: true, lines: [
 			{ key: 'kilometres', title: t('Kilomètres'), sub: train.km_week === null ? t('Cette semaine') : t('{n} km par semaine', { n: num(train.km_week) }), value: `${num(train.km, 1)} km`, tone: 'effort', spark: train.km_bars },
 			{ key: 'endurance-facile', title: t('Endurance facile'), sub: train.at === null ? t('Pas encore assez de données.') : t('Allure à {n} bpm', { n: train.at }), value: train.pace === null ? '–' : `${clock(train.pace)} /km`, tone: 'rec', spark: train.pace_line.map((p) => -p) },
 			{ key: 'renfo', title: t('Renfo'), sub: train.legs === null ? t('Ce mois-ci') : t('Ce mois-ci, jambes : {n}', { n: train.legs }), value: tn(train.strength, '{n} séance', '{n} séances'), tone: 'effort', spark: [] }
 		] },
-		{ name: t('Au quotidien'), lines: [
+		{ name: t('Au quotidien'), training: false, lines: [
 			{ key: 'pas', title: t('Pas et distance'), sub: data.walked_m ? t('{n} km à pied en 12 mois', { n: num(data.walked_m / 1000) }) : mean(data.movement.steps), value: steps === null ? '–' : num(steps), tone: 'rec', spark: data.movement.bars }
 		] }
-	] satisfies { name: string; lines: Line[] }[]);
+	] satisfies { name: string; training: boolean; lines: Line[] }[]);
+	/** A watch may not measure everything, or not be worn at night: a column of dashes would hide what is known. */
+	const missing = $derived(new Set([
+		...(data.recovery || data.days.some((d) => d.hrv) ? [] : ['recuperation']),
+		...(data.sleep || data.days.some((d) => d.sleep_score) ? [] : ['sommeil']),
+		...(data.days.some((d) => d.hrv) ? [] : ['vfc']), ...(data.days.some((d) => d.rhr) ? [] : ['fc-repos']), ...(vo2.length ? [] : ['vo2max'])
+	]));
+	const groups = $derived(all.map((g) => ({ ...g, lines: g.lines.filter((l) => !missing.has(l.key)) })).filter((g) => g.lines.length));
+	const unmeasured = $derived(all.flatMap((g) => g.lines).filter((l) => missing.has(l.key)).map((l) => l.title));
+	const ongoing = $derived(data.issues.filter((i) => !i.end));
+	const over = $derived(data.issues.filter((i) => i.end));
+	/** What it is and where, without saying again what its name says. */
+	const area = (issue: Issue) => {
+		const part = issue.body_part && t(BODY_PART_LABELS[issue.body_part]);
+		const named = part && issue.label.toLowerCase().includes(part.toLowerCase());
+		return named ? t(ISSUE_LABELS[issue.kind]) : [part || t(ISSUE_LABELS[issue.kind]), issue.side && t(SIDE_LABELS[issue.side])].filter(Boolean).join(', ');
+	};
 
 	const measure = $derived(MEASURES[data.measure]);
 	const history = $derived(data.history);
@@ -63,6 +81,12 @@
 </script>
 
 {#snippet list()}
+	{#if ongoing.length}
+		<section class="card" id="suivi">
+			<h2>{t('À surveiller')}</h2>
+			{@render followed(ongoing)}
+		</section>
+	{/if}
 	{#each groups as group (group.name)}
 		<section class="card">
 			<h2>{group.name}</h2>
@@ -72,30 +96,49 @@
 				{/each}
 			</div>
 		</section>
+		{#if group.training && data.feelings.length}
+			<section class="card">
+				<div class="head"><h2>{t('Tes sensations')}</h2><span>{t('en six semaines')}</span></div>
+				<div class="rows lines">
+					{#each data.feelings as { tag, count, where, weeks } (tag)}
+						<LinkRow href="/seances?note={tag}" title={t(TAG_LABELS[tag])} value={t('{n} fois', { n: count })}
+							sub={where ? t('{type} : {n} sur {of}', { type: typeLabel(where.type), n: where.count, of: where.of }) : t('Sur plusieurs types de séances')}>
+							<span class={['weeks', TAG_TONES[tag]]} aria-hidden="true">{#each weeks as said, i (i)}<i class={{ said }}></i>{/each}</span>
+						</LinkRow>
+					{/each}
+				</div>
+				<p class="small muted">{t('Une case par semaine, pleine quand tu l’as dit à ton assistant.')}</p>
+			</section>
+		{/if}
 	{/each}
-	{#if data.recurring_tags.length}
-		<section class="card">
-			<h2>{t('Ce qui revient')}</h2>
-			<div class="rows lines">
-				{#each data.recurring_tags as { tag, count } (tag)}
-					<LinkRow href="/seances?note={tag}" title={t(TAG_LABELS[tag])} sub={tn(count, '{n} séance en six semaines', '{n} séances en six semaines')} />
-				{/each}
-			</div>
+	{#if over.length}
+		<section class="card" id={ongoing.length ? undefined : 'suivi'}>
+			<details>
+				<summary class="fold"><h2>{t('Douleurs et maladies passées')}</h2><span class="small muted">{over.length}</span><span class="arrow"><Icon name="next" size={19} /></span></summary>
+				{@render followed(over)}
+			</details>
 		</section>
 	{/if}
-	{#if data.issues.length}
-		<section class="card" id="suivi">
-			<h2>{t('Douleurs et maladies')}</h2>
-			<div class="rows lines">
-				{#each data.issues as issue (issue.id)}
-					<details>
-						<summary class="row"><span><span class="strong">{issue.label}</span><span class="small muted">{t(ISSUE_LABELS[issue.kind])}, {issue.end ? t('du {from} au {to}', { from: shortDate(issue.start), to: shortDate(issue.end) }) : t('depuis le {date}', { date: shortDate(issue.start) })}</span>{#if issue.body_part}<span class="small muted">{t(BODY_PART_LABELS[issue.body_part])}{issue.side ? `, ${t(SIDE_LABELS[issue.side])}` : ''}</span>{/if}{#if issue.earlier.length}<span class="small muted">{t('Suivi précédent : {date}', { date: fullDate(issue.earlier.at(-1)!.start) })}</span>{/if}</span><span class="pill {issue.end ? 'rec' : 'effort'}">{issue.end ? t('terminé') : t('en cours')}</span></summary>
-						<ul class="small muted">{#each issue.log as l (l.date)}<li>{shortDate(l.date)}{l.severity !== null ? `, ${exact(l.severity)}/10` : ''}{l.note ? `${locale() === 'fr' ? '\u00a0:' : ':'} ${l.note}` : ''}</li>{/each}</ul>
-					</details>
-				{/each}
-			</div>
-		</section>
-	{/if}
+	{#if unmeasured.length}<p class="small muted waiting">{t('Dès que ta montre les donnera : {list}.', { list: listed(unmeasured) })}</p>{/if}
+{/snippet}
+
+{#snippet followed(issues: Issue[])}
+	<div class="rows lines">
+		{#each issues as issue (issue.id)}
+			{const last = $derived(issue.log.findLast((l) => l.severity !== null))}
+			<details>
+				<summary class="row">
+					<span>
+						<span class="strong">{issue.label}</span>
+						<span class="small muted">{[area(issue), issue.end ? t('du {from} au {to}', { from: shortDateYear(issue.start), to: shortDateYear(issue.end) }) : t('depuis le {date}', { date: shortDate(issue.start) })].filter(Boolean).join(', ')}</span>
+						{#if !issue.end && issue.earlier.length}<span class="small again">{tn(issue.earlier.length, 'Déjà suivie une fois, en {date}', 'Déjà suivie {n} fois, la dernière en {date}', { date: monthYear(issue.earlier.at(-1)!.start) })}</span>{/if}
+					</span>
+					<span class="end">{#if last && !issue.end}<strong>{exact(last.severity!)}/10</strong>{/if}<span class="arrow"><Icon name="next" size={19} /></span></span>
+				</summary>
+				<ul class="small muted">{#each issue.log as l (l.date)}<li>{shortDate(l.date)}{l.severity !== null ? `, ${exact(l.severity)}/10` : ''}{l.note ? `${locale() === 'fr' ? '\u00a0:' : ':'} ${l.note}` : ''}</li>{/each}</ul>
+			</details>
+		{/each}
+	</div>
 {/snippet}
 
 {#snippet detail()}
@@ -160,5 +203,18 @@
 	.meter { margin: 7px 0 0; }
 	summary { list-style: none; cursor: pointer; }
 	summary::-webkit-details-marker { display: none; }
+	.again { color: var(--effort); font-weight: 550; }
+	.end { display: flex; align-items: center; gap: 12px; }
+	.end strong { font-size: 17px; font-weight: 620; letter-spacing: -0.025em; }
+	.arrow { flex: none; margin-right: -5px; color: var(--muted); }
+	[open] > summary .arrow { rotate: 90deg; }
+	.fold { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-block: -10px; }
+	.fold h2 { flex: 1; }
+	.fold + .rows { margin-top: 12px; }
+	.weeks { flex: none; display: flex; gap: 3px; }
+	.weeks i { width: 9px; height: 18px; border-radius: 3px; background: var(--soft); }
+	.weeks .said { background: var(--c, var(--muted)); }
+	@media (max-width: 359px) { .weeks { display: none; } }
+	.waiting { padding: 0 4px; }
 	ul { padding: 0 0 12px 18px; }
 </style>

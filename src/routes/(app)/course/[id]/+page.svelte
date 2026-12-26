@@ -52,6 +52,16 @@
 	const passing = (minutes: number) => (data.goal_min! < 150 ? clock(minutes * 60) : duration(minutes * 60));
 	const signed = (minutes: number) => `${minutes > 0 ? '+' : '−'}${min(Math.abs(minutes))}`;
 
+	/** In the week of the race, its passing times and cues matter more than what could still be changed. */
+	const soon = $derived(data.prepared && data.in_days >= 0 && data.in_days <= 7);
+	/** A long page: its parts, in the order they come. */
+	const sections = $derived(([
+		['temps', t('Temps'), estimate || race.target_min || road], ['parcours', t('Parcours'), route],
+		['passages', t('Passages'), road ? data.passages.length : true], ['nutrition', t('Nutrition'), true],
+		['consignes', t('Consignes'), data.advice.length], ['sac', road ? t('À emporter') : t('Le sac'), data.gear.length]
+	] as [string, string, unknown][]).filter(([, , there]) => there).sort((a, b) => (soon ? RACE_WEEK.indexOf(a[0]) - RACE_WEEK.indexOf(b[0]) : 0)));
+	const RACE_WEEK = ['passages', 'consignes', 'parcours', 'nutrition', 'sac', 'temps'];
+
 	let input: HTMLInputElement;
 	let sending = $state(false);
 	let kept = $state(false);
@@ -84,7 +94,7 @@
 
 {#snippet passages()}
 		{#if data.passages.length}
-			<section class="card" style="--o: 3">
+			<section class="card" id="passages" style="--o: {soon ? 1 : 3}">
 				<div class="head"><h2>{t('Tes passages')}</h2><span>{data.start ? t('départ à {time}', { time: data.start }) : ''}</span></div>
 				{#if data.times_from === 'estimate'}<p class="muted">{t('Calculés sur ton temps le plus probable, {time}, tant que tu n’as pas de temps visé.', { time: raceTime(data.goal_min!) })}</p>{/if}
 				<div class="rows">
@@ -107,6 +117,9 @@
 		{/if}
 {/snippet}
 
+{#if data.prepared && sections.length > 2}
+	<nav class="toc phone-only" aria-label={t('Dans cette fiche')}>{#each sections as [id, label] (id)}<a href="#{id}">{label}</a>{/each}</nav>
+{/if}
 <div class="cols">
 	<div class="col">
 		<section class="card" style="--o: 1">
@@ -117,7 +130,7 @@
 		</section>
 
 		{#if estimate || race.target_min || road}
-			<section class="card" style="--o: 2">
+			<section class="card" id="temps" style="--o: {soon ? 7 : 2}">
 				{#if estimate}
 					<div class="head"><h2>{t('Ton temps aujourd’hui')}</h2><a href="/course/temps">{t('Toutes mes courses')}</a></div>
 					<p class="big">{t('{low} à {high}', { low: raceTime(estimate.low), high: raceTime(estimate.high) })}</p>
@@ -147,7 +160,7 @@
 
 		{#if road}<!-- Its passages stand in the other column. -->
 		{:else if data.prepared}
-			<section class="card" style="--o: 3">
+			<section class="card" id="passages" style="--o: {soon ? 1 : 3}">
 				<div class="head"><h2>{t('Passages et ravitos')}</h2>{#if data.times_from && data.length_km}<span>{data.stops_min ? t('dont {time} d’arrêts', { time: min(data.stops_min) }) : t('sans arrêt prévu')}</span>{/if}</div>
 				{#if !data.times_from}<p class="muted">{t('Choisis un temps visé avec ton assistant pour voir tes heures de passage.')}</p>{:else if data.times_from === 'estimate'}<p class="muted">{t('Calculés sur ton temps le plus probable, {time}, tant que tu n’as pas de temps visé.', { time: min(data.goal_min!) })}</p>{/if}
 				<ol>
@@ -212,7 +225,7 @@
 	<div class="col">
 		{#if road}{@render passages()}{/if}
 		{#if route}
-			<section class="card" style="--o: 2">
+			<section class="card" id="parcours" style="--o: 2">
 				<div class="head"><h2>{t('Le parcours')}</h2><span>{route.climbs.length ? tn(route.climbs.length, '{n} montée', '{n} montées') : ''}</span></div>
 				{#if route.profile.length}<RaceProfile {route} {marks} />{:else}<p class="muted">{t('Ce tracé ne contient pas l’altitude.')}</p>{/if}
 				<div class="map"><RouteMap line={route.line} {climbs} /></div>
@@ -220,7 +233,7 @@
 			</section>
 		{/if}
 		{#if data.prepared}
-			<section class="card food" style="--o: 4">
+			<section class="card food" id="nutrition" style="--o: 4">
 				<div class="head"><h2>{t('Nutrition')}</h2>{#if fuel.verdict === 'tested'}<span class="pill food">{t('testé')}</span>{:else if fuel.verdict}<span class="pill effort">{fuel.verdict === 'above' ? t('au-dessus de tes tests') : t('jamais testé')}</span>{/if}</div>
 				{#if fuel.planned_gh}<p class="rate"><strong>{exact(fuel.planned_gh)}</strong> g/h</p>{/if}
 				<p class="muted">{tested ?? (fuel.planned_gh
@@ -240,10 +253,10 @@
 			</section>
 		{/if}
 		{#if data.advice.length}
-			<section class="card" style="--o: 5"><h2>{t('Consignes')}</h2><ul>{#each data.advice as line (line)}<li>{line}</li>{/each}</ul></section>
+			<section class="card" id="consignes" style="--o: {soon ? 1 : 5}"><h2>{t('Consignes')}</h2><ul>{#each data.advice as line (line)}<li>{line}</li>{/each}</ul></section>
 		{/if}
 		{#if data.gear.length}
-			<section class="card" style="--o: 6"><h2>{road ? t('À emporter') : t('Dans le sac')}</h2><ul>{#each data.gear as line (line)}<li>{line}</li>{/each}</ul></section>
+			<section class="card" id="sac" style="--o: 6"><h2>{road ? t('À emporter') : t('Dans le sac')}</h2><ul>{#each data.gear as line (line)}<li>{line}</li>{/each}</ul></section>
 		{/if}
 		{#if data.prepared}
 			<div style="--o: 7"><Ask label={t('Ajuster ma fiche')} text={t('Revois ma fiche de course pour « {race} » dans Sentes : voici ce que je veux changer.', { race: race.name })} /></div>
@@ -254,6 +267,10 @@
 
 <style>
 	.passage { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: baseline; gap: 12px; padding: 12px 0; font-variant-numeric: tabular-nums; }
+	.toc { display: flex; gap: 8px; margin: 0 -16px; padding: 3px 16px; overflow-x: auto; scrollbar-width: none; }
+	.toc::-webkit-scrollbar { display: none; }
+	.toc a { flex: none; display: grid; place-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px; background: var(--card); box-shadow: var(--surface); font-weight: 550; text-decoration: none; }
+	.head a { padding-block: 10px; margin-block: -10px; }
 	.big { font-size: 30px; line-height: 1.15; font-weight: 680; letter-spacing: -0.045em; }
 	h3 { font-size: 15px; font-weight: 600; }
 	.shift { font-weight: 620; }

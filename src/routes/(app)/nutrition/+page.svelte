@@ -9,6 +9,13 @@
 
 	let { data } = $props();
 	const recent = $derived(data.done.filter((test) => test.gh !== null).slice(0, 6).reverse());
+	/** What comes back in several tests, and at which rates. */
+	const symptoms = $derived.by(() => {
+		const told = data.done.filter((test) => test.symptoms !== null);
+		return [...Map.groupBy(told.flatMap((test) => [...new Set(test.symptoms)].map((symptom) => ({ symptom, gh: test.gh }))), (s) => s.symptom)]
+			.filter(([, tests]) => tests.length > 1).sort((a, b) => b[1].length - a[1].length)
+			.map(([symptom, tests]) => ({ symptom, tests: tests.length, of: told.length, rates: tests.flatMap((s) => s.gh ?? []).sort((a, b) => a - b) }));
+	});
 	const grams = $derived(data.upcoming?.planned_min ? Math.round((data.upcoming.planned_gh! * data.upcoming.planned_min) / 60) : null);
 </script>
 
@@ -30,6 +37,9 @@
 				<Bars tone="food" max={Math.max(data.goal, ...recent.map((test) => test.gh ?? 0))} bars={recent.map((test) => ({ label: shortDate(test.date), value: test.gh, text: String(test.gh), strong: (test.gut ?? 0) >= 6 }))} />
 				<p class="small muted">{t('En g/h. Couleur pleine : ventre à 6/10 ou plus.')}</p>
 			{/if}
+			{#each symptoms as s (s.symptom)}
+				<p class="again"><strong>{capitalize(symptomLabel(s.symptom))}</strong> {t('dans {n} tests sur {total}', { n: s.tests, total: s.of })}{s.rates.length > 1 ? `, ${s.rates[0] === s.rates.at(-1) ? t('à {n} g/h', { n: s.rates[0] }) : t('entre {low} et {high} g/h', { low: s.rates[0], high: s.rates.at(-1)! })}` : ''}</p>
+			{/each}
 			<div class="rows">
 				{#each data.done as test (test.session_id)}
 					<a class="row" href="/seance/{test.session_id}">
@@ -82,6 +92,7 @@
 </div>
 
 <style>
+	.again { padding: 10px 12px; border-radius: 12px; background: var(--soft); }
 	.level { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); }
 	.level > :last-child { text-align: right; }
 	.level .small { display: block; }

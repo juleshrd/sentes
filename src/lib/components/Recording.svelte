@@ -11,7 +11,8 @@
 	import Splits from './Splits.svelte';
 	import Stats from './Stats.svelte';
 
-	let { activity: a, track, line }: { activity: Activity; track: Track | null; line: LinePoint[] | null } = $props();
+	/** `part` splits it in two, for a screen where something else comes between the figures and the rest. */
+	let { activity: a, track, line, part }: { activity: Activity; track: Track | null; line: LinePoint[] | null; part?: 'figures' | 'rest' } = $props();
 	let at = $state<number | null>(null);
 	const running = $derived(isRun(a.sport));
 	const indoor = $derived(isIndoor(a.sport));
@@ -27,8 +28,6 @@
 		{ value: clock(a.duration_s), label: t('durée') },
 		...(indoor ? [{ value: num(a.speed * 3.6, 1), unit: 'km/h', label: t('vitesse') }] : []),
 		...(a.gain_m && !splits ? [{ value: num(a.gain_m), unit: 'm', label: t('D+') }] : []),
-		...(a.hr_max ? [{ value: num(a.hr_max), unit: 'bpm', label: t('FC max') }] : []),
-		...(a.te ? [{ value: num(a.te, 1), label: t('effet aérobie') }] : [])
 	] : [
 		...distance,
 		{ value: clock(a.duration_s), label: t('durée') },
@@ -37,19 +36,23 @@
 		...(running && a.gap_speed && a.gain_m ? [{ value: pace(a.gap_speed), unit: '/km', label: t('ajustée à la pente') }] : []),
 		...(indoor && a.speed ? [{ value: num(a.speed * 3.6, 1), unit: 'km/h', label: t('vitesse') }] : []),
 		...(a.hr ? [{ value: num(a.hr), unit: 'bpm', label: t('FC moyenne') }] : []),
-		...(a.hr_max ? [{ value: num(a.hr_max), unit: 'bpm', label: t('FC max') }] : []),
-		...(a.te ? [{ value: num(a.te, 1), label: t('effet aérobie') }] : [])
 	]);
+	/** Good to know, but not what one looks for first. */
+	const minor = $derived([a.hr_max ? `${t('FC max')} ${num(a.hr_max)} bpm` : '', a.te ? `${t('effet aérobie')} ${num(a.te, 1)}` : ''].filter(Boolean).join(' · '));
 </script>
 
+{#if part !== 'rest'}
 <section class="card">
 	<div class="head">
 		<h2>{a.name}<span class="small muted">{a.start.slice(11)}</span></h2>
 		<a class="share" href="/activite/{a.id}/partage"><Icon name="share" size={18} />{t('Partager')}</a>
 	</div>
 	<Stats {items} />
+	{#if minor}<p class="small muted">{minor}</p>{/if}
 </section>
+{/if}
 
+{#if part !== 'figures'}
 {#if splits && track}<Splits {track} />{/if}
 
 {#if line}
@@ -86,6 +89,7 @@
 			</div>
 		{/if}
 	</section>
+{/if}
 {/if}
 
 <style>

@@ -37,3 +37,9 @@ export const TAG_LABELS: Record<SessionTag, Message> = {
 	held_back: 'Allure retenue', soft_ground: 'Terrain meuble', cut_short: 'Écourtée',
 	extended: 'Prolongée', interrupted: 'Interruptions', busy_day: 'Journée chargée'
 };
+/** What calls for care, and what goes well. The others are only circumstances. */
+export const TAG_TONES: Partial<Record<SessionTag, 'effort' | 'rec'>> = {
+	legs_heavy: 'effort', legs_sore: 'effort', breath_short: 'effort', heart_high: 'effort', tired: 'effort',
+	hard_to_start: 'effort', too_fast: 'effort', cut_short: 'effort',
+	legs_fresh: 'rec', breath_easy: 'rec', held_back: 'rec'
+};

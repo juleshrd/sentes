@@ -300,7 +300,7 @@ describe('what recurring tags say', () => {
 				easy: { with: { runs: 3, rating: 8, hr: 150 }, without: { runs: 3, rating: 7.3, hr: 135 } }
 			}]);
 			expect(signals.easy_felt_hard).toEqual([{ date: '2030-01-20', title: 'Endurance 2030-01-20' }]);
-			expect(fitness().recurring_tags).toEqual([{ tag: 'legs_heavy', count: 3 }]);
+			expect(fitness().feelings).toEqual([{ tag: 'legs_heavy', count: 3, where: { type: 'EF', count: 3, of: 6 }, weeks: [false, false, false, false, true, false] }]);
 		} finally {
 			vi.useRealTimers();
 		}

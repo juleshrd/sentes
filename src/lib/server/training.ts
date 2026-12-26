@@ -145,10 +145,13 @@ export function easyHistory(params: URLSearchParams) {
 		href: session ? `/seance/${session.id}` : `/activite/${a.id}`, date: a.date, hr: Math.round(a.hr!),
 		title: session?.title ?? a.name, note: session?.feeling ?? null
 	}));
+	/** How hard they felt, for those the runner told: the heart rate alone does not say it. */
+	const felt = [...new Set(found.filter(({ a, session }) => a.date >= span.from && session?.effort).map(({ session }) => session!))];
 	const over = ceiling === null ? [] : easy.filter((r) => r.hr > ceiling);
 	return {
 		...period, end, at, line, // Years of single runs would only make a blur.
 		runs: view === 'tout' ? [] : runs.filter((r) => r.date >= span.from), ceiling, agreed: cap?.agreed ?? false, total: easy.length, over: over.length,
+		felt: { told: felt.length, easy: felt.filter((s) => s.effort === 'very_easy' || s.effort === 'easy').length },
 		// One by one over a month, counted by bar beyond.
 		each: view === 'mois' ? easy.map(({ date, hr }) => ({ date, hr })) : null,
 		bars: buckets.map((b) => {

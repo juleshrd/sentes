@@ -132,18 +132,18 @@
 
 {#snippet attention()}
 	{#if data.proposals || data.review || waiting || data.issues.length}
-		<section class="card" style="--o: {data.moment === 'day' ? 0 : 2}">
+		<section class="card see" style="--o: {data.moment === 'day' ? 0 : 2}">
 			<h2>{t('À voir')}</h2>
 			<div class="rows lines">
-				{#if data.proposals}<LinkRow href="/plan" icon="plan" tone="effort" title={t('Ton assistant propose de modifier le plan')} sub={t('À accepter ou à refuser')} />{/if}
-				{#if data.review}<LinkRow href="/plan?semaine={data.review.start}#bilan" icon="plan" tone="rec" title={t('Bilan de la semaine')} sub={data.review.text} />{/if}
+				{#if data.proposals}<LinkRow href="/plan" icon="plan" tone="effort" title={t('Changement de plan proposé')} sub={t('À accepter ou à refuser')} />{/if}
+				{#each data.issues as issue (issue.id)}
+					<LinkRow href="/forme#suivi" icon="form" tone="effort" title={issue.label} value={issue.severity} sub={issue.sub} />
+				{/each}
 				{#if waiting}
 					{const r = $derived(waiting)}
 					<LinkRow onclick={() => open(r)} icon={r.raceReplay ? 'flag' : 'layers'} tone="rec" title={r.raceReplay ? t('Revivre ma course') : t('Découvrir mon bilan')} sub="{shortDate(r.date)} · {r.title}{r.km ? ` · ${num(r.km, 1)} km` : ''}" />
 				{/if}
-				{#each data.issues as issue (issue.id)}
-					<LinkRow href="/forme#suivi" icon="form" tone="effort" title={issue.label} value={issue.severity} sub={issue.sub} />
-				{/each}
+				{#if data.review}<LinkRow href="/plan?semaine={data.review.start}#bilan" icon="plan" tone="rec" title={t('Bilan de la semaine')} sub={data.review.text} />{/if}
 			</div>
 		</section>
 	{/if}
@@ -257,6 +257,7 @@
 		.frame { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; }
 	}
 	a { text-decoration: none; }
+	.see :global(.sub) { -webkit-line-clamp: 1; line-clamp: 1; }
 	header { display: flex; align-items: center; gap: 6px; padding: 0 2px 6px; }
 	header > div { flex: 1; min-width: 0; }
 	header p { margin-top: 3px; }

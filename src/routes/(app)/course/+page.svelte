@@ -21,6 +21,9 @@
 	const dateOf = (s: Skill) => nextOf(s)?.date ?? '9999';
 	/** The rows follow the calendar, skills with nothing left to pass last. The columns above keep their usual places. */
 	const byDate = $derived([...data.skills].sort((a, b) => dateOf(a).localeCompare(dateOf(b))));
+	/** The columns above already show them all: the list only says when the next ones come. */
+	const NEXT_LEVELS = 2;
+	let allLevels = $state(false);
 	const km = (value: number) => num(value, value % 1 >= 0.05 ? 1 : 0);
 	const stats = $derived(main ? [
 		...(main.distance_km ? [{ value: km(main.distance_km), unit: 'km', label: t('distance') }] : []),
@@ -33,6 +36,10 @@
 	] : []);
 	const link = (url: string | null) => (url && /^https?:\/\//.test(url) ? url : null);
 </script>
+
+{#snippet nutrition()}
+	<LinkRow href="/nutrition" icon="food" tone="food" title={t('Nutrition')} sub={t('Prochain palier : {n} g/h.', { n: data.next.gh })} value={data.best ? `${data.best} g/h` : undefined} />
+{/snippet}
 
 <Header title={t('Course')} sub={main ? undefined : t('Aucune course à venir')} gear />
 
@@ -59,44 +66,38 @@
 				<div class="rows sheet" data-sveltekit-reload>
 					<LinkRow href="/course/temps" icon="form" tone="sleep" title={t('Mes temps de course')} sub={data.estimate ? t('Aujourd’hui : {low} à {high}', { low: raceTime(data.estimate.low), high: raceTime(data.estimate.high) }) : t('Ce que tu ferais aujourd’hui sur tes courses prévues')} />
 					<LinkRow href="/course/{main.id}" icon="route" tone="effort" title={t('Ma fiche de course')} sub={data.road ? t('Passages et gels') : main.sheet ? t('Passages, ravitos et barrières') : t('À préparer avec le GPX et ton assistant')} />
+					{@render nutrition()}
 				</div>
 				{#if link(main.url)}<a class="btn plain" href={link(main.url)} target="_blank" rel="noreferrer">{t('Site de la course')}</a>{/if}
 			</section>
 		{/if}
+		{#if !main}
+			<section class="card">
+				<div class="rows lines">
+					<LinkRow href="/course/temps" icon="form" tone="sleep" title={t('Mes temps de course')} sub={t('Du 5 km au marathon, d’après tes courses')} />
+					{@render nutrition()}
+				</div>
+			</section>
+		{/if}
 		{#if data.skills.length}
-			<section class="card" id="paliers">
+			<section class="card" id="paliers" style="--o: 2">
 				<div class="head"><h2>{t('Mes paliers')}</h2><span>{tn(passed, '{n} validé', '{n} validés')}</span></div>
 				<div class="ladder"><Levels skills={data.skills} /></div>
 				<div class="rows lines">
-					{#each byDate as s (s.key)}
+					{#each allLevels ? byDate : byDate.slice(0, NEXT_LEVELS) as s (s.key)}
 						{const next = $derived(nextOf(s))}
 						<LinkRow href={next ? `/seance/${next.session.slice(1)}` : '/plan/saison'} title={next ? t('{skill} : {level}', { skill: t(SKILL_LABELS[s.key]), level: levelText(next) }) : t(SKILL_LABELS[s.key])}
 							sub={next ? capitalize(longDate(next.date)) : t('Tous les paliers du plan sont validés')} value="{s.passed}/{s.levels.length}" />
 					{/each}
+					{#if byDate.length > NEXT_LEVELS && !allLevels}<LinkRow title={tn(byDate.length - NEXT_LEVELS, 'Voir l’autre qualité', 'Voir les {n} autres qualités')} open={false} onclick={() => (allLevels = true)} />{/if}
 				</div>
 				{#if data.shareable}<a class="btn plain" href="/paliers/{data.shareable}"><Icon name="share" size={19} />{t('Partager mes paliers')}</a>{/if}
 			</section>
 		{/if}
-		<section class="card">
-			<div class="rows lines">
-				{#if !main}<LinkRow href="/course/temps" icon="form" tone="sleep" title={t('Mes temps de course')} sub={t('Du 5 km au marathon, d’après tes courses')} />{/if}
-				<LinkRow href="/nutrition" icon="food" tone="food" title={t('Nutrition')} sub={t('Prochain palier : {n} g/h.', { n: data.next.gh })} value={data.best ? `${data.best} g/h` : undefined} />
-			</div>
-		</section>
 	</div>
 	<div class="col">
-		{#if data.finishes.length}
-			<section class="card">
-				<h2>{t('Revivre mes courses')}</h2>
-				<div class="rows lines">
-					{#each data.finishes as race (race.id)}
-						<LinkRow href="/seance/{race.id}?fin" title={race.title} sub={fullDate(race.date)} />
-					{/each}
-				</div>
-			</section>
-		{/if}
 		{#if data.others.length}
-			<section class="card">
+			<section class="card" style="--o: {data.others[0].in_days < (main?.in_days ?? 0) ? 1 : 3}">
 				<h2>{t('Aussi au programme')}</h2>
 				<div class="rows lines" data-sveltekit-reload>
 					{#each data.others as r (r.id)}
@@ -106,15 +107,25 @@
 				</div>
 			</section>
 		{/if}
+		{#if data.finishes.length}
+			<section class="card" style="--o: 4">
+				<h2>{t('Revivre mes courses')}</h2>
+				<div class="rows lines">
+					{#each data.finishes as race (race.id)}
+						<LinkRow href="/seance/{race.id}?fin" title={race.title} sub={fullDate(race.date)} />
+					{/each}
+				</div>
+			</section>
+		{/if}
 		{#if data.past.length}
-			<section class="card">
+			<section class="card" style="--o: 5">
 				<h2>{t('Courses passées')}</h2>
 				<div class="rows lines">
 					{#each data.past as r (r.id)}<div class="row"><span><span class="strong">{r.name}</span><span class="small muted">{fullDate(r.date)}{r.distance_km ? `, ${km(r.distance_km)} km` : ''}</span></span><span>{r.result ?? ''}</span></div>{/each}
 				</div>
 			</section>
 		{/if}
-		<Ask label={t('Ajouter une course')} text={t('J’ai une nouvelle course à ajouter dans Sentes, voici le lien ou la date :')} />
+		<div style="--o: 6"><Ask label={t('Ajouter une course')} text={t('J’ai une nouvelle course à ajouter dans Sentes, voici le lien ou la date :')} /></div>
 	</div>
 </div>
 
