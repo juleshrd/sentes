@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { refreshAll } from '$app/navigation';
+	import { today } from '#lib/dates.js';
 	import { t } from '#lib/i18n/index.js';
+	import { shouldRefreshOnReturn } from '#lib/visibility.js';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 
 	let { children } = $props();
@@ -13,7 +16,26 @@
 	];
 	const SETTINGS = { href: '/reglages', label: t('Réglages'), icon: 'settings' as IconName, also: undefined };
 	const path = $derived(page.url.pathname);
+
+	let hiddenAt = $state(0);
+	let hiddenDay = $state('');
+
+	function onVisibilityChange() {
+		if (document.hidden) {
+			hiddenAt = Date.now();
+			hiddenDay = today();
+			return;
+		}
+		const refresh = shouldRefreshOnReturn(
+			hiddenAt, hiddenDay, Date.now(), today(),
+			!!document.querySelector('dialog[open]')
+		);
+		// Offline, the screen stays as it is, without an error.
+		if (refresh) void refreshAll().catch(() => {});
+	}
 </script>
+
+<svelte:document onvisibilitychange={onVisibilityChange} />
 
 {#snippet link(item: (typeof TABS)[number])}
 	<a href={item.href} aria-current={path === item.href ? 'page' : item.also?.test(path) ? 'true' : undefined}>
