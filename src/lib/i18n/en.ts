@@ -756,6 +756,8 @@ export default {
 	'Refuser': 'Decline',
 	'Assistant inconnu. Supprime le connecteur puis ajoute-le à nouveau.': 'Unknown assistant. Remove the connector, then add it again.',
 	'Demande de connexion incomplète.': 'Incomplete connection request.',
+	'Adresse de retour non reconnue.': 'Unrecognized redirect address.',
+	'Cette demande vise un autre serveur.': 'This request targets another server.',
 	'Ce fichier n’existe pas.': 'This file does not exist.',
 
 	// Onboarding

@@ -81,14 +81,14 @@ export function parseAuthorize(params: URLSearchParams, origin: string): Authori
 	const client = getClient(params.get('client_id'));
 	if (!client) throw new OAuthError('invalid_client', t('Assistant inconnu. Supprime le connecteur puis ajoute-le à nouveau.'));
 	const redirectUri = params.get('redirect_uri') ?? '';
-	if (!client.redirect_uris.includes(redirectUri)) throw new OAuthError('invalid_request', 'Adresse de retour non reconnue.');
+	if (!client.redirect_uris.includes(redirectUri)) throw new OAuthError('invalid_request', t('Adresse de retour non reconnue.'));
 	const challenge = params.get('code_challenge') ?? '';
 	if (params.get('response_type') !== 'code' || params.get('code_challenge_method') !== 'S256' || !/^[\w-]{43}$/.test(challenge)) {
 		throw new OAuthError('invalid_request', t('Demande de connexion incomplète.'));
 	}
 	const resource = params.get('resource');
 	if (resource && resource.replace(/\/$/, '') !== `${origin}/mcp` && resource.replace(/\/$/, '') !== origin) {
-		throw new OAuthError('invalid_target', 'Cette demande vise un autre serveur.');
+		throw new OAuthError('invalid_target', t('Cette demande vise un autre serveur.'));
 	}
 	return { client, redirectUri, state: params.get('state'), challenge };
 }
