@@ -14,12 +14,12 @@
 	let { strength }: { strength: NonNullable<ReturnType<typeof openMeasure>['strength']> } = $props();
 	const NAMES = { core: t('Gainage'), legs: t('Jambes'), other: t('Autre') };
 	type Cell = (typeof strength.rows)[number]['cells'][number];
-	const yearly = $derived(strength.view === 'annee');
+	const yearly = $derived(strength.view === 'annee' || strength.view === 'tout');
 	/** Up to nine columns leave room for a tick on a phone. */
-	const roomy = $derived(strength.columns.length <= 9);
+	const roomy = $derived(!yearly && strength.columns.length <= 9);
 	/** The columns of a month are its weeks. */
 	const by = $derived<View>(strength.view === 'mois' ? 'trimestre' : strength.view);
-	const ticks = $derived(roomy ? strength.columns.map((c) => String(Number(c.from.slice(8)))) : ticksOf(by, strength.columns));
+	const ticks = $derived(roomy ? strength.columns.map((c) => String(Number(c.from.slice(8)))) : ticksOf(by, strength.columns, 5));
 	const markOf = (c: Cell) => (c.done ? 'done' : c.planned ? 'planned' : c.missed ? 'missed' : 'none');
 	const said = (c: Cell) => [c.done ? t('{n} fait', { n: c.done }) : '', c.missed ? t('{n} manqué', { n: c.missed }) : '', c.planned ? t('{n} prévu', { n: c.planned }) : ''].filter(Boolean).join(', ') || t('rien');
 	const most = $derived(Math.max(1, ...strength.muscles.map((m) => m.sessions)));

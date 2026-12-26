@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { addDays, today } from '#lib/dates.js';
-import { get, resetForTests, setSetting } from '#lib/server/db.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { addDays, daysBetween, today } from '#lib/dates.js';
+import { deleteSetting, get, getSetting, resetForTests, setSetting } from '#lib/server/db.js';
 import { garmin } from '#lib/server/garmin/source.js';
 import { sync } from '#lib/server/watch/sync.js';
-import type { ActivityRow } from '#lib/server/watch/source.js';
+import { WatchError, type ActivityRow } from '#lib/server/watch/source.js';
 
 const end = today();
 const date = addDays(end, -1);
@@ -46,4 +46,56 @@ it('keeps the last run total while the watch omits its distance', async () => {
 	rows = [record('running', null)];
 	await sync();
 	expect(runDistance()).toBe(5000);
+});
+
+describe('the past', () => {
+	/** An account that starts eight years ago, then three years without a watch. */
+	const lived = addDays(end, -8 * 365);
+	const worn = [addDays(end, -200), addDays(end, -4 * 365), lived];
+	const inside = (from: string, to: string) => worn.filter((d) => d >= from && d <= to);
+	let long: WatchError | null;
+	beforeEach(() => {
+		deleteSetting('past_day');
+		long = null;
+		vi.spyOn(garmin, 'days').mockImplementation(async (from, to) => inside(from, to).map((date) => ({ date, steps: 8000 })));
+		vi.spyOn(garmin, 'activities').mockImplementation((from, to) => (async function* () {
+			if (long && daysBetween(from, to) > 200) throw long;
+			yield inside(from, to).map((date) => ({ ...record('running', 6000), id: `garmin-${date}`, source_id: date, date, start: `${date} 08:00` }));
+		})());
+	});
+	const syncAll = async () => { for (let i = 0; i < 12; i++) await sync(); };
+
+	it('goes back to the first day of the account, over holes, then stops asking', async () => {
+		await syncAll();
+		expect(get('select min(date) first, count(*) n from activity')).toEqual({ first: lived, n: 3 });
+		expect(get('select steps, run_m from day where date = ?', lived)).toEqual({ steps: 8000, run_m: 6000 });
+		expect(get('select count(*) n from notice')).toEqual({ n: 0 });
+		vi.mocked(garmin.days).mockClear();
+		await sync();
+		// The last week only.
+		expect(garmin.days).toHaveBeenCalledTimes(1);
+	});
+	it('goes month by month when a long period is refused', async () => {
+		long = new WatchError(400, 'too long');
+		await syncAll();
+		expect(get('select count(*) n from activity')).toEqual({ n: 3 });
+	});
+	it('waits when the brand has had enough, and picks up from there', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const answer = vi.mocked(garmin.days).getMockImplementation()!;
+		vi.mocked(garmin.days).mockImplementation(async (from, to) => {
+			if (to < addDays(end, -100)) throw new WatchError(429, 'enough');
+			return answer(from, to);
+		});
+		await sync();
+		const reached = getSetting('past_day');
+		await sync();
+		expect(getSetting('past_day')).toBe(reached);
+		expect(getSetting('sync_error')).toBeUndefined();
+		vi.mocked(garmin.days).mockImplementation(answer);
+		vi.useFakeTimers({ now: Date.now() + 7 * 3600_000, toFake: ['Date'] });
+		await sync();
+		expect(getSetting('past_day')! < reached!).toBe(true);
+		vi.useRealTimers();
+	});
 });

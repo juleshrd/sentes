@@ -89,7 +89,6 @@ it('imports days, activities and elevation, once', async () => {
 	expect(downloads).toBe(1);
 	expect(get('select run_m, run_s from day where date = ?', addDays(today(), -1))).toEqual({ run_m: 5200, run_s: 2000 });
 	expect(daysBetween(getSetting('past_day')!, today())).toBeGreaterThanOrEqual(730);
-	expect(get('select count(*) n from past_activity')).toEqual({ n: 1 });
 
 	const line = getLine('garmin-7')!;
 	expect(line.length).toBeLessThan(200);

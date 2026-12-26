@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { addDays, capitalize, daysBetween, longDate, shortDate, shortMonth } from '#lib/dates.js';
+	import { addDays, capitalize, daysBetween, fullDate, longDate, shortDate, shortDateYear, shortMonth } from '#lib/dates.js';
 	import { clock, num } from '#lib/format.js';
 	import { bucketLabel, gridFor, ticksOf } from '#lib/history.js';
 	import { t, tn } from '#lib/i18n/index.js';
@@ -20,6 +20,13 @@
 		const [low, high] = [Math.floor((Math.min(...paces) - 25) / 30) * 30, Math.ceil((Math.max(...paces) + 25) / 30) * 30];
 		return { low, high, lines: Array.from({ length: (high - low) / 30 + 1 }, (_, i) => low + i * 30).filter((s) => high - low <= 120 || s % 60 === 0) };
 	});
+	/** The year goes without saying only when it is this one. */
+	const isThisYear = (date: string) => date.slice(0, 4) === easy.date.slice(0, 4);
+	/** Months without easy runs leave a hole: a straight line there would be made up. */
+	const path = $derived(points.map((p, i) => {
+		const joined = i > 0 && daysBetween(points[i - 1].date, p.date) <= 120;
+		return `${joined ? 'L' : 'M'}${x(p.date).toFixed(1)} ${y(p.pace).toFixed(1)}h0`;
+	}).join(''));
 	const total = $derived(daysBetween(from, easy.end) || 1);
 	const x = (date: string) => Math.max(0, Math.min(100, (daysBetween(from, date) / total) * 100));
 	/** Faster is higher. */
@@ -29,6 +36,7 @@
 	const months = $derived.by(() => {
 		const list: { date: string; label: string }[] = [];
 		if (easy.view === 'mois') return [0, 7, 14, 21, 28].map((i) => addDays(from, i)).filter((d) => d <= easy.end && x(d) < 97).map((date) => ({ date, label: String(Number(date.slice(8))) }));
+		if (easy.view === 'tout') return easy.bars.map((b, i) => ({ date: b.from, label: ticksOf('tout', easy.bars)[i] })).filter((m) => x(m.date) < 95);
 		for (let m = `${from.slice(0, 7)}-01`; m <= easy.end; m = nextMonth(m)) if (m >= from && x(m) < 92 && (!yearly || Number(m.slice(5, 7)) % 2)) list.push({ date: m, label: shortMonth(m) });
 		return list;
 	});
@@ -36,7 +44,7 @@
 	const gap = $derived(points.length > 1 ? Math.round(points.at(-1)!.pace - points[0].pace) : null);
 	const verdict = $derived.by(() => {
 		if (gap === null) return '';
-		const date = shortDate(points[0].date);
+		const date = isThisYear(points[0].date) ? shortDate(points[0].date) : shortDateYear(points[0].date);
 		return Math.abs(gap) < 4 ? t('Stable depuis le {date}', { date }) : gap < 0
 			? t('{n} s de moins par km que le {date} : tu progresses', { n: -gap, date }) : t('{n} s de plus par km que le {date}', { n: gap, date });
 	});
@@ -61,12 +69,12 @@
 			<div class="plot">
 				{#each ill as i (i.id)}<span class="ill" style:left="{x(i.start)}%" style:width="{Math.max(1, x(i.end ?? easy.end) - x(i.start))}%"></span>{/each}
 				{#each easy.runs as run, i (i)}<span class="run" style:left="{x(run.date)}%" style:top="{y(run.pace)}%"></span>{/each}
-				<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M{points.map((p) => `${x(p.date).toFixed(1)} ${y(p.pace).toFixed(1)}`).join('L')}" /></svg>
+				<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d={path} /></svg>
 				<span class="last" style:left="{x(points.at(-1)!.date)}%" style:top="{y(points.at(-1)!.pace)}%"></span>
 			</div>
 		</div>
 		<div class="months small muted" aria-hidden="true">{#each months as m (m.date)}<span style:left="{x(m.date)}%">{m.label}</span>{/each}</div>
-		<Legend tone="rec" items={[{ shade: 0, label: t('Médiane sur 4 semaines') }, { shade: 2, label: t('Un footing') }]} />
+		<Legend tone="rec" items={[{ shade: 0 as const, label: t('Médiane sur 4 semaines') }, ...(easy.runs.length ? [{ shade: 2 as const, label: t('Un footing') }] : [])]} />
 		<p class="small muted">{t('Plus la courbe monte, plus tu vas vite pour le même effort. Le tapis, les séances rapides et les parcours très vallonnés ne comptent pas.')}{#if ill.length}{' '}{t('En gris : quand tu étais malade.')}{/if}</p>
 	{:else}<p class="muted">{t('Il faut trois footings de 20 minutes avec la fréquence cardiaque pour tracer ta courbe.')}</p>{/if}
 </section>
@@ -99,7 +107,7 @@
 	{#if easy.worst.length}
 		<section class="card">
 			<h2>{t('Ceux qui ont le plus débordé')}</h2>
-			<div class="rows lines">{#each easy.worst as run (run.href + run.hr)}<LinkRow href={run.href} title={run.title} sub={[capitalize(longDate(run.date)), run.note].filter(Boolean).join('. ')} value="{run.hr} bpm" />{/each}</div>
+			<div class="rows lines">{#each easy.worst as run (run.href + run.hr)}<LinkRow href={run.href} title={run.title} sub={[isThisYear(run.date) ? capitalize(longDate(run.date)) : fullDate(run.date), run.note].filter(Boolean).join('. ')} value="{run.hr} bpm" />{/each}</div>
 		</section>
 	{/if}
 {/if}

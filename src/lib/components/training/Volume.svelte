@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { capitalize, longDate } from '#lib/dates.js';
 	import { change, duration, num } from '#lib/format.js';
-	import { bucketLabel, gridFor, ticksOf } from '#lib/history.js';
+	import { bucketLabel, gridFor, ticksOf, VIEWS } from '#lib/history.js';
 	import { t, tn } from '#lib/i18n/index.js';
 	import type { openMeasure } from '#lib/server/fitness.js';
 	import type { Unit } from '#lib/server/training.js';
@@ -14,7 +14,7 @@
 	/** A period of running in kilometres, hours or climb, then the same against the period before. */
 	let { volume }: { volume: NonNullable<ReturnType<typeof openMeasure>['volume']> } = $props();
 	const UNITS: { key: Unit; label: string }[] = [{ key: 'km', label: t('Km') }, { key: 'min', label: t('Heures') }, { key: 'gain', label: capitalize(t('D+')) }];
-	const FLOORS = { day: { km: 6, min: 1, gain: 60 }, week: { km: 15, min: 3, gain: 150 }, month: { km: 60, min: 6, gain: 300 } };
+	const FLOORS = { day: { km: 6, min: 1, gain: 60 }, week: { km: 15, min: 3, gain: 150 }, month: { km: 60, min: 6, gain: 300 }, year: { km: 300, min: 30, gain: 1500 } };
 	let unit = $state<Unit>('km');
 	let selected = $derived.by<number | null>(() => { void [unit, volume.span]; return null; });
 
@@ -22,7 +22,7 @@
 	const bars = $derived([...volume.bars, ...(hours ? volume.ahead : [])]);
 	const planned = (i: number) => (hours ? bars[i].planned : 0);
 	const scale = $derived(hours ? 60 : 1);
-	const floor = $derived(FLOORS[volume.byDay ? 'day' : volume.view === 'annee' ? 'month' : 'week'][unit]);
+	const floor = $derived(FLOORS[VIEWS[volume.view].bucket][unit]);
 	const grid = $derived(gridFor(Math.max(...bars.map((b, i) => b[unit] + planned(i))) / scale, floor));
 	const show = (n: number) => (hours ? duration(n * 60) : num(n, unit === 'km' && n < 100 ? 1 : 0));
 	const suffix = $derived({ km: 'km', min: '', gain: 'm' }[unit]);
@@ -35,7 +35,7 @@
 	/** Next week, when it tops every week shown. */
 	const peak = $derived(hours && volume.ahead.length && volume.ahead[0].planned > Math.max(...volume.bars.map((b) => b.min)) ? volume.ahead[0] : null);
 	const describe = (i: number) => `${bucketLabel(volume.view, bars[i])}, ${bars[i].from > volume.date ? t('{time} prévues', { time: show(planned(i)) }) : withUnit(bars[i][unit])}`;
-	const stacked = $derived(unit === 'km' && !volume.byDay);
+	const stacked = $derived(unit === 'km' && !volume.byDay && volume.view !== 'tout');
 	const rows = $derived.by(() => {
 		const { now, before } = volume;
 		const line = (name: string, value: (v: typeof now) => string) => ({ name, now: value(now), before: before && value(before) });

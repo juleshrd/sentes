@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDays } from '#lib/dates.js';
 import { saveCircuit } from '#lib/server/circuits.js';
-import { resetForTests, run, upsert } from '#lib/server/db.js';
+import { resetForTests, run } from '#lib/server/db.js';
 import { fitness, openMeasure } from '#lib/server/fitness.js';
 import { addSession } from '#lib/server/plan.js';
 import { saveActivity } from '#lib/server/watch/sync.js';
@@ -63,16 +63,16 @@ describe('volume', () => {
 		outing('2026-11-29');
 		expect(volume('vue=mois').before).toMatchObject({ km: 6, runs: 1 });
 	});
-	it('counts the outings of before the log once', () => {
-		const past = (id: string, date: string) => upsert('past_activity', 'id', { id, date, sport: 'running', name: 'Course', distance_m: 8000, duration_s: 3000, hr: 140, hr_max: 150, speed: 2.6 });
-		outing('2026-12-15', { id: 'known' });
-		past('known', '2026-12-15');
-		past('older', '2026-03-10');
-		past('told', '2026-03-12');
-		const id = addSession({ date: '2026-03-12', type: 'EF', title: 'Footing', planned_min: 40 });
-		run('update session set done = 1, km = 8, actual_min = 50 where id = ?', id);
-		expect(volume('vue=annee').now).toMatchObject({ km: 26, runs: 3 });
-		expect(easyRuns('vue=annee').total).toBe(2);
+	it('shows everything by year, from the first outing', () => {
+		outing('2023-05-10');
+		outing('2026-03-10', { distance_m: 8000 });
+		const all = volume('vue=tout');
+		expect(all).toMatchObject({ span: { from: '2023-01-01', to: '2026-12-31' }, older: null, newer: null, now: { km: 18 } });
+		expect(all.bars.map((b) => b.km)).toEqual([10, 0, 0, 8]);
+		// Nothing comes before everything.
+		expect(all.before).toBeNull();
+		expect(easyRuns('vue=tout').total).toBe(2);
+		expect(renfo('vue=tout').columns).toHaveLength(4);
 	});
 });
 

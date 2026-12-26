@@ -22,7 +22,7 @@
 
 <style>
 	.bar { display: flex; flex-direction: column; gap: 6px; }
-	.views { display: grid; grid-template-columns: repeat(4, 1fr); padding: 3px; border-radius: 13px; background: var(--soft); }
+	.views { display: grid; grid-auto-flow: column; grid-auto-columns: auto; padding: 3px; border-radius: 13px; background: var(--soft); }
 	.views a { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 4px; white-space: nowrap; border-radius: 10px; color: var(--muted); font-size: 15px; font-weight: 550; text-decoration: none; }
 	.views [aria-current] { background: var(--card); color: var(--ink); box-shadow: var(--surface); }
 	.when { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }

@@ -6,16 +6,23 @@ import { garmin } from '../garmin/source.js';
 import { announce, sendNotices } from '../notices.js';
 import { hasDevices } from '../push.js';
 import { ROUTE_FROM_M, saveRoute, TRACK_TRIES } from '../routes.js';
-import { activitiesBetween, fillFromActivities, getActivity, isRun, isStrength } from '../sessions.js';
+import { activitiesBetween, fillFromActivities, getActivity, isRun } from '../sessions.js';
 import type { Totals } from './fit.js';
 import { BRANDS, type ActivityRow, type Brand, type DayRow, WatchError, type WatchSource } from './source.js';
 
 const HISTORY_DAYS = 120;
 const RECHECK_DAYS = 7;
 const CHUNK_DAYS = 28;
-/** Sleep and steps go back this far, a few months at a time. */
-const PAST_DAYS = 730;
+/** The past goes back to the first day with this watch account, about a year per sync. */
 const PAST_CHUNKS_PER_SYNC = 14;
+/** After a year without anything, ask for the next older activity instead of going month by month. */
+const PAST_EMPTY_CHUNKS = 13;
+/** For a brand that cannot say, the past ends after five years without anything. */
+const PAST_END_CHUNKS = 65;
+/** No watch recorded steps or runs online before this. */
+const PAST_FLOOR = '2005-01-01';
+/** The past must never use up what the brand allows for the day under way. */
+const PAST_PAUSE_MS = 6 * 3600_000;
 const PAST_TRIES = 3;
 const BACKGROUND_MINUTES = 30;
 /**
@@ -34,19 +41,15 @@ const SOURCES: Record<Brand, WatchSource> = { garmin, coros };
 export const watch = () => Object.values(SOURCES).find((s) => s.isConnected());
 
 /** What a sync remembers about the watch it reads. */
-const PROGRESS = ['sync_at', 'sync_day', 'sync_error', 'past_day', 'past_tries', 'track_error', 'format_error'];
+const PROGRESS = ['sync_at', 'sync_day', 'sync_error', 'past_day', 'past_tries', 'past_empty', 'track_error', 'format_error'];
 
 /** After a new watch has been connected: lets the other one go and starts the import. What it recorded stays. */
 export function useWatch(brand: Brand) {
 	for (const source of Object.values(SOURCES)) if (source.brand !== brand) source.forget();
 	// Before other brands were supported, every watch was a Garmin one.
-	if ((getSetting('watch') ?? 'garmin') !== brand) {
-		PROGRESS.forEach(deleteSetting);
-		// The new watch may hold the same outings under other names.
-		run('delete from past_activity');
-	}
+	if ((getSetting('watch') ?? 'garmin') !== brand) PROGRESS.forEach(deleteSetting);
 	setSetting('watch', brand);
-	pausedUntil = 0;
+	pausedUntil = pastPausedUntil = 0;
 	void sync();
 }
 
@@ -59,6 +62,7 @@ export function forgetWatch() {
 	deleteSetting('format_error');
 }
 
+let pastPausedUntil = 0;
 let running: Promise<void> | undefined;
 let pausedUntil = 0;
 export const isSyncing = () => running !== undefined;
@@ -167,6 +171,7 @@ async function doSync(source: WatchSource, replaced: () => boolean) {
 async function syncDays(source: WatchSource, from: string, to: string) {
 	const rows = await source.days(from, to);
 	transaction(() => rows.forEach(saveDay));
+	return rows;
 }
 
 /** Writes only what the watch gave, so that a gap in an answer never erases a value. */
@@ -213,46 +218,78 @@ function saveRuns(date: string, activities: Pick<ActivityRow, 'sport' | 'distanc
 	saveDay({ date, run_m: total('distance_m'), run_s: total('duration_s'), climb_m: total('gain_m') });
 }
 
-const PAST_COLUMNS = ['id', 'date', 'sport', 'name', 'distance_m', 'duration_s', 'gain_m', 'hr', 'hr_max', 'speed', 'gap_speed', 'te_anaerobic'] as const;
-function savePast(from: string, to: string, activities: ActivityRow[]) {
-	run('delete from past_activity where date between ? and ?', from, to);
-	for (const a of activities) {
-		if (isRun(a.sport) || isStrength(a.sport)) upsert('past_activity', 'id', Object.fromEntries(PAST_COLUMNS.map((key) => [key, a[key] ?? null])));
-	}
-}
-
 /**
- * Goes back in time for the history of days, latest first, and picks up where it stopped.
- * Older activities only count towards the runs of their day and the training screens: they stay out of the log.
+ * Goes back in time for days and activities, latest first, and picks up where it stopped.
+ * What happened before Sentes is history: nothing is announced.
  */
 async function syncPast(source: WatchSource, replaced: () => boolean, end: string) {
-	const oldest = addDays(end, -PAST_DAYS);
+	if (Date.now() < pastPausedUntil) return;
 	for (let i = 0; i < PAST_CHUNKS_PER_SYNC; i++) {
 		const reached = getSetting('past_day');
-		if (reached && reached <= oldest) return;
+		const empty = Number(getSetting('past_empty') ?? 0);
+		if (empty >= PAST_END_CHUNKS || (reached && reached <= PAST_FLOOR)) return;
+		if (reached && empty === PAST_EMPTY_CHUNKS) {
+			if (!(await skipHole(source, reached))) return;
+			continue;
+		}
 		const to = reached ? addDays(reached, -1) : end;
 		const from = addDays(to, 1 - CHUNK_DAYS);
 		try {
-			await syncDays(source, from, to);
+			const days = await syncDays(source, from, to);
 			const activities: ActivityRow[] = [];
 			for await (const page of source.activities(from, to)) activities.push(...page);
 			if (replaced()) return;
 			transaction(() => {
-				for (const [date, ofDay] of Map.groupBy(activities, (a) => a.date)) saveRuns(date, ofDay);
-				savePast(from, to, activities);
+				for (const [date, ofDay] of Map.groupBy(activities, (a) => a.date)) {
+					// A day already told by another watch would count twice.
+					if (get('select 1 from activity where date = ? and source != ?', date, source.brand)) continue;
+					ofDay.forEach(saveActivity);
+					fillFromActivities(date);
+					saveRuns(date, activitiesBetween(date, date));
+				}
 				setSetting('past_day', from);
+				const isInside = ({ date }: { date?: string }) => date !== undefined && date >= from && date <= to;
+				const isLived = activities.some(isInside) || days.some((d) => isInside(d) && (d.steps || d.rhr || d.sleep_s));
+				setSetting('past_empty', String(isLived ? 0 : empty + 1));
 				deleteSetting('past_tries');
 			});
 		} catch (error) {
 			console.warn(`[sync] no history from ${from}:`, error instanceof Error ? error.message : error);
 			const isAboutThisPeriod = error instanceof WatchError && error.status < 500 && error.status !== 429 && !error.isKeyRefused;
-			if (!isAboutThisPeriod) return;
+			if (!isAboutThisPeriod) {
+				if (error instanceof WatchError && error.status === 429) pastPausedUntil = Date.now() + PAST_PAUSE_MS;
+				return;
+			}
 			const tries = Number(getSetting('past_tries') ?? 0) + 1;
-			if (tries < PAST_TRIES) return void setSetting('past_tries', String(tries));
+			// Once a period has been refused for good, the ones before it are asked once each.
+			if (!empty && tries < PAST_TRIES) return void setSetting('past_tries', String(tries));
 			// The brand will never give this period: leave a hole and go on.
 			setSetting('past_day', from);
+			setSetting('past_empty', String(empty + 1));
 			deleteSetting('past_tries');
 		}
+	}
+}
+
+/** Jumps over years without a watch, to the activity before them. False when the past is over, or must wait. */
+async function skipHole(source: WatchSource, reached: string): Promise<boolean> {
+	try {
+		const page = await source.activities(PAST_FLOOR, addDays(reached, -1), 1).next();
+		const older = page.done ? undefined : page.value.find((a) => a.date < reached);
+		if (!older) {
+			setSetting('past_day', PAST_FLOOR);
+			return false;
+		}
+		// With the weeks after it, when the watch was still worn.
+		const from = addDays(older.date, CHUNK_DAYS);
+		setSetting('past_day', from < reached ? from : reached);
+		setSetting('past_empty', '0');
+		return true;
+	} catch (error) {
+		if (!(error instanceof WatchError) || error.isKeyRefused || error.status === 429 || error.status >= 500) return false;
+		// Such a long period is refused: go on month by month.
+		setSetting('past_empty', String(PAST_EMPTY_CHUNKS + 1));
+		return true;
 	}
 }
 

@@ -7,14 +7,15 @@ export const VIEWS = {
 	mois: { label: 'Mois', bucket: 'day' },
 	trimestre: { label: '3 mois', bucket: 'week' },
 	semestre: { label: '6 mois', bucket: 'week' },
-	annee: { label: 'Année', bucket: 'month' }
-} as const satisfies Record<string, { label: Message; bucket: 'day' | 'week' | 'month' }>;
+	annee: { label: 'Année', bucket: 'month' },
+	tout: { label: 'Tout', bucket: 'year' }
+} as const satisfies Record<string, { label: Message; bucket: 'day' | 'week' | 'month' | 'year' }>;
 export type View = keyof typeof VIEWS;
 export const isView = (value: unknown): value is View => typeof value === 'string' && Object.hasOwn(VIEWS, value);
 
 /** What each kind of screen lets one choose. Training needs weeks to say anything. */
-export const DAILY_VIEWS: readonly View[] = ['semaine', 'mois', 'semestre', 'annee'];
-export const TRAINING_VIEWS: readonly View[] = ['mois', 'trimestre', 'semestre', 'annee'];
+export const DAILY_VIEWS: readonly View[] = ['semaine', 'mois', 'semestre', 'annee', 'tout'];
+export const TRAINING_VIEWS: readonly View[] = ['mois', 'trimestre', 'semestre', 'annee', 'tout'];
 const WEEKS: Partial<Record<View, number>> = { trimestre: 13, semestre: 26 };
 
 export interface Span { from: string; to: string }
@@ -26,8 +27,9 @@ function shiftMonth(date: string, months: number): string {
 	return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}-01`;
 }
 
-/** The period of a view that ends with the week or month of `date`. */
-export function spanOf(view: View, date: string): Span {
+/** The period of a view that ends with the week, month or year of `date`. `first` is where everything starts. */
+export function spanOf(view: View, date: string, first: string | null = null): Span {
+	if (view === 'tout') return { from: `${(first ?? date).slice(0, 4)}-01-01`, to: `${date.slice(0, 4)}-12-31` };
 	if (view === 'semaine') return { from: weekStart(date), to: addDays(weekStart(date), 6) };
 	const weeks = WEEKS[view];
 	if (weeks) return { from: addDays(weekStart(date), (1 - weeks) * 7), to: addDays(weekStart(date), 6) };
@@ -42,6 +44,7 @@ export const stepDate = (span: Span, view: View, direction: -1 | 1) =>
 export function bucketsOf(view: View, { from, to }: Span): Span[] {
 	const { bucket } = VIEWS[view];
 	if (bucket === 'month') return Array.from({ length: 12 }, (_, i) => ({ from: shiftMonth(from, i), to: addDays(shiftMonth(from, i + 1), -1) }));
+	if (bucket === 'year') return Array.from({ length: Number(to.slice(0, 4)) - Number(from.slice(0, 4)) + 1 }, (_, i) => Number(from.slice(0, 4)) + i).map((year) => ({ from: `${year}-01-01`, to: `${year}-12-31` }));
 	const size = bucket === 'week' ? 7 : 1;
 	return Array.from({ length: (daysBetween(from, to) + 1) / size }, (_, i) => ({ from: addDays(from, i * size), to: addDays(from, (i + 1) * size - 1) }));
 }
@@ -62,22 +65,24 @@ export function clockTime(minutes: number): string {
 /** The name of a whole period, e.g. "21 déc. – 27 déc. 2026". */
 export function spanLabel(view: View, { from, to }: Span): string {
 	if (view === 'mois') return capitalize(monthYear(from));
+	if (view === 'tout') return from.slice(0, 4) === to.slice(0, 4) ? from.slice(0, 4) : `${from.slice(0, 4)} – ${to.slice(0, 4)}`;
 	return view === 'annee' ? `${shortMonthYear(from)} – ${shortMonthYear(to)}` : `${from.slice(0, 4) === to.slice(0, 4) ? shortDate(from) : shortDateYear(from)} – ${shortDateYear(to)}`;
 }
 
 /** The name of one bar. */
 export const bucketLabel = (view: View, { from, to }: Span): string =>
-	view === 'annee' ? capitalize(monthYear(from)) : VIEWS[view].bucket === 'week' ? t('Semaine du {date}', { date: shortDate(from) }) : `${capitalize(weekdayName(from))} ${shortDate(to)}`;
+	view === 'tout' ? from.slice(0, 4) : view === 'annee' ? capitalize(monthYear(from)) : VIEWS[view].bucket === 'week' ? t('Semaine du {date}', { date: shortDate(from) }) : `${capitalize(weekdayName(from))} ${shortDate(to)}`;
 
 /** The same in a table, where a heading already says that these are weeks. */
 export const rowLabel = (view: View, span: Span): string => (VIEWS[view].bucket === 'week' ? shortDate(span.from) : bucketLabel(view, span));
 
-/** Under the bars: every weekday, one day in seven, each new month. */
-export function ticksOf(view: View, buckets: Span[]): string[] {
+/** Under the bars: every weekday, one day in seven, each new month. More than `narrow` years are shortened. */
+export function ticksOf(view: View, buckets: Span[], narrow = 8): string[] {
 	return buckets.map(({ from }, i) => {
 		if (view === 'semaine') return weekdayName(from);
 		if (view === 'mois') return i % 7 === 0 ? String(i + 1) : '';
 		if (view === 'annee') return monthLetter(from);
+		if (view === 'tout') return buckets.length > narrow ? `’${from.slice(2, 4)}` : from.slice(0, 4);
 		return i > 0 && from.slice(0, 7) !== buckets[i - 1].from.slice(0, 7) ? shortMonth(from) : '';
 	});
 }

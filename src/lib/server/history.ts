@@ -76,7 +76,7 @@ function yearTotals(lived: Day[], before: Day[], buckets: Span[], months: Totals
 	const bigMonth = top(buckets.map((b, i) => ({ ...b, distance: months[i].distance })), (m) => m.distance);
 	const [bigDay, bigRun] = [top(lived, (d) => knownSteps(d) ?? 0), top(lived, (d) => d.run_m ?? 0)];
 	return {
-		before: covered ? { months: earlier, distance: totalsOf(previous).distance } : null,
+		before: covered && before.length ? { months: earlier, distance: totalsOf(previous).distance } : null,
 		climb: sum(lived.map((d) => d.climb_m ?? 0)), run_s: sum(lived.map((d) => d.run_s ?? 0)), run_days: lived.filter((d) => d.run_m).length,
 		best: {
 			steps: bigDay && { date: bigDay.date, value: knownSteps(bigDay)! },
@@ -126,9 +126,10 @@ export function readPeriod(params: URLSearchParams, views: readonly View[], fall
 	const asked = params.get('vue');
 	const view = isView(asked) && views.includes(asked) ? asked : fallback;
 	const at = params.get('au');
-	const span = spanOf(view, at && /^\d{4}-\d\d-\d\d$/.test(at) && at < date ? at : date);
+	const span = spanOf(view, view !== 'tout' && at && /^\d{4}-\d\d-\d\d$/.test(at) && at < date ? at : date, first);
 	return {
-		date, view, span, previous: spanOf(view, stepDate(span, view, -1)), buckets: bucketsOf(view, span),
+		date, view, span, // Nothing comes before everything: an empty day stands for it.
+		previous: view === 'tout' ? { from: addDays(span.from, -1), to: addDays(span.from, -1) } : spanOf(view, stepDate(span, view, -1)), buckets: bucketsOf(view, span),
 		older: first && first < span.from ? stepDate(span, view, -1) : null,
 		newer: span.to < date ? stepDate(span, view, 1) : null
 	};
@@ -140,19 +141,19 @@ function open(params: URLSearchParams) {
 	const { span } = period;
 	const all = daysBetweenDates(previous.from, span.to);
 	const inside = ({ from, to }: Span) => all.filter((d) => d.date >= from && d.date <= to);
-	return { ...period, inside, now: inside(span), before: inside(previous) };
+	return { ...period, previous, inside, now: inside(span), before: inside(previous) };
 }
 const firstDay = () => get<{ date: string | null }>('select min(date) date from day where rhr is not null or stress is not null or sleep_s is not null')!.date;
 
 export function movementHistory(params: URLSearchParams) {
-	const { inside, now, before, buckets, ...period } = open(params);
+	const { inside, now, before, buckets, previous: _, ...period } = open(params);
 	const byDay = buckets[0].from === buckets[0].to;
 	const lived = now.filter((d) => d.date <= period.date);
 	const totals = buckets.map((span) => totalsOf(inside(span)));
 	return {
 		...period, byDay, totals, total: totalsOf(lived),
 		summary: describeMovement(now, period.date),
-		year: period.view === 'annee' ? yearTotals(lived, before, buckets, totals, period.date) : null,
+		year: period.view === 'annee' || period.view === 'tout' ? yearTotals(lived, before, buckets, totals, period.date) : null,
 		trends: {
 			steps: trend(now.filter((d) => d.date < period.date).map(knownSteps), before.map(knownSteps)),
 			distance: trend(now.filter((d) => d.date < period.date).map(knownDistance), before.map(knownDistance))
@@ -166,7 +167,7 @@ export function movementHistory(params: URLSearchParams) {
 }
 
 export function sleepHistory(params: URLSearchParams) {
-	const { inside, now, before, buckets, ...period } = open(params);
+	const { inside, now, before, buckets, previous: _, ...period } = open(params);
 	const steps = listWakeSteps();
 	return {
 		...period, byDay: buckets[0].from === buckets[0].to,
@@ -189,9 +190,9 @@ function lowerBound(rows: Day[], date: string) {
 
 /** One figure a day (recovery, HRV, resting heart rate, VO2max), averaged when a bar covers more than a day. */
 export function measureHistory(params: URLSearchParams, key: 'recovery' | 'hrv' | 'rhr' | 'vo2max') {
-	const { inside, now, before, buckets, ...period } = open(params);
+	const { inside, now, before, buckets, previous, ...period } = open(params);
 	// Recovery compares each night with the thirty before it.
-	const history = key === 'recovery' ? daysBetweenDates(addDays(spanOf(period.view, stepDate(period.span, period.view, -1)).from, -30), period.span.to) : [];
+	const history = key === 'recovery' ? daysBetweenDates(addDays(previous.from, -30), period.span.to) : [];
 	const cache = new Map<string, number | null>();
 	const value = (d: Day): number | null => {
 		if (key !== 'recovery') return d[key];

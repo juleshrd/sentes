@@ -851,6 +851,10 @@ export default {
 
 	// History of steps, distance and sleep
 	'3 mois': '3 months',
+	'Tout': 'All',
+	'Année par année': 'Year by year',
+	'Depuis le début': 'Since the start',
+	'plus grosse année, {year}': 'biggest year, {year}',
 	'6 mois': '6 months',
 	'Mois': 'Month',
 	'Année': 'Year',

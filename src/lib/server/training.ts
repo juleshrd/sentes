@@ -17,26 +17,15 @@ const AHEAD = 4;
 /** An average per week says nothing about a period that has just begun. */
 const MIN_DAYS = 10;
 
-type Outing = Pick<Activity, 'id' | 'date' | 'sport' | 'name' | 'distance_m' | 'duration_s' | 'gain_m' | 'hr' | 'hr_max' | 'speed' | 'gap_speed' | 'te_anaerobic'> & { past?: 1 };
-interface Views { sessions: SessionView[]; extra: Outing[] }
+type Views = ReturnType<typeof viewSessions>;
 
 const sum = (values: (number | null | undefined)[]) => values.reduce<number>((a, b) => a + (b ?? 0), 0);
 const within = <T extends { date: string }>(rows: T[], from: string, to: string) => rows.filter((r) => r.date >= from && r.date <= to);
 const earliest = (a: string, b: string) => (a < b ? a : b);
 const latest = (a: string, b: string) => (a > b ? a : b);
 
-/** Sessions with their recordings, and the outings of the time before the log. */
-function load(from: string, to: string): Views {
-	const { sessions, extra } = viewSessions(from, to);
-	const kind = (date: string, strength: boolean) => `${date} ${strength}`;
-	// A session told by the runner already counts: its old recording is the same outing.
-	const told = new Set(sessions.filter((s) => s.done && !s.activities.length).map((s) => kind(s.date, s.type === 'Renfo')));
-	const past = all<Outing>('select *, 1 past from past_activity where date between ? and ? and id not in (select id from activity) order by date', from, to);
-	return { sessions, extra: [...past.filter((a) => !told.has(kind(a.date, isStrength(a.sport)))), ...extra] };
-}
-
 const firstTraining = () => get<{ date: string | null }>(
-	"select min(date) date from (select min(date) date from activity union all select min(date) from past_activity union all select min(date) from session where done and type != 'Repos')"
+	"select min(date) date from (select min(date) date from activity union all select min(date) from session where done and type != 'Repos')"
 )!.date;
 
 function open(params: URLSearchParams) {
@@ -65,7 +54,7 @@ function volume({ sessions, extra }: Views, from: string, to: string) {
 export function volumeHistory(params: URLSearchParams) {
 	const { buckets, first, end, period: { previous, ...period } } = open(params);
 	const { date, view, span, newer } = period;
-	const views = load(previous.from, span.to);
+	const views = viewSessions(previous.from, span.to);
 	const byDay = buckets[0].from === buckets[0].to;
 	const ahead = view === 'trimestre' && !newer ? Array.from({ length: AHEAD }, (_, i) => ({ from: addDays(span.to, i * 7 + 1), to: addDays(span.to, i * 7 + 7) })) : [];
 	const planned = sessionsBetween(date, ahead.at(-1)?.to ?? span.to).filter((s) => !s.done && s.type !== 'Repos');
@@ -90,7 +79,7 @@ export type Unit = 'km' | 'min' | 'gain';
 /** The next long runs of the plan, and the longest outing of the last four weeks. */
 export function longRuns(date: string) {
 	return {
-		longest_min: volume(load(addDays(date, 1 - PERIOD), date), addDays(date, 1 - PERIOD), date).longest_min,
+		longest_min: volume(viewSessions(addDays(date, 1 - PERIOD), date), addDays(date, 1 - PERIOD), date).longest_min,
 		next: sessionsBetween(date, addDays(date, 60)).filter((s) => s.type === 'Sortie longue' && !s.done && s.planned_min).slice(0, 3)
 			.map(({ id, date, planned_min }) => ({ id, date, min: planned_min! }))
 	};
@@ -102,17 +91,17 @@ const EASY_EFFORT = 0.62;
 const MAX_GAP = 0.13;
 const MIN_RUN_S = 20 * 60;
 /** Days between two points of the curve. */
-const STEPS: Partial<Record<View, number>> = { mois: 7, annee: 28 };
+const STEPS: Partial<Record<View, number>> = { mois: 7, annee: 28, tout: 56 };
 const STEP = 14;
 const MIN_RUNS = 3;
 
 const isIndoor = (sport: string) => /treadmill|indoor|virtual/.test(sport);
 /** A run that no session explains is taken as easy when nothing in it looks like a hard effort. */
-const isSteady = (a: Outing) => a.hr !== null && (a.hr_max ?? a.hr) - a.hr <= 26 && (a.te_anaerobic ?? 0) < 0.5;
-const isHilly = (a: Outing) => (a.gain_m ?? 0) > ((a.distance_m ?? 0) / 1000) * 15;
+const isSteady = (a: Activity) => a.hr !== null && (a.hr_max ?? a.hr) - a.hr <= 26 && (a.te_anaerobic ?? 0) < 0.5;
+const isHilly = (a: Activity) => (a.gain_m ?? 0) > ((a.distance_m ?? 0) / 1000) * 15;
 
 function easyRuns({ sessions, extra }: Views) {
-	const planned = sessions.filter((s) => isEasyType(s.type)).flatMap((s) => s.activities.map((a) => ({ a: a as Outing, session: s as SessionView | null })));
+	const planned = sessions.filter((s) => isEasyType(s.type)).flatMap((s) => s.activities.map((a) => ({ a, session: s as SessionView | null })));
 	const others = extra.filter(isSteady).map((a) => ({ a, session: null }));
 	return [...planned, ...others].filter(({ a }) => isRun(a.sport) && a.hr !== null).sort((x, y) => x.a.date.localeCompare(y.a.date));
 }
@@ -127,7 +116,7 @@ const median = (values: number[]) => {
 export function easyHistory(params: URLSearchParams) {
 	const { buckets, end, period: { previous: _, ...period } } = open(params);
 	const { view, span } = period;
-	const views = load(addDays(span.from, -PERIOD), end);
+	const views = viewSessions(addDays(span.from, -PERIOD), end);
 	const zones = heartZones();
 	const max = zones?.max ?? get<{ hr: number | null }>("select max(hr_max) hr from activity where sport like '%running'")!.hr;
 	const rest = zones?.resting ?? get<{ hr: number | null }>('select avg(rhr) hr from (select rhr from day where rhr is not null order by date desc limit 30)')!.hr;
@@ -147,20 +136,20 @@ export function easyHistory(params: URLSearchParams) {
 	});
 	const ceiling = zones && zoneBounds(zones)[1].to;
 	const easy = found.filter(({ a }) => a.date >= span.from).map(({ a, session }) => ({
-		// Older outings have no page.
-		href: a.past ? null : session ? `/seance/${session.id}` : `/activite/${a.id}`, date: a.date, hr: Math.round(a.hr!),
+		href: session ? `/seance/${session.id}` : `/activite/${a.id}`, date: a.date, hr: Math.round(a.hr!),
 		title: session?.title ?? a.name, note: session?.feeling ?? null
 	}));
 	const over = ceiling === null ? [] : easy.filter((r) => r.hr > ceiling);
 	return {
-		...period, end, at, line, runs: runs.filter((r) => r.date >= span.from), ceiling, total: easy.length, over: over.length,
+		...period, end, at, line, // Years of single runs would only make a blur.
+		runs: view === 'tout' ? [] : runs.filter((r) => r.date >= span.from), ceiling, total: easy.length, over: over.length,
 		// One by one over a month, counted by bar beyond.
 		each: view === 'mois' ? easy.map(({ date, hr }) => ({ date, hr })) : null,
 		bars: buckets.map((b) => {
 			const [all, high] = [within(easy, b.from, b.to).length, within(over, b.from, b.to).length];
 			return { ...b, under: all - high, over: high };
 		}),
-		worst: over.flatMap((r) => (r.href ? [{ ...r, href: r.href }] : [])).sort((a, b) => b.hr - a.hr).slice(0, 3)
+		worst: over.toSorted((a, b) => b.hr - a.hr).slice(0, 3)
 	};
 }
 
@@ -186,7 +175,7 @@ export function strengthHistory(params: URLSearchParams) {
 	const ahead = !newer && (view === 'mois' || view === 'trimestre') ? STRENGTH_AHEAD : 0;
 	const columns = [...weeks, ...Array.from({ length: ahead }, (_, i) => ({ from: addDays(weeks.at(-1)!.to, i * 7 + 1), to: addDays(weeks.at(-1)!.to, i * 7 + 7) }))];
 
-	const { sessions, extra } = load(columns[0].from, columns.at(-1)!.to);
+	const { sessions, extra } = viewSessions(columns[0].from, columns.at(-1)!.to);
 	const planned = sessions.filter((s) => s.type === 'Renfo');
 	const list = [
 		...planned.map((s) => ({ date: s.date, done: !!s.done, min: s.actual_min ?? s.planned_min ?? 0, muscles: worked(s) })),

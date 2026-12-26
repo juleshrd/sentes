@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { capitalize, dayMonth, monthYear, shortMonth } from '#lib/dates.js';
+	import { capitalize, dayMonth, monthYear, shortDateYear, shortMonth } from '#lib/dates.js';
 	import { bucketLabel, gridFor, movementParts, rowLabel, ticksOf } from '#lib/history.js';
 	import { t, tn } from '#lib/i18n/index.js';
 	import { change, duration, num } from '#lib/format.js';
@@ -19,7 +19,10 @@
 	const past = $derived(data.bars.slice(0, last + 1).filter((b) => b.steps !== null || b.distance !== null || b.run).reverse());
 
 	const year = $derived(data.year);
-	/** A year is read in totals and shorter periods in averages, until the runner chooses. */
+	const ever = $derived(data.view === 'tout');
+	/** A record from another year needs its year. */
+	const when = (date: string) => (ever ? shortDateYear(date) : dayMonth(date));
+	/** A year or more is read in totals and shorter periods in averages, until the runner chooses. */
 	let chosen = $state<'mean' | 'total' | null>(null);
 	const figure = $derived(chosen ?? (year ? 'total' : 'mean'));
 	/** A day is its own total: only longer bars change. */
@@ -34,7 +37,7 @@
 		const line = (values: number[]) => values.map((v, i) => `${((i / 12) * 100).toFixed(1)} ${(100 - (v / top) * 100).toFixed(1)}`).join('L');
 		return { now: line(now), before: line(before), gap: data.total.distance - year.before.distance };
 	});
-	const thousands = (n: number) => (n >= 10_000 && summed ? `${num(n / 1000)}k` : num(n));
+	const thousands = (n: number) => (n >= 1_000_000 && summed ? `${num(n / 1e6, n % 1e6 ? 1 : 0)} M` : n >= 10_000 && summed ? `${num(n / 1000)}k` : num(n));
 
 	const km = (metres: number) => num(metres / 1000, 1);
 	const reached = (b: { steps: number | null; goal: number | null }) => b.steps !== null && b.goal !== null && b.steps >= b.goal;
@@ -82,15 +85,15 @@
 		</section>
 		{#if year}
 			<section class="card" style="--o: 2">
-				<h2>{t('Ton année')}</h2>
+				<h2>{ever ? t('Depuis le début') : t('Ton année')}</h2>
 				<dl>
 					{#each [
 						year.climb ? { value: num(year.climb), unit: 'm', label: t('D+ en courant') } : null,
 						year.run_s ? { value: num(year.run_s / 3600), unit: 'h', label: t('à courir') } : null,
 						year.run_days ? { value: num(year.run_days), unit: tn(year.run_days, 'jour', 'jours'), label: t('avec une course') } : null,
-						year.best.run && { value: km(year.best.run.value), unit: 'km', label: t('plus gros jour de course, {date}', { date: dayMonth(year.best.run.date) }) },
-						year.best.steps && { value: num(year.best.steps.value), unit: t('pas'), label: t('plus grosse journée, {date}', { date: dayMonth(year.best.steps.date) }) },
-						year.best.month && { value: num(year.best.month.value / 1000), unit: 'km', label: t('plus gros mois, {month}', { month: monthYear(year.best.month.date) }) }
+						year.best.run && { value: km(year.best.run.value), unit: 'km', label: t('plus gros jour de course, {date}', { date: when(year.best.run.date) }) },
+						year.best.steps && { value: num(year.best.steps.value), unit: t('pas'), label: t('plus grosse journée, {date}', { date: when(year.best.steps.date) }) },
+						year.best.month && { value: num(year.best.month.value / 1000), unit: 'km', label: ever ? t('plus grosse année, {year}', { year: year.best.month.date.slice(0, 4) }) : t('plus gros mois, {month}', { month: monthYear(year.best.month.date) }) }
 					].filter((s) => s !== null) as s (s.label)}<div><dt class="small muted">{s.label}</dt><dd>{s.value}<small>{' '}{s.unit}</small></dd></div>{/each}
 				</dl>
 			</section>
@@ -134,7 +137,7 @@
 
 {#if past.length}
 	<section class="card full-width">
-		<h2>{data.view === 'annee' ? t('Mois par mois') : data.view === 'semestre' ? t('Semaine par semaine') : t('Jour par jour')}</h2>
+		<h2>{data.view === 'tout' ? t('Année par année') : data.view === 'annee' ? t('Mois par mois') : data.view === 'semestre' ? t('Semaine par semaine') : t('Jour par jour')}</h2>
 		<table>
 			<thead><tr><th>{data.byDay ? t('Jour') : summed ? t('Total') : t('Moyenne par jour')}</th><th>{t('Pas')}</th><th>{t('Distance')}</th><th>{t('Courus')}</th></tr></thead>
 			<tbody>

@@ -176,6 +176,11 @@ const MIGRATIONS = [
 	// Named streets and trails, in the squares around the runner's favourite paths only.
 	`
 	create table way_tile (tile text primary key, ways text not null) strict;
+	`,
+	// Older activities now join the others: go through the past again, to its very beginning.
+	`
+	drop table past_activity;
+	delete from setting where key in ('past_day', 'past_tries', 'past_empty');
 	`
 ];
 

@@ -115,7 +115,7 @@
 
 {#if nights.length}
 	<section class="card full-width">
-		<h2>{data.view === 'annee' ? t('Mois par mois') : data.view === 'semestre' ? t('Semaine par semaine') : t('Nuit par nuit')}</h2>
+		<h2>{data.view === 'tout' ? t('Année par année') : data.view === 'annee' ? t('Mois par mois') : data.view === 'semestre' ? t('Semaine par semaine') : t('Nuit par nuit')}</h2>
 		<table>
 			<thead><tr><th>{data.byDay ? t('Jour') : t('Moyenne par nuit')}</th><th>{t('Sommeil')}</th><th>{t('Coucher')}</th><th>{t('Lever')}</th><th>{t('Score')}</th></tr></thead>
 			<tbody>
