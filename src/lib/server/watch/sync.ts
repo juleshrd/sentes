@@ -360,7 +360,7 @@ async function skipHole(source: WatchSource, reached: string): Promise<void> {
 
 /** Asks for the brand. */
 const WITHOUT_ROUTE = `activity a where source = ? and track_tries < ${TRACK_TRIES} and distance_m > ${ROUTE_FROM_M}
-	and sport not like '%treadmill%' and sport not like '%indoor%' and not exists (select 1 from route where activity_id = a.id)`;
+	and not is_indoor(a.sport) and not exists (select 1 from route where activity_id = a.id)`;
 
 interface Batch { from: string; limit: number; /** Between two files, for the older ones. */ pause?: number }
 

@@ -1,3 +1,4 @@
+import { isRun } from '../sports.js';
 import type { Activity, Session, Week } from '../types.js';
 import { tidyCompanions } from './companions.js';
 import { all, get, run } from './db.js';
@@ -26,7 +27,7 @@ export const activitiesBetween = (from: string, to: string) =>
 export const getActivity = (id: string) =>
 	get<Activity & { track: string | null }>(`select ${ACTIVITY_COLUMNS}, track from activity where id = ?`, id);
 
-export const isRun = (sport: string) => /running|run$/.test(sport);
+export { isRun };
 export const isStrength = (sport: string) => /strength|cardio|yoga|pilates|core/.test(sport);
 const isStairs = (sport: string) => /stair/.test(sport);
 /** A long trail is sometimes recorded as a hike. */

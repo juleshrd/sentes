@@ -2,6 +2,7 @@
 import { addDays, daysBetween, today, weekStart } from '../../dates.js';
 import type { FactKind, Reward, Skill, Streak, WeekCount } from '../../rewards.js';
 import type { Total } from '../../share/figures.js';
+import { isIndoor } from '../../sports.js';
 import type { Activity, Session, Track } from '../../types.js';
 import { all, get, run } from '../db.js';
 import { averageHr } from '../effort.js';
@@ -49,7 +50,7 @@ export function readEntries(date: string): Source {
 			done: Boolean(s.done), minutes: s.actual_min, km: s.km, gain_m: s.gain_m,
 			hr: averageHr(runs.length ? runs : s.activities), easy: s.easy,
 			best: s.type === 'Qualité' || s.type === 'Course' ? (runs.map((a) => bests.get(a.id)).find(Boolean) ?? null) : null,
-			indoor: runs.some((a) => /treadmill|indoor/.test(a.sport)), fuel: fuels.get(s.id) ?? null,
+			indoor: runs.some((a) => isIndoor(a.sport)), fuel: fuels.get(s.id) ?? null,
 			goals: goalsOf(s, fuels.get(s.id) ?? null)
 		});
 	}
@@ -60,7 +61,7 @@ export function readEntries(date: string): Source {
 			key, date: a.date, at: a.start, type: null, strength: isStrength(a.sport), planned_min: null,
 			done: true, minutes: Math.round(a.duration_s / 60), km: isRun(a.sport) && a.distance_m ? a.distance_m / 1000 : null,
 			gain_m: isRun(a.sport) ? a.gain_m : null, hr: a.hr, easy: null, best: null,
-			indoor: /treadmill|indoor/.test(a.sport), fuel: null, goals: []
+			indoor: isIndoor(a.sport), fuel: null, goals: []
 		});
 	}
 	source.entries.sort((a, b) => a.at.localeCompare(b.at));

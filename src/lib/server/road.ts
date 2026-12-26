@@ -65,7 +65,7 @@ export function roadHistory(day = today()): RoadHistory {
 	for (const r of races) if (official(r)) efforts.push({ date: r.date, name: r.name, km: r.distance_km!, min: r.result_min!, race: true });
 	const days = all<{ date: string; km: number; longest: number }>(
 		`select date, sum(distance_m) / 1000 km, max(distance_m) / 1000 longest from activity
-		 where date between ? and ? and (sport like '%running%' or sport like '%run') and distance_m > 0 group by date`, addDays(from, -70), day
+		 where date between ? and ? and is_run(sport) and distance_m > 0 group by date`, addDays(from, -70), day
 	);
 	return { efforts, days };
 }

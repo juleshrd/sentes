@@ -65,7 +65,7 @@ export function flatRuns(from: string, to: string): FlatRun[] {
 	fillBest();
 	return all<Omit<FlatRun, 'best'> & { best: string; gain_m: number | null }>(
 		`select id, date, name, distance_m, duration_s, gain_m, best from activity
-		 where best is not null and best != '{}' and date between ? and ? and sport like '%running%'
-		 and sport not like '%treadmill%' and sport not like '%indoor%' order by start`, from, to
+		 where best is not null and best != '{}' and date between ? and ? and is_run(sport)
+		 and not is_indoor(sport) order by start`, from, to
 	).filter((a) => !isHilly(a)).map(({ gain_m: _, ...a }) => ({ ...a, best: JSON.parse(a.best) }));
 }
