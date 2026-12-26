@@ -2,6 +2,19 @@
 
 Une section par version publiée, la plus récente en premier, et une ligne par changement visible pour le coureur. L'app affiche ces lignes après une mise à jour : des phrases courtes et simples, sans lien ni mise en forme. Chaque langue de ce dossier contient les mêmes versions.
 
+## 1.2.0
+- Prépare tes courses : donne le GPX à ton assistant, et tu as tes heures de passage, tes ravitos, les barrières horaires et quoi manger entre deux. La fiche s’ouvre sans réseau.
+- Chaque course prévue a un temps estimé, sous forme de fourchette, qui évolue avec ton entraînement.
+- Sentes s’adapte à la route : allure, kilomètre par kilomètre, répétitions, records, et tes temps du 5 km au marathon, estimés avec une formule publiée.
+- Une carte se découvre au fil de tes sorties, et montre les chemins que tu prends le plus. Tu peux la partager.
+- Forme va plus loin : kilomètres, endurance facile et renfo sur la période de ton choix, et tes pas sur l’année.
+- Tout l’historique de ta montre arrive peu à peu, depuis le premier jour.
+- Chaque semaine passée a son bilan, écrit par ton assistant.
+- Dis à ton assistant avec qui tu as couru : les prénoms restent sur la séance, jamais dans les images partagées.
+- Une sortie vélo ne valide plus une séance de course, et une activité supprimée chez Garmin dans la semaine disparaît aussi de Sentes.
+- Tu es prévenu si ta montre refuse l’accès, à condition d’avoir activé les notifications.
+- L’app s’ouvre plus vite sur téléphone, et le serveur utilise moins de mémoire.
+
 ## 1.1.0
 - Des paliers tirés de ton plan remplacent les cairns : durer, manger, grimper, tenir l’allure, encaisser. Chaque séance prévue te rapproche du suivant.
 - Aujourd’hui suit ta journée : ta nuit le matin, ta séance ensuite, puis l’heure du coucher le soir.

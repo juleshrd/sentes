@@ -3,15 +3,11 @@
 	import { enhance } from '$app/forms';
 	import Fold from '#lib/components/Fold.svelte';
 	import Copy from '#lib/components/Copy.svelte';
-	import { num } from '#lib/format.js';
-	import type { Launch } from '#lib/launch.js';
 	import { t } from '#lib/i18n/index.js';
 	import type { VersionStatus } from '#lib/server/version.js';
 	let { status }: { status: VersionStatus } = $props();
 	const COMMAND = 'docker compose pull && docker compose up -d';
-	let launch = $state<Launch | null>(null);
 	onMount(() => {
-		try { launch = JSON.parse(localStorage.getItem('launch') ?? 'null'); } catch {}
 		if (status.unseen) void fetch('/nouveautes', { method: 'POST' }).catch(() => undefined);
 	});
 </script>
@@ -32,8 +28,6 @@
 		<p class="strong">{t('Quoi de neuf dans Sentes {version}', { version: status.version })}</p>
 		{@render list(status.notes)}
 	{/if}
-	{#if launch}<p>{t('Dernière ouverture sur cet appareil : affichée en {shown} s, à jour en {ready} s.', { shown: num(launch.shown, 2), ready: num(launch.ready, 2) })}
-		{#if launch.server !== undefined}{launch.saved ? t('Ouverte depuis la copie gardée ici, puis réponse du serveur en {n} s.', { n: num(launch.server, 2) }) : t('Ouverte depuis le serveur, qui a répondu en {n} s.', { n: num(launch.server, 2) })}{/if}</p>{/if}
 	{#if status.channel === 'experimental'}
 		<p class="muted">{t('Version expérimentale : cette app reçoit chaque changement avant les versions publiées.')}</p>
 	{:else}

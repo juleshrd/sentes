@@ -2,6 +2,19 @@
 
 One section per published version, newest first, and one line per change that a runner will notice. The app shows these lines after an update, so keep them short and plain: no links, no formatting. Every language in this folder has the same versions.
 
+## 1.2.0
+- Get ready for your races: give the GPX to your assistant and get passing times, aid stations, cut-offs and what to eat in between. The sheet opens without a network.
+- Every planned race has an estimated time, given as a range, that changes with your training.
+- Sentes adapts to the road: pace, kilometre splits, repetitions, records, and your times from 5 km to the marathon, estimated with a published formula.
+- A map uncovers itself as you run, and shows the paths you take most. You can share it.
+- Fitness goes further: kilometres, easy running and strength over the period you choose, and your steps over the year.
+- Your watch’s whole history comes in little by little, back to the first day.
+- Every past week has a review, written by your assistant.
+- Tell your assistant who you ran with: the names stay on the session, never in shared images.
+- A bike ride no longer ticks off a run, and an activity deleted from Garmin within the week leaves Sentes too.
+- You are told when your watch refuses access, if notifications are on.
+- The app opens faster on a phone, and the server uses less memory.
+
 ## 1.1.0
 - Levels taken from your own plan replace the cairns: go long, fuel, climb, hold pace, strength. Each planned session brings you closer to the next one.
 - Today follows your day: your night in the morning, then your session, then bedtime in the evening.

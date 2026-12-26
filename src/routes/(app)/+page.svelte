@@ -3,7 +3,6 @@
 	import { onMount, tick } from 'svelte';
 	import { refreshAll } from '$app/navigation';
 	import { updated } from '$app/state';
-	import { saveLaunch } from '#lib/launch.js';
 	import { addDays, capitalize, longDate, shortDate, weekdayDay } from '#lib/dates.js';
 	import { duration, num, percent as withPercent } from '#lib/format.js';
 	import { blockFigures, typeLabel } from '#lib/labels.js';
@@ -83,14 +82,13 @@
 	/** Opened from the phone's own copy: what it says may be hours old, so it shows once refreshed. */
 	onMount(() => {
 		const { dataset } = document.documentElement;
-		if (dataset.saved === undefined) return saveLaunch(false);
+		if (dataset.saved === undefined) return;
 		const show = () => { delete dataset.saved; };
 		let gone = false;
 		const timer = setTimeout(show, PATIENCE_MS);
 		void refreshAll().then(tick).then(() => {
 			if (gone) return;
 			show();
-			saveLaunch(true);
 		}).catch(() => {
 			// Just after an update, this copy may not understand the new server. Otherwise it goes on, and the next launch is new.
 			if (updated.current) location.reload();
