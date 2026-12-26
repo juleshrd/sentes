@@ -237,6 +237,30 @@ describe('proposals', () => {
 		const fourth = run(date);
 		expect(viewSessions(date, date).sessions.map((s) => [s.id, s.position])).toEqual([[first, 0], [third, 2], [fourth, 3]]);
 	});
+
+	it('gives a moved session the next free position on its new day', () => {
+		const busy = '2030-01-09';
+		const already = run(busy);
+		const moved = run('2030-01-08');
+		decide(propose('x', [{ op: 'update', session_id: moved, set: { date: busy } }], 'Claude').id, true);
+		expect(viewSessions(busy, busy).sessions.map((s) => [s.id, s.position])).toEqual([[already, 0], [moved, 1]]);
+	});
+
+	it('keeps the order of sessions that shift together', () => {
+		const day = '2030-01-07';
+		const first = run(day, { title: 'First' });
+		const second = run(day, { title: 'Second' });
+		const third = run(day, { title: 'Third' });
+		const target = '2030-01-14';
+		const existing = run(target, { title: 'Existing' });
+		decide(propose('x', [{ op: 'shift', from: day, to: day, days: 7 }], 'Claude').id, true);
+		expect(viewSessions(target, target).sessions.map((s) => [s.id, s.position])).toEqual([
+			[existing, 0],
+			[first, 1],
+			[second, 2],
+			[third, 3]
+		]);
+	});
 });
 
 it('exports and imports without loss', () => {
