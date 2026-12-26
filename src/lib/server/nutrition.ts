@@ -143,8 +143,11 @@ function useStock(before: Fuel['items'], after: Fuel['items']) {
 
 export const listProducts = () => all<Product>('select * from product order by kind, name');
 export type ProductInput = Partial<Omit<Product, 'id'>> & { name: string; kind: string };
-export const saveProduct = (p: ProductInput) =>
-	upsert('product', 'name', Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) as Record<string, string | number | null>);
+export const saveProduct = (p: ProductInput) => {
+	const existing = get<{ name: string }>('select name from product where name = ? collate nocase', p.name);
+	const row = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) as Record<string, string | number | null>;
+	upsert('product', 'name', existing ? { ...row, name: existing.name } : row);
+};
 export const deleteProduct = (name: string) => run('delete from product where name = ? collate nocase', name).changes > 0;
 
 export interface ProductRecord extends Product {

@@ -47,6 +47,16 @@ describe('products', () => {
 		expect(productRecords()[0]).toMatchObject({ tests: 1, gut: 8, last: '2030-01-12', symptoms: [] });
 	});
 
+	it('saving a name that differs only by case updates the existing product', () => {
+		saveProduct({ name: 'Gel', kind: 'gel', carbs_g: 30, stock: 10 });
+		saveProduct({ name: 'gel', kind: 'gel', stock: 20 });
+		expect(listProducts()).toHaveLength(1);
+		expect(listProducts()[0]).toMatchObject({ name: 'Gel', stock: 20 });
+		const id = session();
+		saveFuel(id, { items: [{ product: 'Gel', quantity: 2 }], gut: 8, symptoms: [] });
+		expect(listProducts()[0].stock).toBe(18);
+	});
+
 	it('leaves carbohydrates empty when a product is unknown', () => {
 		saveFuel(session(), { items: [{ product: 'Mystère', quantity: 1 }] });
 		expect(fuelTests()[0]).toMatchObject({ carbs_g: null, gh: null });
