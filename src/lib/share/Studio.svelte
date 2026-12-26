@@ -173,12 +173,14 @@
 		picker.value = '';
 		if (!chosenFile) return;
 		try {
-			// Read the dimensions without decoding the full picture into an ImageBitmap.
-			const url = URL.createObjectURL(chosenFile);
+			// Its size alone: decode() here would unpack the whole picture, which is what this avoids.
 			const probe = new Image();
-			probe.src = url;
-			await probe.decode();
-			URL.revokeObjectURL(url);
+			const url = URL.createObjectURL(chosenFile);
+			await new Promise((resolve, reject) => {
+				probe.onload = resolve;
+				probe.onerror = reject;
+				probe.src = url;
+			}).finally(() => URL.revokeObjectURL(url));
 			// Decode at what the canvas needs, not at the full sensor size:
 			// a 48 MP photo takes 183 MB in memory, where the picture needs 8 MB.
 			const size = photoDecodeSize(probe.naturalWidth, probe.naturalHeight);
@@ -187,6 +189,7 @@
 				resizeHeight: size.height,
 				resizeQuality: 'high'
 			});
+			if (left) return next.close();
 			photo?.close();
 			photo = next;
 			focus = [0.5, 0.5];
@@ -195,7 +198,11 @@
 		}
 	}
 
-	onDestroy(() => photo?.close());
+	let left = false;
+	onDestroy(() => {
+		left = true;
+		photo?.close();
+	});
 	const toggle = (key: string) => (chosen[subject] = chosen[subject].includes(key) ? chosen[subject].filter((k) => k !== key) : [...chosen[subject], key]);
 
 	/** Slides the photo under its frame. */
