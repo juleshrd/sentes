@@ -52,6 +52,14 @@ describe('products', () => {
 		expect(fuelTests()[0]).toMatchObject({ carbs_g: null, gh: null });
 	});
 
+	it('does not count the carbs of items it did not keep', () => {
+		saveProduct({ name: 'Gel', kind: 'gel', carbs_g: 25 });
+		saveProduct({ name: 'Mystère', kind: 'bar' });
+		const id = session();
+		saveFuel(id, { items: [{ product: 'Mystère', quantity: 1 }] });
+		expect(saveFuel(id, { items: [{ product: 'Gel', quantity: 3 }] }, false)).toEqual(['items']);
+		expect(fuelTests()[0]).toMatchObject({ items: [{ product: 'Mystère' }], carbs_g: null });
+	});
 	it('keeps an earlier entry unless told to overwrite', () => {
 		const id = session();
 		saveFuel(id, { gut: 8 }, false);

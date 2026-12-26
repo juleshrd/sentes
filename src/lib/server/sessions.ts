@@ -28,13 +28,17 @@ export const getActivity = (id: string) =>
 
 export const isRun = (sport: string) => /running|run$/.test(sport);
 export const isStrength = (sport: string) => /strength|cardio|yoga|pilates|core/.test(sport);
-/** What counts in the kilometres of a planned run. A trail is sometimes recorded as a hike. */
-export const isOnFoot = (sport: string) => isRun(sport) || /hiking|stair/.test(sport);
+const isStairs = (sport: string) => /stair/.test(sport);
+/** A long trail is sometimes recorded as a hike. */
+const canBeHike = (type: Session['type']) => type === 'Sortie longue' || type === 'Course';
+/** Whether a recording of this sport adds its kilometres to a session of this type. */
+export const countsAsRun = (type: Session['type'], sport: string) =>
+	isRun(sport) || (type === 'Escaliers' && isStairs(sport)) || (canBeHike(type) && /hiking/.test(sport));
 export const isTraining = (sport: string) => isRun(sport) || isStrength(sport) || /cycling|biking|hiking|swimming|rowing|elliptical|stair/.test(sport);
 
 /**
  * The activities of a day that belong to one of its sessions. Strength never goes into a run, nor a run into strength.
- * A ride or a swim is no run either: it only stands for a recovery session, on a day without anything on foot.
+ * Without a run that day, a hike can stand for a long run or a race, and any gentle sport for a recovery session.
  */
 export function matchActivities(session: Session, siblings: Session[], activities: Activity[]): Activity[] {
 	const training = activities.filter((a) => isTraining(a.sport));
@@ -43,10 +47,11 @@ export function matchActivities(session: Session, siblings: Session[], activitie
 	const wantsStrength = session.type === 'Renfo';
 	const sameKind = active.filter((s) => (s.type === 'Renfo') === wantsStrength);
 	// Two runs on one day are told apart by their order.
-	const onFoot = training.filter((a) => isOnFoot(a.sport));
-	const isRecovery = sameKind.length === 1 && session.type === 'Récup';
-	const kind = wantsStrength ? training.filter((a) => isStrength(a.sport))
-		: onFoot.length || !isRecovery ? onFoot : training.filter((a) => !isStrength(a.sport));
+	const withStairs = sameKind.some((s) => s.type === 'Escaliers');
+	let kind = training.filter((a) => (wantsStrength ? isStrength(a.sport) : isRun(a.sport) || (withStairs && isStairs(a.sport))));
+	if (!kind.length && !wantsStrength && sameKind.length === 1) {
+		kind = training.filter((a) => (session.type === 'Récup' ? !isStrength(a.sport) : countsAsRun(session.type, a.sport)));
+	}
 	if (sameKind.length === 1) return kind;
 	const index = sameKind.findIndex((s) => s.id === session.id);
 	return index === sameKind.length - 1 ? kind.slice(index) : kind.slice(index, index + 1);
@@ -72,7 +77,7 @@ export function fillFromActivities(date: string) {
 			}
 			continue;
 		}
-		const runs = matched.filter((a) => a.distance_m && isOnFoot(a.sport));
+		const runs = matched.filter((a) => a.distance_m && countsAsRun(session.type, a.sport));
 		const sum = (pick: (a: Activity) => number | null) => runs.reduce((total, a) => total + (pick(a) ?? 0), 0);
 		run(
 			'update session set done = 1, actual_min = ?, km = ?, gain_m = ? where id = ?',

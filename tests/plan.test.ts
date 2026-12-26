@@ -99,6 +99,30 @@ describe('watch data', () => {
 		expect(getSession(id)).toMatchObject({ done: 1, actual_min: 40, km: null, gain_m: null });
 	});
 
+	it('never adds a hike to a run, but takes it for a long run on a day without one', () => {
+		const easy = run('2030-01-07');
+		const long = run('2030-01-08', { type: 'Sortie longue' });
+		const both = run('2030-01-09', { type: 'Sortie longue' });
+		const missed = run('2030-01-10');
+		for (const date of ['2030-01-07', '2030-01-09']) activity({ id: `run-${date}`, date });
+		for (const date of ['2030-01-07', '2030-01-08', '2030-01-09', '2030-01-10']) {
+			activity({ id: `hike-${date}`, date, start: `${date} 14:00`, sport: 'hiking', distance_m: 5000, duration_s: 4000 });
+			fillFromActivities(date);
+		}
+		expect(getSession(easy)).toMatchObject({ km: 8, actual_min: 45 });
+		expect(getSession(long)).toMatchObject({ done: 1, km: 5 });
+		expect(getSession(both)).toMatchObject({ km: 8 });
+		expect(getSession(missed)!.done).toBe(0);
+	});
+
+	it('counts the way to the stairs and the stairs themselves', () => {
+		const id = run('2030-01-07', { type: 'Escaliers' });
+		activity({ id: 'run', date: '2030-01-07' });
+		activity({ id: 'stairs', date: '2030-01-07', start: '2030-01-07 09:00', sport: 'stair_climbing', distance_m: null, duration_s: 1200 });
+		fillFromActivities('2030-01-07');
+		expect(getSession(id)).toMatchObject({ actual_min: 65, km: 8 });
+	});
+
 	it('shows a run on a rest day as unplanned', () => {
 		run('2030-01-07', { type: 'Repos' });
 		activity({ id: 'a', date: '2030-01-07' });

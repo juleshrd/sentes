@@ -52,7 +52,9 @@ export function saveFuel(sessionId: number, input: FuelInput, overwrite = true):
 	const kept: string[] = [];
 	const row: Record<string, string | number | null> = { session_id: sessionId };
 	const values = { ...input };
-	if (values.items && values.carbs_g === undefined) {
+	// Carbohydrates worked out from items that will not be saved would describe neither list.
+	const keepsItems = !overwrite && before?.items.length && JSON.stringify(before.items) !== JSON.stringify(values.items);
+	if (values.items && values.carbs_g === undefined && !keepsItems) {
 		values.carbs_g = carbsOf(values.items, listProducts()) ?? undefined;
 	}
 	for (const [key, value] of Object.entries(values)) {

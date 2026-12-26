@@ -8,7 +8,7 @@ import { all, get } from './db.js';
 import { easyCap, isEasyType } from './effort.js';
 import { readPeriod } from './history.js';
 import { type SessionView, viewSessions } from './overview.js';
-import { isOnFoot, isRun, isStrength, sessionsBetween } from './sessions.js';
+import { countsAsRun, isRun, isStrength, sessionsBetween } from './sessions.js';
 import { heartZones } from './zones.js';
 
 const PERIOD = 28;
@@ -37,8 +37,8 @@ function open(params: URLSearchParams) {
 /** What was done between two dates, with the watch or told without it. */
 function volume({ sessions, extra }: Views, from: string, to: string) {
 	const done = within(sessions, from, to).filter((s) => s.done && s.type !== 'Repos');
-	/** A recovery session done on a bike takes time, but is no run. */
-	const isRide = (s: SessionView) => s.type !== 'Renfo' && s.activities.length > 0 && !s.activities.some((a) => isOnFoot(a.sport));
+	/** A recovery session done on a bike or walking takes time, but is no run. */
+	const isRide = (s: SessionView) => s.type !== 'Renfo' && s.activities.length > 0 && !s.activities.some((a) => countsAsRun(s.type, a.sport));
 	const rides = sum(done.filter(isRide).map((s) => s.actual_min));
 	const outings = [
 		...done.filter((s) => s.type !== 'Renfo' && !isRide(s)).map((s) => ({ km: s.km ?? 0, min: s.actual_min ?? 0, gain: s.gain_m ?? 0 })),
