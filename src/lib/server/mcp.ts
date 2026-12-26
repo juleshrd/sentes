@@ -5,7 +5,7 @@ import { addDays, daysBetween, today, weekStart } from '../dates.js';
 import { EXERCISES } from '../exercises.js';
 import { splitsOf, isHilly, SURFACES } from '../terrain.js';
 import { clock } from '../format.js';
-import { FACT_KINDS, ISSUE_KINDS, PRODUCT_KINDS, type Day, type Track } from '../types.js';
+import { EFFORT_LEVELS, FACT_KINDS, ISSUE_KINDS, PRODUCT_KINDS, SESSION_TAGS, type Day, type Track } from '../types.js';
 import { listCompanions } from './companions.js';
 import { circuitSchema, deleteCircuit, listCircuits, saveCircuit } from './circuits.js';
 import { setSetting, transaction, upsert } from './db.js';
@@ -222,8 +222,10 @@ function build(author: string): McpServer {
 			unplanned: sessionSchema.pick({ date: true, type: true, title: true }).optional().describe('Creates a session for an outing that is not in the plan'),
 			done: z.boolean().optional().describe('Pass false to unmark the session'),
 			rating: score('How good the session felt, given by the runner: 10 is a great session, 0 an awful one. This is not effort (RPE). Half points allowed.').optional(),
+			effort: z.enum(EFFORT_LEVELS).optional().describe('How hard it felt, as the runner said. Not the same as rating: a session can be very_hard and 9/10. Only when they said how hard it was.'),
 			feeling: z.string().trim().min(1).max(1500).optional().describe('How it felt: legs, breath, mood'),
 			context: z.string().trim().min(1).max(800).optional().describe('Weather, terrain, treadmill, constraints. Not who came along: see companions.'),
+			tags: z.array(z.enum(SESSION_TAGS)).max(15).optional().describe('What the runner said about the session, from the closed list. Adds to earlier tags; with overwrite the list is replaced and [] empties it.'),
 			companions: z.array(z.string().trim().min(1).max(60)).max(20).optional().describe('Everyone they trained with, one entry each, as the runner calls them and so that it reads well after "with": a first name, or "my sister". For someone listed in get_today, reuse that exact name. To add or remove someone later, send the whole list with overwrite; [] means nobody.'),
 			coach: z.string().trim().min(1).max(1200).optional().describe('Your feedback, in one or two sentences'),
 			actual_min: z.number().int().min(0).max(2880).optional().describe('Only when the runner corrects the watch, or did not wear it'),
@@ -253,7 +255,10 @@ function build(author: string): McpServer {
 				kept.push(...saveFuel(session_id, known, overwrite).map((k) => `fuel.${k}`));
 			}
 			const view = viewSessions(session.date, session.date).sessions.find((s) => s.id === session_id);
-			return { session: view, fuel: getFuel(session_id), kept, ...(fuel && { next_level: nextLevel(fuelTests(), fuelGoal()) }) };
+			const saidText = (feedback.feeling ?? '') + ' ' + (feedback.context ?? '');
+			const hasTags = feedback.tags !== undefined;
+			const next = !hasTags && saidText.trim() ? `If anything in the text matches one of these codes, call again with tags: ${SESSION_TAGS.join(', ')}.` : undefined;
+			return { session: view, fuel: getFuel(session_id), kept, ...(next && { next }), ...(fuel && { next_level: nextLevel(fuelTests(), fuelGoal()) }) };
 		});
 	});
 

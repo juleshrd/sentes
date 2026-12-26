@@ -28,7 +28,9 @@ Put each piece of information in its place:
 | What they say | Where |
 | --- | --- |
 | Rating out of 10 | `rating` |
-| Legs, breathing, mood | `feeling` |
+| How hard it felt (`very_easy`, `easy`, `moderate`, `hard`, `very_hard`) | `effort` |
+| Heavy legs, short of breath, started too fast… (codes from the list) | `tags` |
+| Legs, breathing, mood (free text) | `feeling` |
 | Weather, treadmill, terrain, constraints | `context` |
 | Who they were with | `companions`, one entry per person |
 | Reps, climbs or rounds actually done | `blocks` |
@@ -38,6 +40,9 @@ Put each piece of information in its place:
 
 - Do not copy pace, heart rate or zones: the watch provides them.
 - The tool keeps what the runner had already entered and lists it in `kept`. Set `overwrite` to true only if they ask you to correct it.
+- `effort` is how hard it felt, not the rating: a session can be `very_hard` and 9/10. Never deduce it from heart rate.
+- `tags` are English codes from a closed list: `legs_fresh`, `legs_heavy`, `legs_sore`, `breath_easy`, `breath_short`, `heart_high`, `tired`, `hard_to_start`, `too_fast`, `held_back`, `soft_ground`, `cut_short`, `extended`, `interrupted`, `busy_day`. They add up across calls; with `overwrite` the list is replaced and `[]` empties it. What fits no code stays in `feeling` or `context`.
+- Examples: "heavy legs" → `tags: ['legs_heavy']`; "started too fast, heavy legs" → `tags: ['too_fast', 'legs_heavy']`; "it was hard but great" → `effort: 'hard'`, `rating: 9`; "it was raining" → `context` (no weather code).
 - Who came along: keep their words, a first name or “my sister”, so that it reads well after “with”. Is the person already in `companions` in `get_today`? Reuse that exact name, even if the runner calls them something else this time (“my girlfriend” for “my partner”), unless you are unsure. Do not ask who they were with, and save nothing if they do not mention it. To add or remove someone, send the whole list again with `overwrite`.
 - A pain already being followed: add an entry with its `issue_id`. Over: `closed`.
 

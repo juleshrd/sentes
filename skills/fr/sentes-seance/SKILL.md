@@ -28,7 +28,9 @@ Range chaque information à sa place :
 | Ce qu'il dit | Où |
 | --- | --- |
 | Note sur 10 | `rating` |
-| Jambes, souffle, moral | `feeling` |
+| À quel point c'était dur (`very_easy`, `easy`, `moderate`, `hard`, `very_hard`) | `effort` |
+| Jambes lourdes, souffle court, parti trop vite… (codes de la liste) | `tags` |
+| Jambes, souffle, moral (texte libre) | `feeling` |
 | Météo, tapis, terrain, contrainte | `context` |
 | Avec qui il était | `companions`, une entrée par personne |
 | Répétitions, montées ou tours réellement faits | `blocks` |
@@ -38,6 +40,9 @@ Range chaque information à sa place :
 
 - Ne recopie pas l'allure, la fréquence cardiaque ou les zones : la montre les fournit.
 - L'outil garde ce que le coureur avait déjà saisi et te le signale dans `kept`. Ne passe `overwrite` à vrai que s'il te demande de corriger.
+- `effort` est la difficulté ressentie, pas la note : une séance peut être `very_hard` et 9/10. Ne le déduis jamais de la fréquence cardiaque.
+- `tags` sont des codes anglais en liste fermée : `legs_fresh`, `legs_heavy`, `legs_sore`, `breath_easy`, `breath_short`, `heart_high`, `tired`, `hard_to_start`, `too_fast`, `held_back`, `soft_ground`, `cut_short`, `extended`, `interrupted`, `busy_day`. Ils s'ajoutent d'un appel à l'autre ; avec `overwrite`, la liste est remplacée et `[]` la vide. Ce qui ne rentre dans aucun code reste dans `feeling` ou `context`.
+- Examples : « jambes lourdes » → `tags: ['legs_heavy']` ; « parti trop vite, jambes lourdes » → `tags: ['too_fast', 'legs_heavy']` ; « c'était dur mais super » → `effort: 'hard'`, `rating: 9` ; « il pleuvait » → `context` (pas de code météo).
 - Avec qui : garde ses mots, prénom ou « ma sœur », pour que cela se lise bien après « avec ». Quelqu'un figure déjà dans `companions` de `get_today` ? Reprends exactement ce nom, même s'il l'appelle autrement cette fois (« ma copine » pour « ma conjointe »), sauf si tu as un doute. Ne demande pas avec qui il était, et n'enregistre rien s'il n'en parle pas. Pour ajouter ou retirer quelqu'un, renvoie la liste entière avec `overwrite`.
 - Une douleur déjà suivie : ajoute une entrée à son suivi avec son `issue_id`. Finie : `closed`.
 

@@ -1,6 +1,6 @@
 import { exact, metres } from './format.js';
 import { locale, t, tn, type Message } from './i18n/index.js';
-import type { Block, Fact, Issue, Product, SessionType } from './types.js';
+import type { Block, EffortLevel, Fact, Issue, Product, SessionTag, SessionType } from './types.js';
 
 const TYPES: Record<SessionType, [Message, '' | 'rec' | 'sleep' | 'effort']> = {
 	Repos: ['Repos', ''],
@@ -36,6 +36,16 @@ export const PRODUCT_LABELS: Record<Product['kind'], Message> = {
 };
 export const ISSUE_LABELS: Record<Issue['kind'], Message> = {
 	pain: 'Douleur', illness: 'Maladie', fatigue: 'Fatigue', other: 'Suivi'
+};
+export const EFFORT_LABELS: Record<EffortLevel, Message> = {
+	very_easy: 'Très facile', easy: 'Facile', moderate: 'Modéré', hard: 'Difficile', very_hard: 'Très difficile'
+};
+export const TAG_LABELS: Record<SessionTag, Message> = {
+	legs_fresh: 'Jambes légères', legs_heavy: 'Jambes lourdes', legs_sore: 'Courbatures',
+	breath_easy: 'Souffle facile', breath_short: 'Essoufflé', heart_high: 'Cœur haut',
+	tired: 'Fatigué', hard_to_start: 'Difficile à démarrer', too_fast: 'Parti trop vite',
+	held_back: 'Su retenue', soft_ground: 'Terrain meuble', cut_short: 'Ecourtée',
+	extended: 'Prolongée', interrupted: 'Interruptions', busy_day: 'Journée chargée'
 };
 
 /** `3 × 6 min, récup 2 min, seuil` */

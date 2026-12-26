@@ -193,7 +193,11 @@ export async function seedDemo() {
 					saveRecording(activity.id, demoRun(minutes, rand, parts), laps);
 				}
 				fillFromActivities(s.date);
-				if (s.date < date) run("update session set rating = ?, feeling = ?, logged_by = 'Claude' where id = ?", wobble(8, 1), say('Bonnes jambes, souffle tranquille.', 'Good legs, easy breathing.'), id);
+				if (s.date < date) {
+					const effort = s.type === 'Qualité' || s.type === 'Escaliers' ? 'hard' : s.type === 'Sortie longue' ? 'moderate' : 'easy';
+					const tags = s.type === 'Qualité' ? ['too_fast'] : s.type === 'Sortie longue' && w % 3 === 0 ? ['legs_heavy'] : s.type === 'EF' && w % 2 === 0 ? ['legs_fresh', 'breath_easy'] : [];
+					run("update session set rating = ?, effort = ?, tags = ?, feeling = ?, logged_by = 'Claude' where id = ?", wobble(8, 1), effort, JSON.stringify(tags), say('Bonnes jambes, souffle tranquille.', 'Good legs, easy breathing.'), id);
+				}
 				if (s.type === 'Sortie longue' || s.date === date) {
 					run('update session set companions = ? where id = ?', JSON.stringify(w % 2 ? [say('ma sœur', 'my sister')] : ['Léo', say('ma sœur', 'my sister')]), id);
 				}

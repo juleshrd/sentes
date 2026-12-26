@@ -203,6 +203,77 @@ describe('who the runner trained with', () => {
 	});
 });
 
+describe('effort and tags on a session', () => {
+	const day = (n: number) => `2030-01-0${n}`;
+	const log = (n: number, more = {}) =>
+		call('log_session', { unplanned: { date: day(n), type: 'EF', title: 'Footing' }, ...more });
+
+	it('saves effort like rating: first value kept, unless overwrite', async () => {
+		const { session: { id: session_id } } = await log(1, { effort: 'hard', rating: 8 });
+		const later = await call('log_session', { session_id, effort: 'easy' });
+		expect(later).toMatchObject({ kept: ['effort'], session: { effort: 'hard' } });
+		expect((await call('log_session', { session_id, effort: 'very_hard', overwrite: true })).session.effort).toBe('very_hard');
+	});
+
+	it('adds tags up across calls, without duplicates', async () => {
+		const { session: { id: session_id } } = await log(1, { tags: ['legs_heavy'] });
+		expect((await call('log_session', { session_id, tags: ['too_fast'] })).session.tags).toEqual(['legs_heavy', 'too_fast']);
+		expect((await call('log_session', { session_id, tags: ['legs_heavy'] })).session.tags).toEqual(['legs_heavy', 'too_fast']);
+	});
+
+	it('replaces tags with overwrite, and [] empties the list', async () => {
+		const { session: { id: session_id } } = await log(1, { tags: ['legs_heavy', 'tired'] });
+		expect((await call('log_session', { session_id, tags: ['legs_fresh'], overwrite: true })).session.tags).toEqual(['legs_fresh']);
+		// Empty arrays are dropped from the answer: absent means empty.
+		expect((await call('log_session', { session_id, tags: [], overwrite: true })).session.tags ?? []).toEqual([]);
+	});
+
+	it('refuses an unknown tag code', async () => {
+		expect(await log(1, { tags: ['invented_code'] })).toContain('Invalid');
+	});
+
+	it('refuses an unknown effort level', async () => {
+		expect(await log(1, { effort: 'extreme' })).toContain('Invalid');
+	});
+
+	it('stays unrated with only tags or effort', async () => {
+		await log(1, { tags: ['legs_heavy'], effort: 'hard' });
+		const { unrated } = await call('get_today', { date: day(1) });
+		expect(unrated).toHaveLength(1);
+	});
+
+	it('suggests tags when feeling or context is sent without them', async () => {
+		const withFeeling = await log(1, { feeling: 'Jambes lourdes' });
+		expect(withFeeling.next).toContain('legs_heavy');
+		const withContext = await log(2, { context: 'Pluie' });
+		expect(withContext.next).toContain('tags');
+		const withTags = await log(3, { feeling: 'Bien', tags: ['legs_fresh'] });
+		expect(withTags).not.toHaveProperty('next');
+		const bare = await log(4, { rating: 7 });
+		expect(bare).not.toHaveProperty('next');
+	});
+
+	it('survives an export and import', async () => {
+		await log(1, { effort: 'moderate', tags: ['legs_heavy', 'too_fast'], rating: 7 });
+		const file = JSON.parse(JSON.stringify(exportAll()));
+		resetForTests();
+		importAll(exportSchema.parse(file));
+		const { sessions } = await call('get_plan', { from: day(1), to: day(1) });
+		expect(sessions[0]).toMatchObject({ effort: 'moderate', tags: ['legs_heavy', 'too_fast'], rating: 7 });
+	});
+
+	it('imports a file from before effort and tags existed', async () => {
+		await log(1, { rating: 8 });
+		const file = JSON.parse(JSON.stringify(exportAll()));
+		for (const s of file.sessions) { delete s.effort; delete s.tags; }
+		resetForTests();
+		importAll(exportSchema.parse(file));
+		const { sessions } = await call('get_plan', { from: day(1), to: day(1) });
+		expect(sessions[0].effort ?? null).toBeNull();
+		expect(sessions[0].tags ?? []).toEqual([]);
+	});
+});
+
 describe('log_session refused call', () => {
 	it('leaves the plan unchanged when a block does not exist', async () => {
 		const args = { unplanned: { date: '2030-01-07', type: 'EF', title: 'Run' }, blocks: [{ index: 0, done_reps: 3 }] };

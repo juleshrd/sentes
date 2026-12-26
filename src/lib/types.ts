@@ -158,13 +158,27 @@ export interface Session {
 	km: number | null;
 	gain_m: number | null;
 	rating: number | null;
+	/** How hard it felt, as the runner said. Not the same as `rating`. */
+	effort: EffortLevel | null;
 	feeling: string | null;
 	context: string | null;
+	/** What the runner said about the session, as closed-list codes. */
+	tags: SessionTag[];
 	/** Who came along, in the runner's words. */
 	companions: string[];
 	coach: string | null;
 	logged_by: string | null;
 }
+
+export const EFFORT_LEVELS = ['very_easy', 'easy', 'moderate', 'hard', 'very_hard'] as const;
+export type EffortLevel = (typeof EFFORT_LEVELS)[number];
+
+export const SESSION_TAGS = [
+	'legs_fresh', 'legs_heavy', 'legs_sore', 'breath_easy', 'breath_short', 'heart_high',
+	'tired', 'hard_to_start', 'too_fast', 'held_back', 'soft_ground', 'cut_short',
+	'extended', 'interrupted', 'busy_day'
+] as const;
+export type SessionTag = (typeof SESSION_TAGS)[number];
 
 export const FACT_KINDS = ['history', 'equipment', 'terrain', 'availability', 'preference', 'level', 'health', 'life'] as const;
 /** Something lasting about the runner, that plans must respect. */

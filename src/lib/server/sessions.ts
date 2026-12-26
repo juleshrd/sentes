@@ -1,13 +1,14 @@
-import type { Activity, Session, Week } from '../types.js';
+import type { Activity, EffortLevel, Session, SessionTag, Week } from '../types.js';
 import { tidyCompanions } from './companions.js';
 import { all, get, run } from './db.js';
 
-type Row = Omit<Session, 'blocks' | 'companions' | 'original'> & { blocks: string; companions: string; original: string | null };
+type Row = Omit<Session, 'blocks' | 'companions' | 'original' | 'tags'> & { blocks: string; companions: string; original: string | null; tags: string };
 const parse = (row: Row): Session => ({
 	...row,
 	blocks: JSON.parse(row.blocks),
 	companions: JSON.parse(row.companions),
-	original: row.original && JSON.parse(row.original)
+	original: row.original && JSON.parse(row.original),
+	tags: JSON.parse(row.tags)
 });
 
 export const sessionsBetween = (from: string, to: string) =>
@@ -131,8 +132,11 @@ export function sessionMoved(id: number, to: string) {
 export interface Feedback {
 	done?: boolean;
 	rating?: number;
+	effort?: EffortLevel;
 	feeling?: string;
 	context?: string;
+	/** Codes from SESSION_TAGS. Added to the list unless overwrite; [] with overwrite empties it. */
+	tags?: SessionTag[];
 	/** Everyone who came along. Empty when the runner was alone after all. */
 	companions?: string[];
 	coach?: string;
@@ -142,7 +146,7 @@ export interface Feedback {
 	blocks?: { index: number; done_reps?: number; done_minutes?: number; done_note?: string }[];
 }
 const FIGURES = ['actual_min', 'km', 'gain_m'] as const;
-const FEEDBACK_FIELDS = ['rating', 'feeling', 'context', 'coach', ...FIGURES] as const;
+const FEEDBACK_FIELDS = ['rating', 'effort', 'feeling', 'context', 'coach', ...FIGURES] as const;
 
 /**
  * Saves what the runner said about a session. A value given earlier is kept, and
@@ -157,6 +161,10 @@ export function logFeedback(session: Session, feedback: Feedback, author: string
 		const fromWatch = session.auto === 1 && FIGURES.includes(field as (typeof FIGURES)[number]);
 		if (session[field] !== null && session[field] !== value && !overwrite && !fromWatch) kept.push(field);
 		else values[field] = value;
+	}
+	if (feedback.tags) {
+		const merged = overwrite ? feedback.tags : [...new Set([...session.tags, ...feedback.tags])];
+		values.tags = JSON.stringify(merged);
 	}
 	if (feedback.companions) {
 		const companions = JSON.stringify(tidyCompanions(feedback.companions, overwrite));

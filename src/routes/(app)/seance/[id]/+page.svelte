@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { capitalize, longDate, shortDate } from '#lib/dates.js';
 	import { duration, exact as n, num } from '#lib/format.js';
-	import { blockFigures, typeLabel, typeTone } from '#lib/labels.js';
+	import { blockFigures, EFFORT_LABELS, TAG_LABELS, typeLabel, typeTone } from '#lib/labels.js';
 	import Ask from '#lib/components/Ask.svelte';
 	import Header from '#lib/components/Header.svelte';
 	import Recording from '#lib/components/Recording.svelte';
@@ -117,6 +117,12 @@
 		{#if s.done}
 			<section class="card">
 				<div class="head"><h2>{t('Ton ressenti')}</h2><span>{s.logged_by ? t('noté par {name}', { name: s.logged_by }) : ''}</span></div>
+				{#if s.effort || s.tags.length}
+					<p class="tags">
+						{#if s.effort}<span class="pill effort">{t(EFFORT_LABELS[s.effort])}</span>{/if}
+						{#each s.tags as tag (tag)}<a class="pill" href="/seances?note={tag}">{t(TAG_LABELS[tag])}</a>{/each}
+					</p>
+				{/if}
 				{#if s.rating !== null || s.feeling}
 					<div class="felt">
 						{#if s.rating !== null}<span class="score">{n(s.rating)}<small>{' '}/10</small></span>{/if}
@@ -157,6 +163,8 @@
 	.done { color: var(--rec); font-weight: 550; }
 	.adapted { display: flex; flex-direction: column; gap: 3px; background: var(--soft); border-radius: 14px; padding: 12px 14px; }
 	.felt { display: flex; align-items: center; gap: 16px; }
+	.tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+	.tags .pill { text-decoration: none; }
 	.company { font-weight: 550; }
 	.company a { padding-block: 12px; text-underline-offset: 3px; }
 	.score { flex: none; font-size: 44px; line-height: 1; font-weight: 700; letter-spacing: -0.04em; }
