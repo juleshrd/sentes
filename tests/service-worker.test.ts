@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isProtectedPage, pagesToDrop, staleMapPaths } from '#lib/service-worker.js';
+import { isDataOf, isProtectedPage, pagesToDrop, staleMapPaths } from '#lib/service-worker.js';
 
 const SHELL = ['/', '/plan', '/forme', '/course'];
 const SHEET = /^\/course\/\d+$/;
@@ -39,5 +39,17 @@ describe('stale map library files', () => {
 	});
 	it('empties the cache when the manifest has no map library', () => {
 		expect(staleMapPaths(['/_app/immutable/assets/maplibre-gl.mjs'], new Set())).toEqual(['/_app/immutable/assets/maplibre-gl.mjs']);
+	});
+});
+
+describe('launch data prefetch matching', () => {
+	it.each(['/__data.json', '/__data.json?x-sveltekit-invalidated=01'])('matches the data of / for %s', (path) => {
+		expect(isDataOf(at(path), '/')).toBe(true);
+	});
+	it.each(['/plan/__data.json', '/course/12/__data.json', '/', '/plan', '/__data.json?semaine=2030-01-07'])(
+		'does not match the data of / for %s', (path) => expect(isDataOf(at(path), '/')).toBe(false));
+	it('matches the data of another page', () => {
+		expect(isDataOf(at('/plan/__data.json'), '/plan')).toBe(true);
+		expect(isDataOf(at('/plan/__data.json?x-sveltekit-invalidated=01'), '/plan')).toBe(true);
 	});
 });

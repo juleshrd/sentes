@@ -1,7 +1,7 @@
 /** Keeps the app's files, and the last version of each page seen, for when there is no network. */
 import { version } from '$app/env';
 import { immutable, assets } from '$app/manifest';
-import { isProtectedPage, pagesToDrop, staleMapPaths } from '#lib/service-worker.js';
+import { isDataOf, isProtectedPage, pagesToDrop, staleMapPaths } from '#lib/service-worker.js';
 
 const sw = globalThis.self as unknown as ServiceWorkerGlobalScope;
 const FILES = `files-${version}`;
@@ -57,14 +57,27 @@ sw.addEventListener('fetch', (event) => {
 		if (/maplibre/.test(url.pathname)) return event.respondWith(map(event.request));
 		return event.respondWith(caches.match(event.request).then((saved) => saved ?? page(event.request)));
 	}
+	// The launch asked for the data while the saved screen opened: the page's own request uses that answer, once.
+	if (earlyData && Date.now() - earlyData.at < EARLY_DATA_MS && isDataOf(url.pathname + url.search, '/')) {
+		const { response } = earlyData;
+		earlyData = null;
+		return event.respondWith(response.then((saved) => saved ?? page(event.request)));
+	}
 	const fresh = page(event.request, event.preloadResponse);
 	if (event.request.mode === 'navigate' && SHEET.test(url.pathname)) {
 		event.waitUntil(fresh.catch(() => {}));
 		return event.respondWith(sheet(url.pathname, fresh));
 	}
 	if (event.request.mode !== 'navigate' || url.pathname !== '/') return event.respondWith(fresh);
+	earlyData = null;
 	event.waitUntil(fresh.catch(() => {}));
-	event.respondWith(launch().then((saved) => saved ?? fresh));
+	// Ask for today's data while the saved screen opens, not after the scripts have run.
+	// Only kept when a saved copy is served: otherwise the data comes with the page itself.
+	const data = fetch(new URL('/__data.json', url)).then((r) => (r.ok && !r.redirected ? r : null)).catch(() => null);
+	event.respondWith(launch().then((saved) => {
+		if (saved) earlyData = { at: Date.now(), response: data };
+		return saved ?? fresh;
+	}));
 });
 
 /** Safari shows the message by itself and never calls this, except in versions from before it could. */
@@ -126,6 +139,9 @@ async function trimPages() {
 /** A saved page that led straight back here did not work out: the next one comes from the network. */
 const RETRY_MS = 10_000;
 let launchedAt = 0;
+/** The data asked for while the saved screen opens. Used once, by the page's own request; beyond this delay, dropped. */
+const EARLY_DATA_MS = 15_000;
+let earlyData: { at: number; response: Promise<Response | null> } | null = null;
 
 /**
  * The app opens on its last Today screen, without waiting for the network. The page keeps the

@@ -26,3 +26,9 @@ export function pagesToDrop(addresses: string[], shell: string[], sheet: RegExp,
 export function staleMapPaths(cached: string[], current: ReadonlySet<string>): string[] {
 	return cached.filter((path) => !current.has(path));
 }
+
+/** Whether an address asks for the data of a page, router parameters left out. */
+export function isDataOf(address: string, page: string): boolean {
+	const url = new URL(address);
+	return url.pathname.endsWith('/__data.json') && pageOf(address) === page;
+}
