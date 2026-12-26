@@ -772,6 +772,8 @@ export default {
 	'Ce que Sentes sait de toi': 'What Sentes knows about you',
 	'Oublier : {text}': 'Forget: {text}',
 	'Oublier': 'Forget',
+	'Ranger ce qui a déjà été dit': 'Sort what was already said',
+	'Dans Sentes, relis mes séances déjà terminées avec get_plan, par périodes de 70 jours au maximum. Repère ce qui est clairement dit sur effort, tags, companions restés dans context, symptoms et body_part des anciennes douleurs. Montre-moi un court résumé et n’enregistre qu’après mon oui, sans remplacer feeling, context, coach, rating ni les chiffres de la montre.': 'In Sentes, read my completed sessions with get_plan, in periods of at most 70 days. Find only what is clearly said about effort, tags, companions left in context, symptoms and the body_part of old pains. Show me a short summary and save only after my yes, without replacing feeling, context, coach, rating or the watch figures.',
 	'Blessures passées, matériel, jours libres, goûts : dis-les à ton assistant, il en tient compte dans le plan et le renfo.': 'Past injuries, equipment, free days, tastes: tell your assistant, and it takes them into account in the plan and strength work.',
 	'Plan et sauvegarde': 'Plan and backup',
 	'Le fichier contient ton plan, tes courses, tes ressentis et ta nutrition. Les données de la montre se resynchronisent seules.': 'The file holds your plan, your races, how sessions felt and your nutrition. Watch data syncs again by itself.',

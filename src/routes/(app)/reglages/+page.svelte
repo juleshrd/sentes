@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { FACT_LABELS } from '#lib/labels.js';
+	import Ask from '#lib/components/Ask.svelte';
 	import ConnectWatch from '#lib/components/ConnectWatch.svelte';
 	import Copy from '#lib/components/Copy.svelte';
 	import Language from '#lib/components/Language.svelte';
@@ -95,6 +96,7 @@
 					{/each}
 				</div>
 			{/if}
+			<Ask label={t('Ranger ce qui a déjà été dit')} text={t('Dans Sentes, relis mes séances déjà terminées avec get_plan, par périodes de 70 jours au maximum. Repère ce qui est clairement dit sur effort, tags, companions restés dans context, symptoms et body_part des anciennes douleurs. Montre-moi un court résumé et n’enregistre qu’après mon oui, sans remplacer feeling, context, coach, rating ni les chiffres de la montre.')} />
 			<p class="muted">{t('Blessures passées, matériel, jours libres, goûts : dis-les à ton assistant, il en tient compte dans le plan et le renfo.')}</p>
 		</Fold>
 		<Fold id="sauvegarde" title={t('Plan et sauvegarde')} open={form?.section === 'import'}>

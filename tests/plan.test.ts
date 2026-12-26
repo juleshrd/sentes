@@ -399,6 +399,19 @@ describe('days the runner cannot train', () => {
 	});
 });
 
+it('keeps the first author when only structured fields are added to an existing debrief', () => {
+	const id = run('2030-01-07');
+	logFeedback(getSession(id)!, { rating: 8, feeling: 'First', context: 'Original', coach: 'Coach', actual_min: 40 }, 'First');
+	logFeedback(getSession(id)!, { effort: 'hard', tags: ['legs_heavy'], companions: ['Zoé'] }, 'Second');
+	logFeedback(getSession(id)!, {}, 'Second');
+	expect(getSession(id)).toMatchObject({
+		logged_by: 'First', rating: 8, feeling: 'First', context: 'Original', coach: 'Coach', actual_min: 40,
+		effort: 'hard', tags: ['legs_heavy'], companions: ['Zoé']
+	});
+	logFeedback(getSession(id)!, { feeling: 'Corrected' }, 'Second', true);
+	expect(getSession(id)).toMatchObject({ logged_by: 'Second', feeling: 'Corrected' });
+});
+
 describe('signals', () => {
 	it('compares recent ratings with the weeks before, and lists what was missed', () => {
 		const rate = (date: string, rating: number) => logFeedback(getSession(run(date))!, { rating }, 'Claude');

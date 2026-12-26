@@ -42,10 +42,19 @@ Put each piece of information in its place:
 - The tool keeps what the runner had already entered and lists it in `kept`. Set `overwrite` to true only if they ask you to correct it.
 - `effort` is how hard it felt, not the rating: a session can be `very_hard` and 9/10. Never deduce it from heart rate.
 - `tags` are English codes from a closed list: `legs_fresh`, `legs_heavy`, `legs_sore`, `breath_easy`, `breath_short`, `heart_high`, `tired`, `hard_to_start`, `too_fast`, `held_back`, `soft_ground`, `cut_short`, `extended`, `interrupted`, `busy_day`. They add up across calls; with `overwrite` the list is replaced and `[]` empties it. What fits no code stays in `feeling` or `context`.
-- Examples: "heavy legs" → `tags: ['legs_heavy']`; "started too fast, heavy legs" → `tags: ['too_fast', 'legs_heavy']`; "it was hard but great" → `effort: 'hard'`, `rating: 9`; "it was raining" → `context` (no weather code).
 - Who came along: keep their words, a first name or “my sister”, so that it reads well after “with”. Is the person already in `companions` in `get_today`? Reuse that exact name, even if the runner calls them something else this time (“my girlfriend” for “my partner”), unless you are unsure. Do not ask who they were with, and save nothing if they do not mention it. To add or remove someone, send the whole list again with `overwrite`.
 - A pain already being followed: add an entry with its `issue_id`. Over: `closed`.
 - For pain, fill `body_part` (`foot`, `ankle`, `achilles`, `calf`, `shin`, `knee`, `quad`, `hamstring`, `groin`, `hip`, `glute`, `lower_back`, `upper_body`) and `side` (`left`, `right`, `both`) when they said them. `earlier` links past follow-ups with the same area and a compatible side, never by comparing labels. If the tool refuses an open duplicate, reuse the `issue_id` it gives.
+
+Dictated examples:
+
+| Sentence | Call |
+| --- | --- |
+| “8/10, heavy legs” | `log_session` with `rating: 8` and `tags: ['legs_heavy']` |
+| “It was hard, 9/10, with my sister” | `log_session` with `effort: 'hard'`, `rating: 9` and `companions: ['my sister']` |
+| “Started too fast, I cannot remember the rating” | `log_session` with `tags: ['too_fast']`, leaving `rating` out rather than inventing it |
+
+“It was raining” stays in `context`: there is no weather code.
 
 ## 4. Give the debrief
 
@@ -73,3 +82,11 @@ One figure per runner, the average bpm of an easy run: `easy_cap` in `get_today`
 4. After a clear yes, save it with `save_profile` (`easy_hr_cap`). Every run, past ones included, is then compared with this cap.
 
 Not sure? Keep the watch's limit and do not insist.
+
+## 6. Sort what was already said
+
+When the runner wants to structure their history, including with the copyable sentence in Settings:
+
+- Only handle sessions already marked done. Read the past with `get_plan`, in periods of at most 70 days, and pains with `get_issues`. `log_session` marks a session done: do not use it to sort one that is not.
+- Use only what the text says clearly: `effort` and `tags`, `companions` left in `context`, `symptoms` in `fuel`, and the `body_part` with `side` of old pains in `log_issue`. For a pain already followed, use its `issue_id`. Never deduce anything from a rating, heart rate or an ambiguous passage.
+- Show a short summary of the proposed additions and wait for a yes. Only then send the structured fields, without sending `feeling`, `context`, `coach`, `rating`, `actual_min`, `km` or `gain_m` again: they stay unchanged, and the first feedback author is kept. No form and no series of questions.
