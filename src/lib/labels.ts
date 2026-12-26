@@ -1,8 +1,19 @@
 import { t, type Message } from './i18n/index.js';
-import type { BodyPart, EffortLevel, IssueSide, SessionTag, SymptomCode } from './types.js';
+import type { BodyPart, EffortLevel, Fact, Issue, IssueSide, Product, SessionTag, SymptomCode } from './types.js';
 
-export { blockFigures, countdown, FACT_LABELS, ISSUE_LABELS, PRODUCT_LABELS, sportLabel, typeLabel, typeTone } from './labels-base.js';
+export { blockFigures, countdown, sportLabel, typeLabel, typeTone } from './labels-base.js';
 
+export const FACT_LABELS: Record<Fact['kind'], Message> = {
+	history: 'Blessures passées', equipment: 'Matériel', terrain: 'Terrain', availability: 'Disponibilités',
+	preference: 'Goûts', level: 'Niveau', health: 'Santé', life: 'Vie autour'
+};
+export const PRODUCT_LABELS: Record<Product['kind'], Message> = {
+	drink: 'Boisson', gel: 'Gel', bar: 'Barre', fruit: 'Pâte de fruit',
+	savoury: 'Salé', electrolytes: 'Électrolytes', other: 'Autre'
+};
+export const ISSUE_LABELS: Record<Issue['kind'], Message> = {
+	pain: 'Douleur', illness: 'Maladie', fatigue: 'Fatigue', other: 'Suivi'
+};
 export const SYMPTOM_LABELS: Record<SymptomCode, Message> = {
 	nausea: 'nausée', vomiting: 'vomissements', bloating: 'ballonnements', stomach_cramps: 'crampes au ventre',
 	reflux: 'reflux', urgent_toilet: 'envie pressante', side_stitch: 'point de côté', taste_fatigue: 'lassitude du goût'

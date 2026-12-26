@@ -1,7 +1,8 @@
+/** The labels of the Day screen, apart from labels.ts so that its first download stays small. */
 import { exact, metres } from './format.js';
 import { locale, t, tn, type Message } from './i18n/index.js';
 import { isIndoor, isRun } from './sports.js';
-import type { Block, Fact, Issue, Product, SessionType } from './types.js';
+import type { Block, SessionType } from './types.js';
 
 const TYPES: Record<SessionType, [Message, '' | 'rec' | 'sleep' | 'effort']> = {
 	Repos: ['Repos', ''],
@@ -25,18 +26,6 @@ export const sportLabel = (sport: string) => {
 	if (isRun(sport)) return t(isIndoor(sport) ? 'Course sur tapis' : /trail/.test(sport) ? 'Trail' : 'Course à pied');
 	const label = SPORTS.find(([known]) => known.test(sport))?.[1];
 	return label && t(label);
-};
-
-export const FACT_LABELS: Record<Fact['kind'], Message> = {
-	history: 'Blessures passées', equipment: 'Matériel', terrain: 'Terrain', availability: 'Disponibilités',
-	preference: 'Goûts', level: 'Niveau', health: 'Santé', life: 'Vie autour'
-};
-export const PRODUCT_LABELS: Record<Product['kind'], Message> = {
-	drink: 'Boisson', gel: 'Gel', bar: 'Barre', fruit: 'Pâte de fruit',
-	savoury: 'Salé', electrolytes: 'Électrolytes', other: 'Autre'
-};
-export const ISSUE_LABELS: Record<Issue['kind'], Message> = {
-	pain: 'Douleur', illness: 'Maladie', fatigue: 'Fatigue', other: 'Suivi'
 };
 
 /** `3 × 6 min, récup 2 min, seuil` */
