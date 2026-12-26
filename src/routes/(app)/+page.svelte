@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { region, t, tn } from '#lib/i18n/index.js';
+	import { onMount, tick } from 'svelte';
 	import { refreshAll } from '$app/navigation';
+	import { updated } from '$app/state';
+	import { saveLaunch } from '#lib/launch.js';
 	import { addDays, capitalize, daysBetween, longDate, shortDate, weekdayDay } from '#lib/dates.js';
 	import { duration, exact, num, percent as withPercent } from '#lib/format.js';
 	import { blockFigures, ISSUE_LABELS, typeLabel } from '#lib/labels.js';
@@ -73,6 +76,26 @@
 		if (!day?.hrv || !day.hrv_low || !day.hrv_high) return null;
 		const where = day.hrv < day.hrv_low ? t('sous ta plage habituelle') : day.hrv > day.hrv_high ? t('au-dessus de ta plage habituelle') : t('dans ta plage habituelle');
 		return t('VFC de {hrv} ms cette nuit, {where}.', { hrv: day.hrv, where });
+	});
+
+	/** Beyond this, an older screen, with its date on it, is worth more than an empty one. */
+	const PATIENCE_MS = 3000;
+	/** Opened from the phone's own copy: what it says may be hours old, so it shows once refreshed. */
+	onMount(() => {
+		const { dataset } = document.documentElement;
+		if (dataset.saved === undefined) return saveLaunch();
+		const show = () => { delete dataset.saved; };
+		let gone = false;
+		const timer = setTimeout(show, PATIENCE_MS);
+		void refreshAll().then(async () => {
+			if (gone) return;
+			// The server has moved on to a newer version than this copy.
+			if (updated.current) return location.reload();
+			await tick();
+			show();
+			saveLaunch();
+		}, show);
+		return () => { gone = true; clearTimeout(timer); show(); };
 	});
 
 	// Resume polling even if the watch started syncing after the app came back into view.
@@ -223,8 +246,19 @@
 		</div>
 	</div>
 {/if}
+<div class="frame" aria-hidden="true"><div class="card"></div><div class="card"></div><div class="card"></div></div>
 
 <style>
+	/* The app just opened from its saved copy: only what is always true shows, until today's data is in. */
+	.frame { display: none; gap: 12px; }
+	.frame .card { min-height: 150px; }
+	.frame .card:first-child { min-height: 240px; }
+	:global([data-saved]) header :is(p, .sync) { visibility: hidden; }
+	:global([data-saved] main > :not(header, .frame)) { display: none; }
+	:global([data-saved]) .frame { display: grid; }
+	@media (min-width: 1000px) and (min-height: 500px) {
+		.frame { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; }
+	}
 	a { text-decoration: none; }
 	header { display: flex; align-items: center; gap: 6px; padding: 0 2px 6px; }
 	header > div { flex: 1; min-width: 0; }

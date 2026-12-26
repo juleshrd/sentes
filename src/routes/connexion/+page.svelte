@@ -1,8 +1,11 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { t } from '#lib/i18n/index.js';
 	import Header from '#lib/components/Header.svelte';
 	import Welcome from '#lib/components/Welcome.svelte';
 	let { form } = $props();
+	// Signed out: the copies of the screens kept on this device go too.
+	onMount(() => { void globalThis.caches?.delete('pages'); });
 </script>
 
 <Welcome>

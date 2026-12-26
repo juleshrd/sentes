@@ -960,6 +960,7 @@ export default {
 	'Copier la commande': 'Copy the command',
 	'Voir sur GitHub': 'See on GitHub',
 	'expérimentale': 'experimental',
+	'Dernière ouverture sur cet appareil : affichée en {shown} s, à jour en {ready} s.': 'Last launch on this device: on screen in {shown} s, up to date in {ready} s.',
 	'Version expérimentale : cette app reçoit chaque changement avant les versions publiées.': 'Experimental version: this app gets every change ahead of published versions.',
 	'Une fois par jour, l’app demande à GitHub s’il existe une version plus récente. Rien sur toi n’est envoyé.': 'Once a day, the app asks GitHub whether a newer version exists. Nothing about you is sent.',
 	'L’app ne cherche plus les nouvelles versions.': 'The app no longer looks for new versions.',

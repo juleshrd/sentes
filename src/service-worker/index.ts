@@ -6,7 +6,8 @@ const sw = globalThis.self as unknown as ServiceWorkerGlobalScope;
 const FILES = `files-${version}`;
 const PAGES = 'pages';
 // The map library is heavy: it is kept from the first map opened, not from the installation.
-const known = new Set([...immutable, ...assets].map((f) => f.path as string).filter((p) => !/maplibre/.test(p)));
+// The manifest gives paths without the first slash: without it, no address would ever match.
+const known = new Set([...immutable, ...assets].map((f) => `/${(f.path as string).replace(/^\//, '')}`).filter((p) => !/maplibre/.test(p)));
 /** Never kept: sign-in, machine endpoints and downloads. */
 const PRIVATE = /^\/(connexion|accueil|oauth|mcp|skills|sante|reglages|\.well-known)(\/|$)|\/gpx$/;
 /** Fetched on installation, so that the main screens open without a network even if never visited. */
@@ -34,7 +35,11 @@ sw.addEventListener('activate', (event) => {
 sw.addEventListener('fetch', (event) => {
 	const url = new URL(event.request.url);
 	if (event.request.method !== 'GET' || url.origin !== sw.location.origin || PRIVATE.test(url.pathname)) return;
-	event.respondWith(known.has(url.pathname) ? file(event.request) : page(event.request, event.preloadResponse));
+	if (known.has(url.pathname)) return event.respondWith(file(event.request));
+	const fresh = page(event.request, event.preloadResponse);
+	if (event.request.mode !== 'navigate' || url.pathname !== '/') return event.respondWith(fresh);
+	event.waitUntil(fresh.catch(() => {}));
+	event.respondWith(launch().then((saved) => saved ?? fresh));
 });
 
 /** Safari shows the message by itself and never calls this, except in versions from before it could. */
@@ -59,6 +64,29 @@ async function open(address: string) {
 /** Static files: cache-first, they are versioned by the build. */
 async function file(request: Request): Promise<Response> {
 	return (await caches.match(request)) ?? fetch(request);
+}
+
+/** A saved page that led straight back here did not work out: the next one comes from the network. */
+const RETRY_MS = 10_000;
+let launchedAt = 0;
+
+/**
+ * The app opens on its last Today screen, without waiting for the network. The page keeps the
+ * content hidden until its own request brings today's: see `data-saved` in Today.
+ */
+async function launch(): Promise<Response | undefined> {
+	if (Date.now() - launchedAt < RETRY_MS) return;
+	const saved = await caches.match('/', { cacheName: PAGES });
+	if (!saved) return;
+	const html = await saved.text();
+	// Saved by another version, it would ask for files that are not here.
+	const files = html.match(/\/_app\/immutable\/[\w./-]+/g) ?? [];
+	if (!files.length || !files.every((path) => known.has(path))) return;
+	launchedAt = Date.now();
+	const headers = new Headers(saved.headers);
+	headers.delete('content-encoding');
+	headers.delete('content-length');
+	return new Response(html.replace('<html ', '<html data-saved '), { headers });
 }
 
 /** Signed out, a page answers with the sign-in screen: that one must not take its place. */
