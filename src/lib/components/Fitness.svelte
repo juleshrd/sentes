@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { locale, t, tn } from '#lib/i18n/index.js';
 	import { shortDate } from '#lib/dates.js';
-	import { bucketLabel, ticksOf } from '#lib/history.js';
+	import { bucketLabel, DAILY_VIEWS, ticksOf, TRAINING_VIEWS } from '#lib/history.js';
 	import { change, clock, duration, exact, num, percent } from '#lib/format.js';
 	import { ISSUE_LABELS } from '#lib/labels.js';
 	import { MEASURES, type Measure } from '#lib/measures.js';
@@ -22,8 +22,7 @@
 	let { data, home = false }: { data: ReturnType<typeof fitness> & ReturnType<typeof openMeasure>; home?: boolean } = $props();
 	const today = $derived(data.days.find((d) => d.date === data.date));
 	const recent = $derived(data.days.slice(-14));
-	const week = $derived(data.training.weeks.at(-1)!);
-	const pace = $derived(data.easy.line.map((p) => p.pace && -p.pace));
+	const train = $derived(data.training);
 	const band = $derived(data.days.findLast((d) => d.hrv_low && d.hrv_high));
 	const vo2 = $derived(data.days.filter((d) => d.vo2max !== null));
 	const steps = $derived(data.movement.bars.at(-1) ?? null);
@@ -42,9 +41,9 @@
 			{ key: 'vo2max', title: t('VO2max'), sub: vo2.length ? t('le {date}', { date: shortDate(vo2.at(-1)!.date) }) : '', value: vo2.length ? num(vo2.at(-1)!.vo2max!, 1) : '–', tone: 'effort', spark: data.days.map((d) => d.vo2max) }
 		] },
 		{ name: t('Entraînement'), lines: [
-			{ key: 'kilometres', title: t('Kilomètres'), sub: data.training.mean.km === null ? t('Cette semaine') : t('{n} km par semaine', { n: num(data.training.mean.km) }), value: `${num(week.km, 1)} km`, tone: 'effort', spark: data.training.weeks.map((w) => w.km) },
-			{ key: 'endurance-facile', title: t('Endurance facile'), sub: data.easy.at === null ? t('Pas encore assez de données.') : t('Allure à {n} bpm', { n: data.easy.at }), value: data.easy.now === null ? '–' : `${clock(data.easy.now)} /km`, tone: 'rec', spark: pace },
-			{ key: 'renfo', title: t('Renfo'), sub: data.strength.legs === null ? t('4 dernières semaines') : t('En 4 semaines, jambes : {n}', { n: data.strength.legs }), value: tn(data.strength.sessions, '{n} séance', '{n} séances'), tone: 'effort', spark: [] }
+			{ key: 'kilometres', title: t('Kilomètres'), sub: train.km_week === null ? t('Cette semaine') : t('{n} km par semaine', { n: num(train.km_week) }), value: `${num(train.km, 1)} km`, tone: 'effort', spark: train.km_bars },
+			{ key: 'endurance-facile', title: t('Endurance facile'), sub: train.at === null ? t('Pas encore assez de données.') : t('Allure à {n} bpm', { n: train.at }), value: train.pace === null ? '–' : `${clock(train.pace)} /km`, tone: 'rec', spark: train.pace_line.map((p) => -p) },
+			{ key: 'renfo', title: t('Renfo'), sub: train.legs === null ? t('Ce mois-ci') : t('Ce mois-ci, jambes : {n}', { n: train.legs }), value: tn(train.strength, '{n} séance', '{n} séances'), tone: 'effort', spark: [] }
 		] },
 		{ name: t('Au quotidien'), lines: [
 			{ key: 'pas', title: t('Pas et distance'), sub: data.walked_m ? t('{n} km à pied en 12 mois', { n: num(data.walked_m / 1000) }) : mean(data.movement.steps), value: steps === null ? '–' : num(steps), tone: 'rec', spark: data.movement.bars }
@@ -53,6 +52,7 @@
 
 	const measure = $derived(MEASURES[data.measure]);
 	const history = $derived(data.history);
+	const period = $derived(data.history ?? data.volume ?? data.easy ?? data.strength);
 	let selected = $derived.by<number | null>(() => { void [history?.span, data.measure]; return null; });
 	const last = $derived(history ? history.bars.findLastIndex((b) => b.from <= history.date) : 0);
 	const bar = $derived(history && selected !== null ? history.bars[selected] : null);
@@ -89,15 +89,15 @@
 {/snippet}
 
 {#snippet detail()}
-	{#if data.measure === 'kilometres'}<Volume training={data.training} />
-	{:else if data.measure === 'endurance-facile'}<EasyPace easy={data.easy} issues={data.issues} today={data.date} />
-	{:else if data.measure === 'renfo'}<Strength strength={data.strength} />
+	{#if period}<PeriodNav view={period.view} views={history ? DAILY_VIEWS : TRAINING_VIEWS} span={period.span} older={period.older} newer={period.newer} />{/if}
+	{#if data.volume}<Volume volume={data.volume} />
+	{:else if data.easy}<EasyPace easy={data.easy} issues={data.issues} />
+	{:else if data.strength}<Strength strength={data.strength} />
 	{:else}{@render daily()}{/if}
 	<Ask label={t('En parler à ton assistant')} text={t('Regarde l’évolution de ma forme dans Sentes : {name}. Qu’en penses-tu ?', { name: t(measure.name) })} />
 {/snippet}
 
 {#snippet daily()}
-	{#if history}<PeriodNav view={history.view} span={history.span} older={history.older} newer={history.newer} />{/if}
 	<section class="card">
 		<h2 class="wide-only">{t(measure.name)}</h2>
 		{#if history}

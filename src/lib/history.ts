@@ -5,11 +5,17 @@ import { t, type Message } from './i18n/index.js';
 export const VIEWS = {
 	semaine: { label: 'Semaine', bucket: 'day' },
 	mois: { label: 'Mois', bucket: 'day' },
+	trimestre: { label: '3 mois', bucket: 'week' },
 	semestre: { label: '6 mois', bucket: 'week' },
 	annee: { label: 'Année', bucket: 'month' }
 } as const satisfies Record<string, { label: Message; bucket: 'day' | 'week' | 'month' }>;
 export type View = keyof typeof VIEWS;
 export const isView = (value: unknown): value is View => typeof value === 'string' && Object.hasOwn(VIEWS, value);
+
+/** What each kind of screen lets one choose. Training needs weeks to say anything. */
+export const DAILY_VIEWS: readonly View[] = ['semaine', 'mois', 'semestre', 'annee'];
+export const TRAINING_VIEWS: readonly View[] = ['mois', 'trimestre', 'semestre', 'annee'];
+const WEEKS: Partial<Record<View, number>> = { trimestre: 13, semestre: 26 };
 
 export interface Span { from: string; to: string }
 
@@ -23,13 +29,14 @@ function shiftMonth(date: string, months: number): string {
 /** The period of a view that ends with the week or month of `date`. */
 export function spanOf(view: View, date: string): Span {
 	if (view === 'semaine') return { from: weekStart(date), to: addDays(weekStart(date), 6) };
-	if (view === 'semestre') return { from: addDays(weekStart(date), -25 * 7), to: addDays(weekStart(date), 6) };
+	const weeks = WEEKS[view];
+	if (weeks) return { from: addDays(weekStart(date), (1 - weeks) * 7), to: addDays(weekStart(date), 6) };
 	return { from: shiftMonth(date, view === 'mois' ? 0 : -11), to: addDays(shiftMonth(date, 1), -1) };
 }
 
 /** A date in the period before, or after, for `spanOf`. */
 export const stepDate = (span: Span, view: View, direction: -1 | 1) =>
-	direction < 0 ? addDays(span.from, -1) : view === 'annee' ? shiftMonth(span.to, 12) : view === 'semestre' ? addDays(span.to, 26 * 7) : addDays(span.to, 1);
+	direction < 0 ? addDays(span.from, -1) : view === 'annee' ? shiftMonth(span.to, 12) : WEEKS[view] ? addDays(span.to, WEEKS[view] * 7) : addDays(span.to, 1);
 
 /** What each bar of the chart covers. */
 export function bucketsOf(view: View, { from, to }: Span): Span[] {
@@ -60,10 +67,10 @@ export function spanLabel(view: View, { from, to }: Span): string {
 
 /** The name of one bar. */
 export const bucketLabel = (view: View, { from, to }: Span): string =>
-	view === 'annee' ? capitalize(monthYear(from)) : view === 'semestre' ? t('Semaine du {date}', { date: shortDate(from) }) : `${capitalize(weekdayName(from))} ${shortDate(to)}`;
+	view === 'annee' ? capitalize(monthYear(from)) : VIEWS[view].bucket === 'week' ? t('Semaine du {date}', { date: shortDate(from) }) : `${capitalize(weekdayName(from))} ${shortDate(to)}`;
 
 /** The same in a table, where a heading already says that these are weeks. */
-export const rowLabel = (view: View, span: Span): string => (view === 'semestre' ? shortDate(span.from) : bucketLabel(view, span));
+export const rowLabel = (view: View, span: Span): string => (VIEWS[view].bucket === 'week' ? shortDate(span.from) : bucketLabel(view, span));
 
 /** Under the bars: every weekday, one day in seven, each new month. */
 export function ticksOf(view: View, buckets: Span[]): string[] {

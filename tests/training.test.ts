@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDays } from '#lib/dates.js';
 import { saveCircuit } from '#lib/server/circuits.js';
-import { resetForTests, run } from '#lib/server/db.js';
-import { fitness } from '#lib/server/fitness.js';
+import { resetForTests, run, upsert } from '#lib/server/db.js';
+import { fitness, openMeasure } from '#lib/server/fitness.js';
 import { addSession } from '#lib/server/plan.js';
 import { saveActivity } from '#lib/server/watch/sync.js';
 import { saveZones } from '#lib/server/zones.js';
 import type { Activity } from '#lib/types.js';
+
+const volume = (query = '') => openMeasure('kilometres', new URLSearchParams(query)).volume!;
+const easyRuns = (query = '') => openMeasure('endurance-facile', new URLSearchParams(query)).easy!;
+const renfo = (query = '') => openMeasure('renfo', new URLSearchParams(query)).strength!;
 
 /** A Friday. */
 const TODAY = '2026-12-25';
@@ -24,28 +28,51 @@ const outing = (date: string, over: Partial<Activity> = {}) => saveActivity({
 } as Activity);
 
 describe('volume', () => {
-	it('keeps the longest run of each week and compares four weeks with the four before', () => {
+	it('keeps the longest run of each week, with what the plan still holds', () => {
 		outing(addDays(TODAY, -60));
-		outing(addDays(TODAY, -30), { distance_m: 6000, duration_s: 2400 });
 		outing('2026-12-15', { distance_m: 20_000, duration_s: 7200 });
 		outing('2026-12-17');
 		outing('2026-12-22', { distance_m: 5000, duration_s: 1800 });
 		addSession({ date: '2026-12-27', type: 'Sortie longue', title: 'Longue', planned_min: 90 });
 		addSession({ date: '2026-12-30', type: 'EF', title: 'Footing', planned_min: 45 });
-		const { training } = fitness();
-		expect(training.weeks.at(-2)).toMatchObject({ start: '2026-12-14', km: 30, runs: 2, longest_km: 20, longest_min: 120, min: 180 });
-		expect(training.weeks.at(-1)).toMatchObject({ start: '2026-12-21', km: 5 });
-		expect(training.now).toMatchObject({ km: 35, runs: 3, longest_min: 120 });
-		expect(training.before).toMatchObject({ km: 6, runs: 1 });
-		expect([training.left_min, training.ahead[0].min]).toEqual([90, 45]);
-		expect(training.long_runs).toMatchObject([{ date: '2026-12-27', min: 90 }]);
+		const { bars, ahead, long, now, view } = volume();
+		expect(view).toBe('trimestre');
+		expect(bars).toHaveLength(13);
+		expect(bars.at(-2)).toMatchObject({ from: '2026-12-14', km: 30, runs: 2, longest_km: 20, longest_min: 120, min: 180, planned: 0 });
+		expect(bars.at(-1)).toMatchObject({ from: '2026-12-21', km: 5, planned: 90 });
+		expect(ahead[0]).toMatchObject({ from: '2026-12-28', planned: 45 });
+		expect(now).toMatchObject({ km: 45, runs: 4 });
+		expect(long).toMatchObject({ longest_min: 120, next: [{ date: '2026-12-27', min: 90 }] });
+		expect(fitness().training).toMatchObject({ km: 5 });
 	});
-	it('does not compare with weeks before the first run', () => {
-		outing(addDays(TODAY, -10));
-		const { training } = fitness();
-		expect(training.before).toBeNull();
-		expect(training.weeks).toHaveLength(2);
-		expect(training.mean.km).toBeNull();
+	it('covers a month by day and a year by month', () => {
+		outing('2026-12-15');
+		outing('2026-11-28');
+		expect(volume('vue=mois').bars).toHaveLength(31);
+		expect(volume('vue=mois').now.km).toBe(10);
+		expect(volume('vue=annee').bars.slice(-2).map((b) => b.km)).toEqual([10, 10]);
+		expect(volume('vue=mois&au=2026-11-30')).toMatchObject({ now: { km: 10 }, newer: '2026-12-01', older: null });
+		// A view these screens do not offer.
+		expect(volume('vue=semaine').view).toBe('trimestre');
+	});
+	it('compares with as many days of the period before, once there were runs', () => {
+		outing('2026-12-15');
+		expect(volume('vue=mois').before).toBeNull();
+		outing('2026-10-31');
+		outing('2026-11-10', { distance_m: 6000 });
+		outing('2026-11-29');
+		expect(volume('vue=mois').before).toMatchObject({ km: 6, runs: 1 });
+	});
+	it('counts the outings of before the log once', () => {
+		const past = (id: string, date: string) => upsert('past_activity', 'id', { id, date, sport: 'running', name: 'Course', distance_m: 8000, duration_s: 3000, hr: 140, hr_max: 150, speed: 2.6 });
+		outing('2026-12-15', { id: 'known' });
+		past('known', '2026-12-15');
+		past('older', '2026-03-10');
+		past('told', '2026-03-12');
+		const id = addSession({ date: '2026-03-12', type: 'EF', title: 'Footing', planned_min: 40 });
+		run('update session set done = 1, km = 8, actual_min = 50 where id = ?', id);
+		expect(volume('vue=annee').now).toMatchObject({ km: 26, runs: 3 });
+		expect(easyRuns('vue=annee').total).toBe(2);
 	});
 });
 
@@ -56,23 +83,25 @@ describe('easy pace', () => {
 	it('brings every run back to the same heart rate', () => {
 		for (const back of [2, 6, 9]) outing(addDays(TODAY, -back), { hr: 145, gap_speed: 2.5 });
 		for (const back of [58, 62, 65]) outing(addDays(TODAY, -back), { hr: 145, gap_speed: 2.4 });
-		const { easy } = fitness();
-		expect(easy).toMatchObject({ at: 145, now: 400, ceiling: 145 });
-		expect(easy.before).toBeCloseTo(1000 / 2.4);
-		expect(easy.recent.map((r) => r.hr)).toEqual([145, 145, 145]);
+		const easy = easyRuns();
+		expect(easy).toMatchObject({ at: 145, ceiling: 145, total: 6, over: 0 });
+		expect(easy.line[0].pace).toBeCloseTo(1000 / 2.4);
+		expect(easy.line.at(-1)!.pace).toBe(400);
+		expect(easy.bars.reduce((sum, b) => sum + b.under, 0)).toBe(6);
+		expect(easyRuns('vue=mois').each).toHaveLength(3);
 	});
 	it('gives a slower pace to the same speed at a higher heart rate', () => {
 		for (const back of [2, 6, 9]) outing(addDays(TODAY, -back), { hr: 155, hr_max: 165 });
-		expect(fitness().easy.now).toBeCloseTo(400 * (105 / 95));
+		expect(easyRuns().line.at(-1)!.pace).toBeCloseTo(400 * (105 / 95));
 	});
 	it('leaves out the treadmill, hills, short runs and hard efforts', () => {
 		outing(addDays(TODAY, -2), { sport: 'treadmill_running' });
 		outing(addDays(TODAY, -3), { gain_m: 400 });
 		outing(addDays(TODAY, -4), { duration_s: 600 });
 		outing(addDays(TODAY, -5), { te_anaerobic: 2 });
-		const { easy } = fitness();
+		const easy = easyRuns();
 		expect(easy.runs).toEqual([]);
-		expect(easy.now).toBeNull();
+		expect(easy.line).toEqual([]);
 	});
 });
 
@@ -87,11 +116,16 @@ it('sorts strength by the muscles of its circuits', () => {
 	strength('2026-12-16', 'Bas');
 	strength('2026-12-21', 'Bas', true);
 	strength('2026-12-29', 'Tronc');
-	const result = fitness().strength;
+	const result = renfo('vue=mois');
+	const none = { done: 0, planned: 0, missed: 0 };
+	const [done, planned, missed] = [{ ...none, done: 1 }, { ...none, planned: 1 }, { ...none, missed: 1 }];
+	// Five weeks of December, then three of the plan.
+	expect(result.columns[0].from).toBe('2026-11-30');
 	expect(result.rows).toEqual([
-		{ key: 'core', marks: [null, null, 'done', null, 'planned', null, null, null] },
-		{ key: 'legs', marks: [null, null, 'missed', 'done', null, null, null, null] }
+		{ key: 'core', cells: [none, none, done, none, planned, none, none, none] },
+		{ key: 'legs', cells: [none, none, missed, done, none, none, none, none] }
 	]);
 	expect(result).toMatchObject({ sessions: 2, min: 40, legs: 1, next: [{ date: '2026-12-29', title: 'Tronc', rounds: 3 }] });
+	expect(renfo('vue=annee').rows[1].cells.at(-1)).toEqual({ done: 1, planned: 0, missed: 1 });
 	expect(Object.fromEntries(result.muscles.map((m) => [m.key, m.sessions]))).toEqual({ core: 1, glutes: 1, thighs: 1, calves: 1 });
 });

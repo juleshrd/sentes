@@ -162,6 +162,16 @@ const MIGRATIONS = [
 	// Names of the places in each square of the map the runner went through.
 	`
 	create table place_tile (tile text primary key, places text not null) strict;
+	`,
+	// What older activities say about training. They stay out of the log and of the rewards.
+	`
+	create table past_activity (
+		id text primary key, date text not null, sport text not null, name text not null,
+		distance_m real, duration_s real not null, gain_m real,
+		hr real, hr_max real, speed real, gap_speed real, te_anaerobic real
+	) strict;
+	create index past_activity_date on past_activity (date);
+	delete from setting where key in ('past_day', 'past_tries');
 	`
 ];
 

@@ -1,6 +1,6 @@
 /** Steps, distance and sleep over a week, a month, six months or a year. */
 import { addDays, daysBetween, shiftYear, today } from '../dates.js';
-import { bucketsOf, eveningMinutes, isView, morningMinutes, spanOf, stepDate, type Span, type View } from '../history.js';
+import { bucketsOf, DAILY_VIEWS, eveningMinutes, isView, morningMinutes, spanOf, stepDate, type Span, type View } from '../history.js';
 import type { Day, WakeStep } from '../types.js';
 import { all, get } from './db.js';
 import { knownSteps, wasWorn } from './overview.js';
@@ -63,11 +63,9 @@ export const yearOnFoot = (date: string) => totalsOf(daysBetweenDates(spanOf('an
 const MIN_COVERED = 0.8;
 
 /** What a year adds up to, month by month, against the same days one year earlier. */
-function yearTotals(now: Day[], before: Day[], buckets: Span[], date: string) {
-	const lived = now.filter((d) => d.date <= date);
+function yearTotals(lived: Day[], before: Day[], buckets: Span[], months: Totals[], date: string) {
 	const upTo = shiftYear(date < buckets.at(-1)!.to ? date : buckets.at(-1)!.to, -1);
 	const previous = before.filter((d) => d.date <= upTo);
-	const months = buckets.map(({ from, to }) => totalsOf(lived.filter((d) => d.date >= from && d.date <= to)));
 	const earlier = buckets.map(({ from, to }) => {
 		const [a, b] = [shiftYear(from, -1), addDays(shiftYear(addDays(to, 1), -1), -1)];
 		return totalsOf(before.filter((d) => d.date >= a && d.date <= b)).distance;
@@ -78,7 +76,6 @@ function yearTotals(now: Day[], before: Day[], buckets: Span[], date: string) {
 	const bigMonth = top(buckets.map((b, i) => ({ ...b, distance: months[i].distance })), (m) => m.distance);
 	const [bigDay, bigRun] = [top(lived, (d) => knownSteps(d) ?? 0), top(lived, (d) => d.run_m ?? 0)];
 	return {
-		...totalsOf(lived), months,
 		before: covered ? { months: earlier, distance: totalsOf(previous).distance } : null,
 		climb: sum(lived.map((d) => d.climb_m ?? 0)), run_s: sum(lived.map((d) => d.run_s ?? 0)), run_days: lived.filter((d) => d.run_m).length,
 		best: {
@@ -123,32 +120,39 @@ export function describeSleep(rows: Day[], steps: WakeStep[]) {
 	};
 }
 
-/** Reads the address, and gives the days of the period and of the one before. */
-function open(params: URLSearchParams) {
+/** The period an address asks for, among those of the screen. `first` is the oldest day worth going back to. */
+export function readPeriod(params: URLSearchParams, views: readonly View[], fallback: View, first: string | null) {
 	const date = today();
 	const asked = params.get('vue');
-	const view: View = isView(asked) ? asked : 'semaine';
+	const view = isView(asked) && views.includes(asked) ? asked : fallback;
 	const at = params.get('au');
 	const span = spanOf(view, at && /^\d{4}-\d\d-\d\d$/.test(at) && at < date ? at : date);
-	const previous = spanOf(view, stepDate(span, view, -1));
-	const all = daysBetweenDates(previous.from, span.to);
-	const inside = ({ from, to }: Span) => all.filter((d) => d.date >= from && d.date <= to);
-	const first = firstDay();
 	return {
-		date, view, span, inside, now: inside(span), before: inside(previous), buckets: bucketsOf(view, span),
+		date, view, span, previous: spanOf(view, stepDate(span, view, -1)), buckets: bucketsOf(view, span),
 		older: first && first < span.from ? stepDate(span, view, -1) : null,
 		newer: span.to < date ? stepDate(span, view, 1) : null
 	};
+}
+
+/** Reads the address, and gives the days of the period and of the one before. */
+function open(params: URLSearchParams) {
+	const { previous, ...period } = readPeriod(params, DAILY_VIEWS, 'semaine', firstDay());
+	const { span } = period;
+	const all = daysBetweenDates(previous.from, span.to);
+	const inside = ({ from, to }: Span) => all.filter((d) => d.date >= from && d.date <= to);
+	return { ...period, inside, now: inside(span), before: inside(previous) };
 }
 const firstDay = () => get<{ date: string | null }>('select min(date) date from day where rhr is not null or stress is not null or sleep_s is not null')!.date;
 
 export function movementHistory(params: URLSearchParams) {
 	const { inside, now, before, buckets, ...period } = open(params);
 	const byDay = buckets[0].from === buckets[0].to;
+	const lived = now.filter((d) => d.date <= period.date);
+	const totals = buckets.map((span) => totalsOf(inside(span)));
 	return {
-		...period, byDay,
+		...period, byDay, totals, total: totalsOf(lived),
 		summary: describeMovement(now, period.date),
-		year: period.view === 'annee' ? yearTotals(now, before, buckets, period.date) : null,
+		year: period.view === 'annee' ? yearTotals(lived, before, buckets, totals, period.date) : null,
 		trends: {
 			steps: trend(now.filter((d) => d.date < period.date).map(knownSteps), before.map(knownSteps)),
 			distance: trend(now.filter((d) => d.date < period.date).map(knownDistance), before.map(knownDistance))

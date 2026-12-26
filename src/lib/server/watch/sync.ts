@@ -6,7 +6,7 @@ import { garmin } from '../garmin/source.js';
 import { announce, sendNotices } from '../notices.js';
 import { hasDevices } from '../push.js';
 import { ROUTE_FROM_M, saveRoute, TRACK_TRIES } from '../routes.js';
-import { activitiesBetween, fillFromActivities, getActivity, isRun } from '../sessions.js';
+import { activitiesBetween, fillFromActivities, getActivity, isRun, isStrength } from '../sessions.js';
 import type { Totals } from './fit.js';
 import { BRANDS, type ActivityRow, type Brand, type DayRow, WatchError, type WatchSource } from './source.js';
 
@@ -40,7 +40,11 @@ const PROGRESS = ['sync_at', 'sync_day', 'sync_error', 'past_day', 'past_tries',
 export function useWatch(brand: Brand) {
 	for (const source of Object.values(SOURCES)) if (source.brand !== brand) source.forget();
 	// Before other brands were supported, every watch was a Garmin one.
-	if ((getSetting('watch') ?? 'garmin') !== brand) PROGRESS.forEach(deleteSetting);
+	if ((getSetting('watch') ?? 'garmin') !== brand) {
+		PROGRESS.forEach(deleteSetting);
+		// The new watch may hold the same outings under other names.
+		run('delete from past_activity');
+	}
 	setSetting('watch', brand);
 	pausedUntil = 0;
 	void sync();
@@ -209,9 +213,17 @@ function saveRuns(date: string, activities: Pick<ActivityRow, 'sport' | 'distanc
 	saveDay({ date, run_m: total('distance_m'), run_s: total('duration_s'), climb_m: total('gain_m') });
 }
 
+const PAST_COLUMNS = ['id', 'date', 'sport', 'name', 'distance_m', 'duration_s', 'gain_m', 'hr', 'hr_max', 'speed', 'gap_speed', 'te_anaerobic'] as const;
+function savePast(from: string, to: string, activities: ActivityRow[]) {
+	run('delete from past_activity where date between ? and ?', from, to);
+	for (const a of activities) {
+		if (isRun(a.sport) || isStrength(a.sport)) upsert('past_activity', 'id', Object.fromEntries(PAST_COLUMNS.map((key) => [key, a[key] ?? null])));
+	}
+}
+
 /**
  * Goes back in time for the history of days, latest first, and picks up where it stopped.
- * Older activities only count towards the runs of their day: they are not saved.
+ * Older activities only count towards the runs of their day and the training screens: they stay out of the log.
  */
 async function syncPast(source: WatchSource, replaced: () => boolean, end: string) {
 	const oldest = addDays(end, -PAST_DAYS);
@@ -227,6 +239,7 @@ async function syncPast(source: WatchSource, replaced: () => boolean, end: strin
 			if (replaced()) return;
 			transaction(() => {
 				for (const [date, ofDay] of Map.groupBy(activities, (a) => a.date)) saveRuns(date, ofDay);
+				savePast(from, to, activities);
 				setSetting('past_day', from);
 				deleteSetting('past_tries');
 			});

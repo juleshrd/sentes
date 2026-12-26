@@ -64,9 +64,10 @@ describe('history', () => {
 		for (let i = 0; i < 730; i++) day(addDays('2026-12-25', -i), { distance_m: i < 359 ? 8000 : 6000, run_m: i % 2 ? 4000 : 0, run_s: i % 2 ? 1500 : 0, climb_m: i % 2 ? 30 : 0 });
 		day('2026-06-10', { steps: 40_000, distance_m: 30_000 });
 		day('2025-12-28', { distance_m: 90_000 });
-		const { year } = movementHistory(query('annee'));
-		expect(year).toMatchObject({ steps: 359 * 10_000 + 30_000, distance: 359 * 8000 + 22_000, run_s: 179 * 1500, climb: 179 * 30, run_days: 179 });
-		expect(year!.months.reduce((sum, m) => sum + m.distance, 0)).toBe(year!.distance);
+		const { year, total, totals } = movementHistory(query('annee'));
+		expect(year).toMatchObject({ run_s: 179 * 1500, climb: 179 * 30, run_days: 179 });
+		expect(total).toMatchObject({ steps: 359 * 10_000 + 30_000, distance: 359 * 8000 + 22_000 });
+		expect(totals.reduce((sum, m) => sum + m.distance, 0)).toBe(total.distance);
 		// The days after 25 December 2025 are in the curve, not in the comparison.
 		expect(year!.before!.distance).toBe(359 * 6000);
 		expect(year!.best).toMatchObject({ steps: { date: '2026-06-10', value: 40_000 }, month: { date: '2026-06-01' } });

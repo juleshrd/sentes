@@ -1,16 +1,16 @@
 <script lang="ts">
-	import { VIEWS, spanLabel, type Span, type View } from '#lib/history.js';
+	import { DAILY_VIEWS, VIEWS, spanLabel, type Span, type View } from '#lib/history.js';
 	import { t } from '#lib/i18n/index.js';
 	import Icon from './Icon.svelte';
-	let { view, span, older, newer }: { view: View; span: Span; older: string | null; newer: string | null } = $props();
+	let { view, views = DAILY_VIEWS, span, older, newer }: { view: View; views?: readonly View[]; span: Span; older: string | null; newer: string | null } = $props();
 	/** Another view keeps the period in sight, unless it is the current one. */
 	const address = (to: View, date: string | null) => `?${new URLSearchParams({ vue: to, ...(date && { au: date }) })}`;
 </script>
 
 <div class="bar">
 	<nav class="views" aria-label={t('Période')}>
-		{#each Object.entries(VIEWS) as [key, { label }] (key)}
-			<a href={address(key as View, newer && span.to)} aria-current={key === view ? 'true' : undefined} data-sveltekit-noscroll data-sveltekit-replacestate data-sveltekit-keepfocus>{t(label)}</a>
+		{#each views as key (key)}
+			<a href={address(key, newer && span.to)} aria-current={key === view ? 'true' : undefined} data-sveltekit-noscroll data-sveltekit-replacestate data-sveltekit-keepfocus>{t(VIEWS[key].label)}</a>
 		{/each}
 	</nav>
 	<div class="when">
