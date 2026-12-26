@@ -15,7 +15,7 @@ One SvelteKit app, one SQLite file, one container. The MCP server and its OAuth 
 | `src/lib/server/zones.ts`, `wake.ts` | Heart-rate zones from the watch, wake-up target |
 | `src/lib/server/circuits.ts`, `src/lib/exercises.ts` | Strength circuits, illustrated exercises |
 | `src/lib/server/routes.ts`, `src/lib/map` | GPS tracks, GPX export, map style |
-| `src/lib/server/explored.ts`, `places.ts` | The map that uncovers itself: new paths of each outing, names of the places passed |
+| `src/lib/server/explored.ts`, `habits.ts`, `places.ts` | The map that uncovers itself: new paths of each outing, paths taken most, names of the places and streets |
 | `src/lib/server/rewards` | Levels, streak and session facts ([rules](recompenses.md), in French) |
 | `src/lib/share` | Images to share, hiding the start and finish |
 | `src/lib/server/push.ts`, `notices.ts` | Web Push, and when to announce an activity |
@@ -54,7 +54,7 @@ The key that identifies the instance to push services is made on first use and s
 
 The browser only talks to the app and the map providers. Any new one must be added to the content security policy in `vite.config.ts`.
 
-The server asks OpenFreeMap for the map squares around new paths (`places.ts`), to know the names of the places there. It sends square numbers, never a track, and each square is asked for once.
+The server asks OpenFreeMap for the map squares around new and favourite paths (`places.ts`), to know the names of the places and streets there. It sends square numbers, never a track, and keeps the names.
 
 ## Demo data
 

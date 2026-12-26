@@ -275,4 +275,13 @@ export interface ExploredMap {
 	places: (Place & { outing: string })[];
 	months: { month: string; fresh_m: number }[];
 	outing: (Discovery & { title: string; line: LinePoint[] }) | null;
+	habits: Habits | null;
+}
+
+/** A stretch of path and how many outings took it. */
+export interface Trodden { line: [number, number][]; passes: number; length_m: number }
+export interface Habits {
+	paths: Trodden[];
+	/** The paths taken most, busiest first. */
+	favourites: { /** A street or a trail. */ name: string | null; near: string | null; passes: number; length_m: number; lines: [number, number][][] }[];
 }

@@ -30,10 +30,10 @@
 		return passed ? tn(passed, '{n} palier de plus', '{n} paliers de plus') : t('Mes paliers');
 	};
 	// svelte-ignore state_referenced_locally -- starting points the runner then edits
-	const titles = $state({ outing: outing?.title ?? explored?.outing?.title ?? t('Ma carte'), levels: weekTitle() });
+	const titles = $state({ outing: outing?.title ?? explored?.outing?.title ?? (explored?.habits ? t('Mes chemins fétiches') : t('Ma carte')), levels: weekTitle() });
 	// svelte-ignore state_referenced_locally
 	const chosen = $state<{ outing: string[]; levels: string[] }>({
-		outing: outing ? defaultFigures(outing.activity) : ['fresh', 'found', 'total'],
+		outing: outing ? defaultFigures(outing.activity) : ['fresh', 'found', 'total', 'passes', 'boulevards'],
 		levels: ['sessions', week?.total.distance_m ? 'distance' : 'gain', 'duration']
 	});
 	// svelte-ignore state_referenced_locally
@@ -63,6 +63,7 @@
 		const hidden = hideEnds ? hiddenNear(ends) : () => false;
 		return {
 			known: parts(known), fresh: run ? parts(run.fresh.map(([from, to]) => slice(run.line, from, to))) : [],
+			trodden: explored.habits && explored.habits.paths.flatMap((p) => parts([p.line]).map((line) => ({ ...p, line }))),
 			places: (run ? run.places : places).filter((p) => !hidden([p.lon, p.lat]))
 		};
 	});

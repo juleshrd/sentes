@@ -4,6 +4,7 @@
 	import { capitalize, longDate, monthYear } from '#lib/dates.js';
 	import { num } from '#lib/format.js';
 	import FogMap from '#lib/components/FogMap.svelte';
+	import { GRADES, gradeOf } from '#lib/map/habits.js';
 	import { busiest } from '#lib/map/fog.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import type { Message } from '#lib/i18n/index.js';
@@ -13,6 +14,10 @@
 	const KINDS: Record<PlaceKind, Message> = { summit: 'sommet', pass: 'col', view: 'point de vue', spot: 'curiosité', castle: 'château', park: 'parc' };
 	const REVEAL_MS = 4600;
 	const outing = $derived(data.outing);
+	const habits = $derived(data.habits);
+	const best = $derived(habits?.favourites[0]);
+	/** The favourite path shown on the map. */
+	let picked = $state<number | null>(null);
 	const km = (metres: number) => num(metres / 1000, metres < 100_000 ? 1 : 0);
 	/** On a long list, the rest is one tap away. */
 	let all = $state(false);
@@ -44,9 +49,18 @@
 		};
 		frame = requestAnimationFrame(step);
 	}
+	function pick(i: number) {
+		picked = picked === i ? null : i;
+		cancelAnimationFrame(frame);
+		progress = 1;
+		map?.recentre(picked === null ? view : habits!.favourites[i].lines.flat());
+	}
 	const id = $derived(outing?.id);
+	const mode = $derived(id ?? (habits ? 'habits' : ''));
 	$effect(() => {
-		if (id) reveal(900);
+		picked = null;
+		all = false;
+		if (mode) reveal(mode === 'habits' ? 300 : 900);
 		else progress = 1;
 		return () => cancelAnimationFrame(frame);
 	});
@@ -66,10 +80,10 @@
 <div class="screen">
 	<div class="map">
 		{#if view.length > 1}
-			{#key id}<FogMap bind:this={map} known={data.known} line={outing?.line} fresh={outing?.fresh} {places} {view} {progress} />{/key}
+			{#key id}<FogMap bind:this={map} known={data.known} line={outing?.line} fresh={outing?.fresh} places={habits ? [] : places} trodden={habits?.paths} chosen={picked === null ? null : habits?.favourites[picked]?.lines} {view} {progress} />{/key}
 		{/if}
 		<a class="icon-btn back" href={outing ? '/' : '/seances'} aria-label={t('Retour')} onclick={(e) => { if (fromApp) { e.preventDefault(); history.back(); } }}><Icon name="back" size={20} /></a>
-		{#if view.length > 1}<button type="button" class="icon-btn frame" aria-label={t('Recadrer la carte')} onclick={() => map?.recentre()}><Icon name="frame" size={20} /></button>{/if}
+		{#if view.length > 1}<button type="button" class="icon-btn frame" aria-label={t('Recadrer la carte')} onclick={() => { picked = null; map?.recentre(); }}><Icon name="frame" size={20} /></button>{/if}
 	</div>
 
 	<main>
@@ -79,11 +93,39 @@
 				<h1>{outing.fresh_m ? t('{n} km de chemins nouveaux', { n: km(shown) }) : t('Que des chemins connus')}</h1>
 			</header>
 		{:else}
-			<header>
-				<p class="small muted">{t('Ma carte')}</p>
-				<h1>{view.length ? t('{n} km de chemins découverts', { n: km(data.total_m) }) : t('Ta carte est encore dans la brume')}</h1>
-			</header>
 			{#if view.length}
+				<nav aria-label={t('Ma carte')}>
+					<a href="/carte" aria-current={habits ? undefined : 'page'} data-sveltekit-replacestate>{t('Découverte')}</a>
+					<a href="/carte?vue=habitudes" aria-current={habits ? 'page' : undefined} data-sveltekit-replacestate>{t('Habitudes')}</a>
+				</nav>
+			{/if}
+			{#if !habits}<header>
+				<h1>{view.length ? t('{n} km de chemins découverts', { n: km(data.total_m) }) : t('Ta carte est encore dans la brume')}</h1>
+			</header>{/if}
+			{#if habits}
+				<header>
+					<h1>{best ? t('{n} passages sur ton chemin fétiche', { n: Math.max(1, Math.round(best.passes * progress)) }) : t('Pas encore de chemin fétiche')}</h1>
+					{#if !best}<p class="muted">{t('Il apparaît dès que tu passes trois fois au même endroit.')}</p>{/if}
+				</header>
+				<ul class="grades">
+					{#each GRADES as g, i (g.from)}<li><span class="tread g{i}"></span><span class="strong small">{t(g.label)}</span><span class="small muted">{t(g.range)}</span></li>{/each}
+				</ul>
+				{#if habits.favourites.length}
+					<section>
+						<h2>{t('Tes chemins fétiches')}</h2>
+						<ul>
+							{#each habits.favourites.slice(0, wide || all ? undefined : 3) as f, i (i)}
+								<li><button type="button" aria-pressed={picked === i} onclick={() => pick(i)}>
+									<span class="tread g{gradeOf(f.passes)}"></span>
+									<span class="name">{f.name ?? (f.near ? t('Côté {place}', { place: f.near }) : t('Chemin sans nom'))}<span class="small muted">{num(f.length_m / 1000, 1)} km</span></span>
+									<span class="strong">{t('{n} fois', { n: f.passes })}</span>
+								</button></li>
+							{/each}
+						</ul>
+						{#if !wide && habits.favourites.length > 3}<button type="button" class="more" onclick={() => (all = !all)}>{all ? t('Voir moins') : t('Voir tous les chemins')}</button>{/if}
+					</section>
+				{/if}
+			{:else if view.length}
 				<div class="months">
 					{#each data.months.slice(0, 2) as { month, fresh_m } (month)}<div><span class="strong">+{km(fresh_m)} km</span><span class="small muted">{capitalize(monthYear(`${month}-01`))}</span></div>{/each}
 				</div>
@@ -91,7 +133,7 @@
 				<p class="muted">{t('Elle se découvre à ta première sortie avec GPS.')}</p>
 			{/if}
 		{/if}
-		{#if places.length}
+		{#if places.length && !habits}
 			<section>
 				<h2>{tn(places.length, '{n} lieu trouvé', '{n} lieux trouvés')}</h2>
 				<ul>
@@ -108,11 +150,11 @@
 		{/if}
 		{#if view.length}
 			<div class="actions">
-				<a class="btn share" href="/carte/partage{outing ? `?sortie=${encodeURIComponent(outing.id)}` : ''}"><Icon name="share" size={19} />{t('Partager')}</a>
+				<a class={['btn share', { half: habits }]} href="/carte/partage{outing ? `?sortie=${encodeURIComponent(outing.id)}` : habits ? '?vue=habitudes' : ''}"><Icon name="share" size={19} />{t('Partager')}</a>
 				{#if outing}
 					<a class="btn plain" href="/carte">{t('Toute ma carte')}</a>
-					<button type="button" class="btn plain" onclick={() => reveal()}>{t('Revoir')}</button>
 				{/if}
+				{#if outing || habits}<button type="button" class="btn plain" onclick={() => { if (picked !== null) pick(picked); reveal(); }}>{t('Revoir')}</button>{/if}
 			</div>
 		{/if}
 	</main>
@@ -134,6 +176,19 @@
 	li, li a { min-height: 40px; }
 	li a { flex: 1; min-width: 0; text-decoration: none; }
 	.name { flex: 1; min-width: 0; font-weight: 600; line-height: 1.3; }
+	nav { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 13px; background: var(--soft); }
+	nav a { display: flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 10px; color: var(--muted); font-weight: 560; text-decoration: none; }
+	nav [aria-current] { background: var(--card); color: var(--ink); box-shadow: var(--surface); }
+	li button { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 52px; margin: 0 -10px; padding: 4px 10px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+	li button[aria-pressed='true'] { background: var(--soft); }
+	.name span { display: block; font-weight: 450; }
+	.tread { flex: none; width: 26px; border-radius: 9px; }
+	.g0 { height: 2px; background: light-dark(#7d8896, #8b939e); }
+	.g1 { height: 3px; background: light-dark(#e39a6c, #a65a35); }
+	.g2 { height: 5px; background: light-dark(#ed682f, #ff8a55); }
+	.g3 { height: 8px; background: light-dark(#a8290c, #ffd3a6); }
+	.grades { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 6px; }
+	.grades li { display: grid; grid-template-rows: 14px auto auto; align-items: center; gap: 1px; min-height: 0; border: 0; }
 	.dot { flex: none; width: 11px; height: 11px; margin: 0 1px; border: 3px solid var(--ink); border-radius: 50%; }
 	.dot.fresh { width: 13px; height: 13px; margin: 0; border: 4px solid var(--accent); }
 	.more { min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 550; cursor: pointer; }
@@ -143,6 +198,7 @@
 	.actions { display: flex; flex-wrap: wrap; gap: 8px; }
 	.actions .btn { flex: 1; }
 	.actions .share { flex-basis: 100%; }
+	.actions .half { flex: 2; }
 	@media (hover: hover) { li a:hover .name { color: var(--effort); } }
 	@media (min-width: 860px), (orientation: landscape) and (max-height: 500px) {
 		.screen { flex-direction: row-reverse; }

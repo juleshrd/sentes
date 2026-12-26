@@ -4,8 +4,9 @@
 	import { loadMapLibre } from '#lib/map/engine.js';
 	import { clearing, createMist, INK, pathOf, type Pixel } from '#lib/map/fog.js';
 	import { buildBackdrop } from '#lib/map/style.js';
+	import { grown, TREAD } from '#lib/map/habits.js';
 	import { bounds, projection, slice } from '#lib/route.js';
-	import type { LinePoint, Place } from '#lib/types.js';
+	import type { LinePoint, Place, Trodden } from '#lib/types.js';
 
 	type Coordinates = [number, number][];
 	interface Props {
@@ -15,12 +16,16 @@
 		line?: LinePoint[] | null;
 		fresh?: [number, number][];
 		places?: Place[];
+		/** Draws paths by how often they are taken, instead of what was found. */
+		trodden?: Trodden[] | null;
+		/** The one to bring out. */
+		chosen?: Coordinates[] | null;
 		/** What to show first. */
 		view: Coordinates;
 		/** How much of the outing has been run, from 0 to 1. */
 		progress?: number;
 	}
-	let { known, line = null, fresh = [], places = [], view, progress = 1 }: Props = $props();
+	let { known, line = null, fresh = [], places = [], trodden = null, chosen = null, view, progress = 1 }: Props = $props();
 
 	let box: HTMLDivElement, canvas: HTMLCanvasElement;
 	let map = $state.raw<Map>();
@@ -32,8 +37,8 @@
 	const PADDING = $derived(size[0] > 600 ? 80 : 40);
 	const flat = (points: Coordinates) => points.map(([x, y]): LinePoint => [x, y, 0]);
 
-	export function recentre() {
-		map?.fitBounds(bounds(view), { padding: PADDING, bearing: 0, pitch: 0, maxZoom: 16 });
+	export function recentre(points = view) {
+		map?.fitBounds(bounds(points), { padding: PADDING, bearing: 0, pitch: 0, maxZoom: 16 });
 	}
 
 	/** Until the map is there, or without a network, the paths are drawn on their own. */
@@ -76,6 +81,19 @@
 		mist(ctx, width, height, dark, run ? [old, run] : [old], clearing(metres));
 		ctx.lineCap = ctx.lineJoin = 'round';
 		const stroke = (path: Path2D, colour: string, wide: number, opacity = 1) => { ctx.globalAlpha = opacity; ctx.strokeStyle = colour; ctx.lineWidth = wide; ctx.stroke(path); };
+		if (trodden) {
+			const colours = TREAD[dark ? 'dark' : 'light'];
+			grown(trodden, progress).forEach((lines, i) => {
+				const path = pathOf(lines.map((l) => l.map(place)));
+				if (i > 1) stroke(path, c.casing, TREAD.width[i] + 3, chosen ? 0.3 : 0.8);
+				stroke(path, colours[i], TREAD.width[i], chosen ? 0.35 : 1);
+			});
+			if (!chosen) return;
+			const path = pathOf(chosen.map((l) => l.map(place)));
+			stroke(path, c.casing, 13);
+			stroke(path, colours[3], 8);
+			return;
+		}
 		stroke(old, c.path, 1.8, line ? 0.42 : 0.7);
 		if (!line || !run) return;
 		stroke(run, c.path, 1.8, 0.42);

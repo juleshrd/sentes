@@ -3,7 +3,7 @@ import { error } from '@sveltejs/kit';
 import { mapUpTo } from '#lib/server/explored.js';
 
 export const load = ({ url }) => {
-	const map = mapUpTo(url.searchParams.get('sortie'));
+	const map = mapUpTo(url.searchParams.get('sortie'), url.searchParams.get('vue') === 'habitudes');
 	if (!map) error(404, t('Cette activité n’existe pas.'));
 	return map;
 };

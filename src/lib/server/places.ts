@@ -1,9 +1,9 @@
 /**
- * Names of the summits, viewpoints and parks near the runner's paths, from the map shown on screen.
+ * Names of the summits, viewpoints, parks and streets near the runner's paths, from the map shown on screen.
  * OpenFreeMap only sees which squares of the map are asked for, about 1.6 km wide, never a route.
  */
 import * as z from 'zod';
-import type { LinePoint, Place, PlaceKind } from '../types.js';
+import type { Place, PlaceKind } from '../types.js';
 import { all, upsert } from './db.js';
 
 const SOURCE = 'https://tiles.openfreemap.org/planet';
@@ -29,27 +29,36 @@ export function tilesOf(points: Iterable<readonly [number, number, ...unknown[]]
 
 export const knownPlaces = () => all<{ places: string }>('select places from place_tile order by tile').flatMap((r) => JSON.parse(r.places) as Place[]);
 
-let looking = false, retryAt = 0;
+/** Streets and trails with their names, in these squares. */
+export const knownWays = (tiles: Set<string>) => all<{ ways: string }>(
+	'select ways from way_tile where tile in (select value from json_each(?))', JSON.stringify([...tiles])
+).flatMap((r) => JSON.parse(r.ways) as Way[]);
+
+type Lines = (readonly [number, number, ...unknown[]])[][];
 /** Fetches the names still missing, in the background. Without a network, the map does without. */
-export async function findPlaces(lines: LinePoint[][] | [number, number][][]) {
-	if (looking || Date.now() < retryAt) return;
-	const known = new Set(all<{ tile: string }>('select tile from place_tile').map((r) => r.tile));
-	const missing = [...tilesOf((lines as [number, number][][]).flat())].filter((tile) => !known.has(tile)).slice(0, BATCH);
+export const findPlaces = (lines: Lines) => fetchTiles('place_tile', 'places', lines, readPlaces);
+export const findWays = (lines: Lines) => fetchTiles('way_tile', 'ways', lines, readWays);
+
+const looking = new Set<string>();
+let retryAt = 0;
+async function fetchTiles(table: 'place_tile' | 'way_tile', column: 'places' | 'ways', lines: Lines, read: (tile: Uint8Array, x: number, y: number) => unknown[]) {
+	if (looking.has(table) || Date.now() < retryAt) return;
+	const known = new Set(all<{ tile: string }>(`select tile from ${table}`).map((r) => r.tile));
+	const missing = [...tilesOf(lines.flat())].filter((tile) => !known.has(tile)).slice(0, BATCH);
 	if (!missing.length) return;
-	looking = true;
+	looking.add(table);
 	try {
 		const { tiles: [address] } = z.object({ tiles: z.array(z.url({ protocol: /^https$/ })).min(1) }).parse(await (await ask(SOURCE)).json());
 		for (const tile of missing) {
 			const [x, y] = tile.split('/');
 			const response = await ask(address.replace('{z}', String(ZOOM)).replace('{x}', x).replace('{y}', y));
-			const places = readPlaces(new Uint8Array(await response.arrayBuffer()), Number(x), Number(y));
-			upsert('place_tile', 'tile', { tile, places: JSON.stringify(places) });
+			upsert(table, 'tile', { tile, [column]: JSON.stringify(read(new Uint8Array(await response.arrayBuffer()), Number(x), Number(y))) });
 		}
 	} catch (error) {
 		retryAt = Date.now() + RETRY_MS;
 		console.warn('[places]', error instanceof Error ? error.message : error);
 	} finally {
-		looking = false;
+		looking.delete(table);
 	}
 }
 
@@ -69,42 +78,70 @@ function kindOf(layer: string, p: Record<string, Value>): PlaceKind | null {
 	return p.subclass === 'park' ? 'park' : null;
 }
 
-/** Reads the named points of a vector tile: the only part of the format needed here. */
-export function readPlaces(tile: Uint8Array, x: number, y: number): Place[] {
-	const places: Place[] = [];
+/** The features of some layers of a vector tile: the only part of the format needed here. */
+function* features(tile: Uint8Array, wanted: string[]) {
 	for (const [field, layer] of fields(tile)) {
 		if (field !== 3 || typeof layer === 'number') continue;
 		let name = '', extent = 4096;
-		const keys: string[] = [], values: Value[] = [], features: Uint8Array[] = [];
+		const keys: string[] = [], values: Value[] = [], found: Uint8Array[] = [];
 		for (const [f, v] of fields(layer)) {
 			if (typeof v === 'number') { if (f === 5) extent = v; }
 			else if (f === 1) name = decode(v);
-			else if (f === 2) features.push(v);
+			else if (f === 2) found.push(v);
 			else if (f === 3) keys.push(decode(v));
 			else if (f === 4) values.push(valueOf(v));
 		}
-		if (name !== 'mountain_peak' && name !== 'poi') continue;
-		for (const feature of features) {
+		if (!wanted.includes(name)) continue;
+		for (const feature of found) {
 			let type = 0, tags: number[] = [], geometry: number[] = [];
 			for (const [f, v] of fields(feature)) {
 				if (typeof v === 'number') { if (f === 3) type = v; }
 				else if (f === 2) tags = varints(v);
 				else if (f === 4) geometry = varints(v);
 			}
-			if (type !== 1 || geometry.length < 3) continue;
 			const p: Record<string, Value> = {};
 			for (let i = 0; i + 1 < tags.length; i += 2) p[keys[tags[i]]] = values[tags[i + 1]];
-			const kind = kindOf(name, p);
-			if (!kind || typeof p.name !== 'string' || !p.name.trim()) continue;
-			const across = x + signed(geometry[1]) / extent, down = y + signed(geometry[2]) / extent;
-			places.push({
-				name: p.name.trim(), kind, lon: Number(((across / SIDE) * 360 - 180).toFixed(5)),
-				lat: Number(((Math.atan(Math.sinh(Math.PI * (1 - (2 * down) / SIDE))) * 180) / Math.PI).toFixed(5)),
-				ele: typeof p.ele === 'number' ? Math.round(p.ele) : null
-			});
+			yield { layer: name, type, geometry, extent, p };
 		}
 	}
+}
+
+const position = (across: number, down: number): [number, number] => [
+	Number(((across / SIDE) * 360 - 180).toFixed(5)),
+	Number(((Math.atan(Math.sinh(Math.PI * (1 - (2 * down) / SIDE))) * 180) / Math.PI).toFixed(5))
+];
+
+export function readPlaces(tile: Uint8Array, x: number, y: number): Place[] {
+	const places: Place[] = [];
+	for (const { layer, type, geometry, extent, p } of features(tile, ['mountain_peak', 'poi'])) {
+		if (type !== 1 || geometry.length < 3) continue;
+		const kind = kindOf(layer, p);
+		if (!kind || typeof p.name !== 'string' || !p.name.trim()) continue;
+		const [lon, lat] = position(x + signed(geometry[1]) / extent, y + signed(geometry[2]) / extent);
+		places.push({ name: p.name.trim(), kind, lon, lat, ele: typeof p.ele === 'number' ? Math.round(p.ele) : null });
+	}
 	return places;
+}
+
+export interface Way { name: string; line: [number, number][] }
+export function readWays(tile: Uint8Array, x: number, y: number): Way[] {
+	const ways: Way[] = [];
+	for (const { type, geometry, extent, p } of features(tile, ['transportation_name'])) {
+		if (type !== 2 || typeof p.name !== 'string' || !p.name.trim()) continue;
+		let across = 0, down = 0;
+		// Each number says what to do next, and how many times: 1 starts a line, 2 goes on with it.
+		for (let i = 0; i < geometry.length; ) {
+			const command = geometry[i] & 7, times = geometry[i++] >> 3;
+			if (command !== 1 && command !== 2) break;
+			for (let n = 0; n < times; n++, i += 2) {
+				across += signed(geometry[i]);
+				down += signed(geometry[i + 1]);
+				if (command === 1) ways.push({ name: p.name.trim(), line: [] });
+				ways.at(-1)!.line.push(position(x + across / extent, y + down / extent));
+			}
+		}
+	}
+	return ways.filter((w) => w.line.length > 1);
 }
 
 // Protocol Buffers, as vector tiles use them.

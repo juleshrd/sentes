@@ -172,6 +172,10 @@ const MIGRATIONS = [
 	) strict;
 	create index past_activity_date on past_activity (date);
 	delete from setting where key in ('past_day', 'past_tries');
+	`,
+	// Named streets and trails, in the squares around the runner's favourite paths only.
+	`
+	create table way_tile (tile text primary key, ways text not null) strict;
 	`
 ];
 

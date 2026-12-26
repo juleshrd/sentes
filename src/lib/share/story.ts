@@ -5,7 +5,8 @@ import { buildBackdrop, groundColour } from '../map/style.js';
 import { levelsInView, SKILL_LABELS, type Skill } from '../rewards.js';
 import { mercatorY } from '../route.js';
 import { clearing, createMist, INK, pathOf } from '../map/fog.js';
-import type { SessionType, Track } from '../types.js';
+import { grown, TREAD } from '../map/habits.js';
+import type { SessionType, Track, Trodden } from '../types.js';
 import type { Figure } from './figures.js';
 import { frame } from './privacy.js';
 
@@ -26,7 +27,7 @@ export interface Story {
 	/** The parts of the route to show. */
 	route: Line[];
 	/** The map that uncovers itself: paths known before, and those this outing was the first to follow. */
-	explored: { known: Line[]; fresh: Line[]; places: { name: string; lon: number; lat: number }[] } | null;
+	explored: { known: Line[]; fresh: Line[]; /** Drawn by how often they are taken, instead. */ trodden: Trodden[] | null; places: { name: string; lon: number; lat: number }[] } | null;
 	/** Mark the start and the finish. */
 	ends: boolean;
 	/** The recorded elevations, when there are some. */
@@ -147,7 +148,7 @@ const placed = (view: View) => (p: Line[number]): [number, number] => [view.cx +
 
 /** Mist over the map, open along the paths, with the new ones and the places found. */
 function drawExplored(ctx: Ctx, story: Story, view: View, bottom: number, dark: boolean) {
-	const { known, fresh, places } = story.explored!;
+	const { known, fresh, places, trodden } = story.explored!;
 	const c = INK[dark ? 'dark' : 'light'], xy = placed(view);
 	const lines = (list: Line[]) => pathOf(list.map((line) => line.map(xy)));
 	const old = lines([...known, ...story.route]), added = lines(fresh);
@@ -159,6 +160,13 @@ function drawExplored(ctx: Ctx, story: Story, view: View, bottom: number, dark: 
 	ctx.drawImage(mist, 0, 0);
 	ctx.lineJoin = ctx.lineCap = 'round';
 	const stroke = (path: Path2D, colour: string, size: number) => { ctx.strokeStyle = colour; ctx.lineWidth = size; ctx.stroke(path); };
+	if (trodden) {
+		grown(trodden, 1).forEach((list, i) => {
+			if (i > 1) stroke(lines(list), c.casing, TREAD.width[i] * 3 + 7);
+			stroke(lines(list), TREAD[dark ? 'dark' : 'light'][i], TREAD.width[i] * 3);
+		});
+		return;
+	}
 	ctx.globalAlpha = fresh.length ? 0.45 : 0.75;
 	stroke(old, c.path, 5);
 	ctx.globalAlpha = 1;
@@ -199,7 +207,16 @@ function drawRoute(ctx: Ctx, story: Story, view: View, width: number, colour: st
 	const stroke = (style: string, size: number) => { ctx.strokeStyle = style; ctx.lineWidth = size; ctx.stroke(path); };
 	if (story.explored) {
 		// Known paths stay thin, for the new ones to stand out.
-		const { fresh } = story.explored;
+		const { fresh, trodden } = story.explored;
+		if (trodden) {
+			return grown(trodden, 1).forEach((lines, i) => {
+				ctx.globalAlpha = [0.45, 0.65, 0.85, 1][i];
+				ctx.strokeStyle = colour;
+				ctx.lineWidth = width * [0.25, 0.42, 0.7, 1.15][i];
+				ctx.stroke(pathOf(lines.map((line) => line.map(xy))));
+				ctx.globalAlpha = 1;
+			});
+		}
 		ctx.globalAlpha = fresh.length ? 0.6 : 1;
 		stroke(colour, width * 0.42);
 		ctx.globalAlpha = 1;

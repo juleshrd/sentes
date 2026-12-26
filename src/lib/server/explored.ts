@@ -5,6 +5,7 @@
 import { mercatorY, pointAt, simplify, slice, projection } from '../route.js';
 import type { Discovery, ExploredMap, LinePoint, Place } from '../types.js';
 import { all, get } from './db.js';
+import { habits } from './habits.js';
 import { viewSessions } from './overview.js';
 import { findPlaces, knownPlaces } from './places.js';
 
@@ -18,16 +19,16 @@ const LOOP_M = 200;
 const PLACE_M = 150;
 /** Side of a cell of the index, in metres at the equator. */
 const CELL = 60;
-const DEGREE_M = 111_195;
+export const DEGREE_M = 111_195;
 
-interface Kept { x: number; y: number; outing: number; at: number }
-interface Piece { outing: number; line: [number, number][] }
-interface Explored { discoveries: Discovery[]; pieces: Piece[]; total_m: number }
+export interface Kept { x: number; y: number; stretch: number; outing: number; at: number; passes: number; last: number }
+interface Piece { outing: number; line: [number, number][]; /** The same path every ten metres, with how many outings took it. */ trail: Kept[] }
+export interface Explored { discoveries: Discovery[]; pieces: Piece[]; total_m: number }
 
 /** Points by cell, to find the ones around a place without going through all of them. */
-class Index {
-	private cells = new Map<string, Kept[]>();
-	add(point: Kept) {
+export class Index<T extends { x: number; y: number } = Kept> {
+	private cells = new Map<string, T[]>();
+	add(point: T) {
 		const key = `${Math.floor(point.x / CELL)},${Math.floor(point.y / CELL)}`;
 		const cell = this.cells.get(key);
 		if (cell) cell.push(point);
@@ -52,25 +53,29 @@ export function exploreRoutes(routes: { id: string; date: string; line: LinePoin
 	const discoveries = routes.map(({ id, date, line }, outing): Discovery => {
 		const end = line.at(-1)![2];
 		const fresh: [number, number][] = [];
-		let from: number | null = null;
+		let from: number | null = null, trail: Kept[] = [];
 		const close = (to: number) => {
 			if (from === null) return;
 			if (to - from >= SHORTEST_M) fresh.push([from, to]);
 			// Drawn a little longer, to meet the path it leaves.
-			if (to - from >= SAME_PATH_M) pieces.push({ outing, line: simplify(slice(line, Math.max(0, from - STEP_M), Math.min(end, to + STEP_M)), 4) });
+			if (to - from >= SAME_PATH_M) pieces.push({ outing, line: simplify(slice(line, Math.max(0, from - STEP_M), Math.min(end, to + STEP_M)), 4), trail });
 			from = null;
+			trail = [];
 		};
 		for (let at = 0; at <= end; at += STEP_M) {
 			const { x, y, stretch } = flat(pointAt(line, at));
 			let known = false;
 			for (const p of index.around(x, y, SAME_PATH_M * stretch)) {
-				known = p.outing !== outing || at - p.at > LOOP_M;
-				if (known) break;
+				known ||= p.outing !== outing || at - p.at > LOOP_M;
+				// Once per outing: laps of a stadium are one visit.
+				if (p.last !== outing) { p.last = outing; p.passes++; }
 			}
 			if (known) { close(at); continue; }
 			from ??= at;
 			// Only new ground: otherwise a path would widen with each outing, up to the next street.
-			index.add({ x, y, outing, at });
+			const point = { x, y, stretch, outing, at, passes: 1, last: outing };
+			index.add(point);
+			trail.push(point);
 		}
 		close(end);
 		return { id, date, fresh, fresh_m: fresh.reduce((sum, [a, b]) => sum + b - a, 0), places: [] };
@@ -143,7 +148,7 @@ export function mapSummary() {
 }
 
 /** The whole map, or as it stood when an outing ended, with what that one added. */
-export function mapUpTo(activityId: string | null): ExploredMap | null {
+export function mapUpTo(activityId: string | null, withHabits = false): ExploredMap | null {
 	nameNewPaths();
 	const { discoveries, pieces } = explored();
 	const last = activityId === null ? discoveries.length : discoveries.findIndex((d) => d.id === activityId);
@@ -159,7 +164,8 @@ export function mapUpTo(activityId: string | null): ExploredMap | null {
 		total_m: until.reduce((sum, d) => sum + d.fresh_m, 0),
 		places: until.flatMap((d) => d.places.map((p) => ({ ...p, outing: d.id }))).reverse(),
 		months: [...Map.groupBy(until, (d) => d.date.slice(0, 7))].map(([month, list]) => ({ month, fresh_m: list.reduce((sum, d) => sum + d.fresh_m, 0) })).reverse(),
-		outing: now && row ? { ...now, title: session?.title ?? row.name, line: JSON.parse(row.line) as LinePoint[] } : null
+		outing: now && row ? { ...now, title: session?.title ?? row.name, line: JSON.parse(row.line) as LinePoint[] } : null,
+		habits: withHabits && !now ? habits(explored()) : null
 	};
 }
 

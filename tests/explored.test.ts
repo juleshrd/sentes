@@ -1,7 +1,8 @@
 import { beforeEach, expect, it } from 'vitest';
 import { resetForTests } from '#lib/server/db.js';
 import { discoveryOf, explored, exploreRoutes, forgetExplored, mapSummary } from '#lib/server/explored.js';
-import { readPlaces, tilesOf } from '#lib/server/places.js';
+import { readHabits } from '#lib/server/habits.js';
+import { readPlaces, readWays, tilesOf } from '#lib/server/places.js';
 import { saveRoute } from '#lib/server/routes.js';
 import type { LinePoint, Place } from '#lib/types.js';
 import { activity } from './helpers.js';
@@ -44,6 +45,21 @@ it('gives a place to the first outing that passes by, once', () => {
 	expect(discoveries.map((d) => d.places.map((p) => p.name))).toEqual([['Near'], ['Later']]);
 });
 
+it('tells the paths taken often from those only crossed', () => {
+	const usual = () => route([0, 0], [2000, 0]);
+	const { paths, favourites } = readHabits(exploreRoutes([
+		...Array.from({ length: 6 }, (_, i) => outing(`usual ${i}`, usual())),
+		outing('crossing', route([1000, -1000], [1000, 1000])),
+		// Laps are one visit.
+		outing('laps', route([0, 0], [500, 0], [0, 0], [500, 0], [0, 0]))
+	], []));
+	expect(favourites).toHaveLength(1);
+	expect(favourites[0].passes).toBe(7);
+	expect(favourites[0].points.length * 10).toBeCloseTo(2000, -2);
+	expect(paths.filter((p) => p.passes === 1).reduce((sum, p) => sum + p.length_m, 0)).toBeGreaterThan(1800);
+	expect(paths.filter((p) => p.passes >= 5).reduce((sum, p) => sum + p.length_m, 0)).toBeGreaterThan(1900);
+});
+
 const samples = (line: LinePoint[]) => Array.from({ length: 60 }, (_, i) => {
 	const at = i / 59, [a, b] = [line[0], line[1]];
 	return { time: i * 10, distance: at * b[2], altitude: 100, hr: 130, lon: a[0] + (b[0] - a[0]) * at, lat: a[1] + (b[1] - a[1]) * at };
@@ -75,9 +91,9 @@ it('shows an outing on Today only when it found something, and leaves bikes out'
 const bytes = (...parts: (number | number[])[]) => parts.flat();
 const block = (field: number, content: number[]) => bytes(field * 8 + 2, content.length, content);
 const str = (field: number, text: string) => block(field, [...new TextEncoder().encode(text)]);
-function tile(layer: string, props: Record<string, string | number>, type = 1) {
+function tile(layer: string, props: Record<string, string | number>, type = 1, geometry = [9, 128, 32, 128, 32]) {
 	const keys = Object.keys(props);
-	const feature = bytes(block(2, keys.flatMap((_, i) => [i, i])), 3 * 8, type, block(4, [9, 128, 32, 128, 32]));
+	const feature = bytes(block(2, keys.flatMap((_, i) => [i, i])), 3 * 8, type, block(4, geometry));
 	return new Uint8Array(block(3, bytes(str(1, layer), block(2, feature), keys.flatMap((k) => str(3, k)),
 		Object.values(props).flatMap((v) => block(4, typeof v === 'string' ? str(1, v) : [4 * 8, v])), 5 * 8, 128, 32)));
 }
@@ -89,4 +105,13 @@ it('reads the names in a square of the map', () => {
 	expect(readPlaces(tile('poi', { name: 'Café', class: 'cafe', subclass: 'cafe' }), x, y)).toEqual([]);
 	expect(readPlaces(tile('mountain_peak', { name: 'Arête', class: 'peak' }, 2), x, y)).toEqual([]);
 	expect(() => readPlaces(tile('poi', { name: 'Parc' }).slice(0, -3), x, y)).toThrow();
+});
+it('reads the streets in a square of the map', () => {
+	// Starts at 10,10, goes 5 right then 5 down; then a second line.
+	const lines = [9, 20, 20, 18, 10, 0, 0, 10, 9, 2, 2, 10, 4, 4];
+	const ways = readWays(tile('transportation_name', { name: 'Quai Gris', class: 'minor' }, 2, lines), 8000, 5000);
+	expect(ways.map((w) => [w.name, w.line.length])).toEqual([['Quai Gris', 3], ['Quai Gris', 2]]);
+	expect(ways[0].line[1][0]).toBeGreaterThan(ways[0].line[0][0]);
+	expect(ways[0].line[2][1]).toBeLessThan(ways[0].line[1][1]);
+	expect(readWays(tile('transportation', { name: 'Quai Gris' }, 2, lines), 8000, 5000)).toEqual([]);
 });
