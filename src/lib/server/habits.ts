@@ -2,7 +2,7 @@
 import { gradeOf, stepsFor } from '../map/habits.js';
 import { mercatorY, simplify } from '../route.js';
 import type { Habits } from '../types.js';
-import { DEGREE_M, Index, type Explored, type Kept } from './explored.js';
+import { DEGREE_M, Index, type Explored, type Kept, type PointStore } from './explored.js';
 import { findWays, knownPlaces, knownWays, placesVersion, tilesOf, type Way } from './places.js';
 
 const STEP_M = 10;
@@ -23,11 +23,20 @@ const lonLat = ({ x, y }: Kept): [number, number] => [
 	Number((x / DEGREE_M).toFixed(5)), Number(((360 / Math.PI) * Math.atan(Math.exp((y / DEGREE_M) * (Math.PI / 180))) - 90).toFixed(5))
 ];
 
-function evenOut(trail: Kept[]): Point[] {
-	return trail.map((p, i) => {
-		const near = trail.slice(Math.max(0, i - AROUND), i + AROUND + 1).map((q) => q.passes).sort((a, b) => a - b);
-		return { ...p, evened: near[Math.floor(near.length / 2)] };
-	});
+function evenOut(store: PointStore, trail: { start: number; count: number }): Point[] {
+	const points: Point[] = [];
+	for (let i = 0; i < trail.count; i++) {
+		const index = trail.start + i;
+		const near: number[] = [];
+		for (let j = Math.max(0, i - AROUND); j <= Math.min(trail.count - 1, i + AROUND); j++) near.push(store.passes[trail.start + j]);
+		near.sort((a, b) => a - b);
+		points.push({
+			x: store.x[index], y: store.y[index], stretch: store.stretch(index),
+			outing: store.outing[index], at: store.at[index], passes: store.passes[index], last: store.last[index],
+			evened: near[Math.floor(near.length / 2)]
+		});
+	}
+	return points;
 }
 
 /** Metres from a point to a line, on the flat map. */
@@ -61,8 +70,8 @@ function nameOf(points: Point[], ways: Way[]): string | null {
 	return count >= Math.max(2, asked.length * 0.15) ? name : null;
 }
 
-export function readHabits({ pieces }: Explored) {
-	const trails = pieces.map((p) => evenOut(p.trail));
+export function readHabits({ pieces, store }: Explored) {
+	const trails = pieces.map((p) => evenOut(store, p.trail));
 	const steps = stepsFor(trails.flat().map((p) => p.evened));
 	const paths = trails.flatMap((trail) => {
 		const parts: { grade: number; points: Point[] }[] = [];
