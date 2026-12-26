@@ -1,7 +1,7 @@
 /** Keeps the app's files, and the last version of each page seen, for when there is no network. */
 import { version } from '$app/env';
 import { immutable, assets } from '$app/manifest';
-import { isProtectedPage, markSaved, pagesToDrop, savedCopy, staleMapPaths, type PageCache } from '#lib/service-worker.js';
+import { changed, earlyAnswer, isDataOf, isProtectedPage, orSavedCopy, pagesToDrop, staleMapPaths } from '#lib/service-worker.js';
 
 const sw = globalThis.self as unknown as ServiceWorkerGlobalScope;
 const FILES = `files-${version}`;
@@ -20,14 +20,15 @@ const mapFiles = new Set(paths.filter((p) => /maplibre/.test(p)));
 const PRIVATE = /^\/(connexion|accueil|oauth|mcp|skills|sante|reglages|\.well-known)(\/|$)|\/gpx$/;
 /** Fetched on installation, so that the main screens open without a network even if never visited. */
 const SHELL = ['/', '/plan', '/forme', '/course'];
-/** A race sheet is read in the middle of nowhere: a weak network must not hold it back. */
+/** Race sheets, read in the middle of nowhere. */
 const SHEET = /^\/course\/\d+$/;
-/** How long a page waits for the network before opening its saved copy, if it has one. */
+/** How long a weak network may hold back a page that has a saved copy. */
 const PAGE_WAIT_MS = 2500;
+/** Once it has, the next pages are not held back as long, until an answer comes. */
+const STALLED_WAIT_MS = 500, STALLED_FOR_MS = 15_000;
+let stalledAt = 0;
 /** Beyond the tabs and the race sheets, only the last pages seen are kept. */
 const MAX_PAGES = 50;
-/** The saved pages, as `savedCopy` sees them. */
-const pagesCache: PageCache = { match: (request) => caches.match(request, { cacheName: PAGES }) };
 
 sw.addEventListener('install', (event) => {
 	event.waitUntil(
@@ -60,15 +61,21 @@ sw.addEventListener('fetch', (event) => {
 		if (/maplibre/.test(url.pathname)) return event.respondWith(map(event.request));
 		return event.respondWith(caches.match(event.request).then((saved) => saved ?? page(event.request)));
 	}
-	const fresh = page(event.request, event.preloadResponse);
-	// The late answer is still saved for next time, whatever the runner sees now.
-	event.waitUntil(fresh.catch(() => {}));
-	// Today keeps its own launch rule: the copy opens at once, its content hidden until fresh.
-	if (event.request.mode === 'navigate' && url.pathname === '/') {
-		return event.respondWith(launch().then((saved) => saved ?? fresh));
-	}
-	// Every other page and data request: after a short wait, the saved copy opens if there is one.
-	return event.respondWith(savedCopy(event.request, fresh, pagesCache, PAGE_WAIT_MS));
+	// Asked for at launch, for this very request.
+	const early = isDataOf(url.href, '/') ? launchData.take(event.clientId) : undefined;
+	const fresh = early ? early.then((response) => (response ? save(event.request, response) : page(event.request))) : page(event.request, event.preloadResponse);
+	const patience = Date.now() - stalledAt < STALLED_FOR_MS ? STALLED_WAIT_MS : PAGE_WAIT_MS;
+	const stalled = setTimeout(() => (stalledAt = Date.now()), PAGE_WAIT_MS);
+	const answer = () => orSavedCopy(event.request, fresh, saved, patience, async (page, date) => (await sw.clients.get(event.clientId))?.postMessage({ page, date }));
+	// A late answer is still kept for next time.
+	event.waitUntil(fresh.then(() => (stalledAt = 0)).catch(() => {}).finally(() => clearTimeout(stalled)));
+	if (event.request.mode !== 'navigate' || url.pathname !== '/') return event.respondWith(answer());
+	event.respondWith(launch().then((saved) => {
+		if (!saved) return answer();
+		// Today's data is asked for while the saved screen opens, not once its scripts have run.
+		launchData.keep(event.resultingClientId, fetch('/__data.json').then((response) => (response.ok ? response : null)).catch(() => null));
+		return saved;
+	}));
 });
 
 /** Safari shows the message by itself and never calls this, except in versions from before it could. */
@@ -130,6 +137,9 @@ async function trimPages() {
 /** A saved page that led straight back here did not work out: the next one comes from the network. */
 const RETRY_MS = 10_000;
 let launchedAt = 0;
+/** Beyond this, the data asked for at launch is too old for the page that comes for it. */
+const LAUNCH_DATA_MS = 15_000;
+const launchData = earlyAnswer<Promise<Response | null>>(LAUNCH_DATA_MS);
 
 /**
  * The app opens on its last Today screen, without waiting for the network. The page keeps the
@@ -137,15 +147,10 @@ let launchedAt = 0;
  */
 async function launch(): Promise<Response | undefined> {
 	if (Date.now() - launchedAt < RETRY_MS) return;
-	const saved = await caches.match('/', { cacheName: PAGES });
-	if (!saved) return;
-	const html = await saved.text();
-	if (!isOurs(html)) return;
+	const copy = await saved('/');
+	if (!copy || !isOurs(await copy.clone().text())) return;
 	launchedAt = Date.now();
-	const headers = new Headers(saved.headers);
-	headers.delete('content-encoding');
-	headers.delete('content-length');
-	return new Response(markSaved(html), { headers });
+	return changed(copy, '<html data-saved ');
 }
 
 const filesOf = (html: string) => html.match(/\/_app\/immutable\/[\w./-]+/g) ?? [];
@@ -197,15 +202,14 @@ async function keep(request: Request | string, response: Response) {
 	void trimPages().catch(() => {});
 }
 
-/** Pages: network-first with cache fallback, so fresh data wins when online. */
+const saved = (address: string) => caches.match(address, { cacheName: PAGES });
+
+/** From the network, and kept for when there is none. */
 async function page(request: Request, preloaded?: Promise<Response | undefined>): Promise<Response> {
-	try {
-		const response = (await preloaded) ?? (await fetch(request));
-		await keep(request, response);
-		return response;
-	} catch (error) {
-		const saved = await caches.match(request, { cacheName: PAGES });
-		if (saved) return saved;
-		throw error;
-	}
+	return save(request, (await preloaded) ?? (await fetch(request)));
+}
+
+async function save(request: Request, response: Response): Promise<Response> {
+	await keep(request, response);
+	return response;
 }

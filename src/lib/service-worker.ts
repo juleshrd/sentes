@@ -1,7 +1,7 @@
 /** Decides what the offline caches keep and drop; the service worker applies it to the Cache API. */
 
 /** A page and the data the app asks for to open it from another one count as the same: the router's own parameters are left out. */
-function pageOf(address: string): string {
+export function pageOf(address: string): string {
 	const url = new URL(address);
 	for (const name of [...url.searchParams.keys()]) if (name.startsWith('x-sveltekit-')) url.searchParams.delete(name);
 	return (url.pathname.replace(/\/__data\.json$/, '') || '/') + url.search;
@@ -27,30 +27,66 @@ export function staleMapPaths(cached: string[], current: ReadonlySet<string>): s
 	return cached.filter((path) => !current.has(path));
 }
 
-/** Marks a saved HTML page so the runner can tell it did not come fresh from the network. */
-export function markSaved(html: string): string {
-	return html.replace('<html ', '<html data-saved ');
+/** Whether a full address asks for the data of a page, router parameters left out. */
+export function isDataOf(address: string, page: string): boolean {
+	return new URL(address).pathname.endsWith('/__data.json') && pageOf(address) === page;
 }
 
-/** The saved pages cache, as the Cache API exposes it to the service worker. */
-export type PageCache = {
-	match: (request: RequestInfo | URL) => Promise<Response | undefined>;
-};
+/**
+ * An answer asked for ahead of the page that will need it. It goes to that page only, once, and not after `maxAge`:
+ * any later request must get new data.
+ */
+export function earlyAnswer<T>(maxAge: number) {
+	let kept: { client: string; at: number; answer: T } | null = null;
+	return {
+		/** `client` is empty in browsers that do not say which page a navigation opens. */
+		keep(client: string, answer: T, now = Date.now()) {
+			kept = { client, at: now, answer };
+		},
+		take(client: string, now = Date.now()): T | undefined {
+			if (!kept || (kept.client && kept.client !== client)) return;
+			const { at, answer } = kept;
+			kept = null;
+			return now - at < maxAge ? answer : undefined;
+		}
+	};
+}
+
+const wait = (ms: number) => new Promise<undefined>((resolve) => setTimeout(resolve, ms));
 
 /**
- * The saved copy when the network takes too long; the network answer when it comes first.
- * A page with no saved copy keeps waiting for the network, as before. HTML copies are marked
- * so an old screen never passes for a fresh one. The late answer is saved by the caller.
+ * The network answer, or the saved copy once it fails or takes too long. A copy never passes for a fresh screen:
+ * a whole page carries the date it was saved in `data-copy`, and `tell` gives that of the data asked for inside
+ * the app, or no date when it is new. A page never saved keeps waiting for the network.
  */
-export async function savedCopy(request: RequestInfo, fresh: Promise<Response>, pages: PageCache, waitMs: number): Promise<Response> {
-	const slow = new Promise<undefined>((resolve) => setTimeout(resolve, waitMs));
-	const result = await Promise.race([fresh, slow]);
-	if (result) return result;
-	const copy = await pages.match(request);
-	if (!copy) return fresh;
-	if (!copy.headers.get('content-type')?.includes('text/html')) return copy;
-	const headers = new Headers(copy.headers);
+export async function orSavedCopy(
+	request: Pick<Request, 'url' | 'referrer'>, fresh: Promise<Response>, saved: (address: string) => Promise<Response | undefined>, waitMs: number, tell: (page: string, date?: string) => unknown
+): Promise<Response> {
+	const page = pageOf(request.url), forData = new URL(request.url).pathname.endsWith('/__data.json');
+	let answer = await Promise.race([fresh.catch(() => null), wait(waitMs)]);
+	if (answer === undefined && forData) {
+		// The screen already shown is worth as much as its copy: a refresh waits. Unsure, Today is never given old data.
+		if (request.referrer ? pageOf(request.referrer) === page : page === '/') answer = await fresh.catch(() => null);
+		// Today has its own rule for old content, in its launch screen: going there opens it.
+		else if (page === '/') return Response.error();
+	}
+	if (answer) {
+		if (forData) void tell(page);
+		return answer;
+	}
+	const copy = await saved(request.url);
+	// Without its data, the app falls back on loading the whole page, which may have a copy.
+	if (!copy) return answer === undefined && forData && (await saved(new URL(page, request.url).href)) ? Response.error() : fresh;
+	const date = copy.headers.get('date') ?? '';
+	if (copy.headers.get('content-type')?.includes('text/html')) return changed(copy, `<html data-copy="${date}" `);
+	if (forData) await tell(page, date);
+	return copy;
+}
+
+/** A saved page with something more on its first tag. */
+export async function changed(page: Response, tag: string): Promise<Response> {
+	const headers = new Headers(page.headers);
 	headers.delete('content-encoding');
 	headers.delete('content-length');
-	return new Response(markSaved(await copy.text()), { headers });
+	return new Response((await page.text()).replace('<html ', tag), { headers });
 }
