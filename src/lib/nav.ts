@@ -1,18 +1,8 @@
 /**
- * What a tab looks like while the runner waits for a page: the tapped tab lights up
- * as soon as the navigation starts (`to` is the destination, `path` the page still
- * shown), and `aria-current` keeps describing the page really on screen.
+ * A tab lights up as soon as it is tapped (`to` is where the runner is going), while `aria-current` keeps
+ * describing the page really on screen (`path`). `also`: the screens that belong to the tab.
  */
-export function tabState(
-	path: string,
-	to: string,
-	href: string,
-	also?: RegExp
-): { lit: boolean; pending: boolean; current: 'page' | 'true' | undefined } {
-	const lit = to === href || (also?.test(to) ?? false);
-	return {
-		lit,
-		pending: lit && to !== path,
-		current: path === href ? 'page' : also?.test(path) ? 'true' : undefined
-	};
-}
+export const tabState = (path: string, to: string, href: string, also?: RegExp) => ({
+	lit: to === href || !!also?.test(to),
+	current: path === href ? ('page' as const) : also?.test(path) ? ('true' as const) : undefined
+});
