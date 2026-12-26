@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { capitalize, longDate, shortDate } from '#lib/dates.js';
 	import { duration, exact as n, num } from '#lib/format.js';
-	import { blockFigures, EFFORT_LABELS, TAG_LABELS, typeLabel, typeTone } from '#lib/labels.js';
+	import { blockFigures, EFFORT_LABELS, symptomLabel, TAG_LABELS, typeLabel, typeTone } from '#lib/labels.js';
 	import Ask from '#lib/components/Ask.svelte';
 	import Header from '#lib/components/Header.svelte';
 	import Recording from '#lib/components/Recording.svelte';
@@ -49,7 +49,8 @@
 					]} />
 					{#if fuel.items.length}<p>{fuel.items.map((i) => `${n(i.quantity)} × ${i.product}`).join(', ')}</p>{/if}
 					<p class="muted">
-						{fuel.symptoms === null ? '' : fuel.symptoms.length ? `${t('Symptômes : {list}.', { list: fuel.symptoms.join(', ') })} ` : `${t('Aucun symptôme.')} `}
+						{fuel.symptoms === null ? '' : fuel.symptoms.length ? `${t('Symptômes : {list}.', { list: fuel.symptoms.map(symptomLabel).join(', ') })} ` : `${t('Aucun symptôme.')} `}
+						{data.sodium_mg !== null ? `${t('Sodium : {n} mg.', { n: num(data.sodium_mg) })} ` : ''}
 						{fuel.fluid_ml ? `${t('{n} ml bus.', { n: num(fuel.fluid_ml) })} ` : ''}{fuel.electrolytes ? `${t('Électrolytes : {text}.', { text: fuel.electrolytes })} ` : ''}{fuel.meal_before ? `${t('Avant : {text}.', { text: fuel.meal_before })} ` : ''}{fuel.note ?? ''}
 					</p>
 				{:else}

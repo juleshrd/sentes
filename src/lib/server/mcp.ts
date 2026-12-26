@@ -237,7 +237,7 @@ function build(author: string): McpServer {
 				done_minutes: z.number().min(0).max(1440).optional(),
 				done_note: z.string().trim().min(1).max(300).optional()
 			})).max(30).optional().describe('What was really done, block by block'),
-			fuel: fuelSchema.omit({ planned_gh: true, plan: true }).optional().describe('Food and drink during the session. gut: 10 is perfect. symptoms: [] means none, leave it out when not said. carbs_g is worked out from known products.'),
+			fuel: fuelSchema.omit({ planned_gh: true, plan: true }).optional().describe('Food and drink during the session. gut: 10 is perfect. symptoms: [] means none, leave it out when not said; codes are nausea, vomiting, bloating, stomach_cramps, reflux, urgent_toilet, side_stitch, taste_fatigue, and other text stays as written. carbs_g is worked out from known products. Put saved products, including electrolytes, in items; keep electrolytes text for what cannot be counted.'),
 			overwrite: z.boolean().optional().describe('True only when the runner asks to correct an earlier entry')
 		})
 	}, ({ session_id: asked, unplanned, fuel, overwrite = false, ...feedback }) => {
@@ -468,7 +468,7 @@ function build(author: string): McpServer {
 
 	tool('get_nutrition', {
 		title: t('Nutrition'),
-		description: 'Products with stock and test history, every nutrition test, the best rate the gut took well, and the next level to try.',
+		description: 'Products with stock, test history, symptoms and symptom_counts ({ symptom, tests }), every nutrition test with sodium_mg only when all items have a known sodium content, the best rate the gut took well, and the next level to try.',
 		annotations: READ, input: z.object({})
 	}, () => {
 		const tests = fuelTests();

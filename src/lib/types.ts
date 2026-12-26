@@ -206,6 +206,11 @@ export interface Circuit {
 	note: string | null;
 }
 
+export const SYMPTOM_CODES = [
+	'nausea', 'vomiting', 'bloating', 'stomach_cramps', 'reflux', 'urgent_toilet', 'side_stitch', 'taste_fatigue'
+] as const;
+export type SymptomCode = (typeof SYMPTOM_CODES)[number];
+
 export const PRODUCT_KINDS = ['drink', 'gel', 'bar', 'fruit', 'savoury', 'electrolytes', 'other'] as const;
 export interface Product {
 	id: number;

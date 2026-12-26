@@ -1,6 +1,6 @@
 import { exact, metres } from './format.js';
 import { locale, t, tn, type Message } from './i18n/index.js';
-import type { Block, EffortLevel, Fact, Issue, Product, SessionTag, SessionType } from './types.js';
+import type { Block, EffortLevel, Fact, Issue, Product, SessionTag, SessionType, SymptomCode } from './types.js';
 
 const TYPES: Record<SessionType, [Message, '' | 'rec' | 'sleep' | 'effort']> = {
 	Repos: ['Repos', ''],
@@ -34,6 +34,13 @@ export const PRODUCT_LABELS: Record<Product['kind'], Message> = {
 	drink: 'Boisson', gel: 'Gel', bar: 'Barre', fruit: 'Pâte de fruit',
 	savoury: 'Salé', electrolytes: 'Électrolytes', other: 'Autre'
 };
+export const SYMPTOM_LABELS: Record<SymptomCode, Message> = {
+	nausea: 'Nausée', vomiting: 'Vomissements', bloating: 'Ballonnements', stomach_cramps: 'Crampes abdominales',
+	reflux: 'Reflux', urgent_toilet: 'Envie pressante d’aller aux toilettes', side_stitch: 'Point de côté', taste_fatigue: 'Fatigue gustative'
+};
+/** Known codes get their label; older rows and free text stay exactly as written. */
+export const symptomLabel = (symptom: string) =>
+	Object.hasOwn(SYMPTOM_LABELS, symptom) ? t(SYMPTOM_LABELS[symptom as SymptomCode]) : symptom;
 export const ISSUE_LABELS: Record<Issue['kind'], Message> = {
 	pain: 'Douleur', illness: 'Maladie', fatigue: 'Fatigue', other: 'Suivi'
 };

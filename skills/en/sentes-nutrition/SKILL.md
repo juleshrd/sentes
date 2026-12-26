@@ -25,7 +25,9 @@ For a long run with a target, give the recipe: total carbs, how much of each pro
 In `log_session`, fill in `fuel`: products and quantities, fluid drunk, electrolytes, how often they took something, the meal before, gut out of 10 (10 = perfect), symptoms, taste.
 
 - `symptoms: []` means “no symptoms”. If they did not mention any, ask, or leave the field out.
-- The app works out the g/h from the products and the duration.
+- `symptoms` codes: `nausea`, `vomiting`, `bloating`, `stomach_cramps`, `reflux`, `urgent_toilet`, `side_stitch`, `taste_fatigue`. Use the code that exactly matches their words; otherwise keep their text, without inventing a code. Do not leave `Bloating`, `bloating` and “swollen stomach” as three different symptoms: sort them with the runner.
+- A saved electrolytes product goes in `items` like any other product, so its stock and sodium are followed. The `electrolytes` text field is only for what cannot be counted. With no carbs filled in, an `electrolytes` product counts as 0 g, not as an unknown total.
+- The app works out g/h from the products and duration. It gives `sodium_mg` only when every item has known sodium, with no target or automatic advice. `symptom_counts` counts tests per symptom and product.
 
 ## Building up
 

@@ -312,6 +312,31 @@ describe('what recurring tags say', () => {
 	});
 });
 
+describe('structured nutrition', () => {
+	it('counts symptoms per product and gives sodium only from known items, across export and import', async () => {
+		await call('save_product', { name: 'Tablets', kind: 'electrolytes', sodium_mg: 400, stock: 10 });
+		for (const [date, symptoms] of [['2030-01-07', ['bloating', 'custom text']], ['2030-01-14', ['bloating']]] as const) {
+			await call('log_session', {
+				unplanned: { date, type: 'Sortie longue', title: 'Long run' }, actual_min: 60,
+				fuel: { items: [{ product: 'Tablets', quantity: 2 }], symptoms }
+			});
+		}
+		const read = async () => {
+			const nutrition = await call('get_nutrition');
+			expect(nutrition.tests[0]).toMatchObject({ carbs_g: 0, sodium_mg: 800, symptoms: ['bloating', 'custom text'] });
+			expect(nutrition.products[0].symptoms).toEqual(['bloating', 'custom text']);
+			expect(nutrition.products[0].symptom_counts).toEqual(expect.arrayContaining([
+				{ symptom: 'bloating', tests: 2 }, { symptom: 'custom text', tests: 1 }
+			]));
+		};
+		await read();
+		const file = JSON.parse(JSON.stringify(exportAll()));
+		resetForTests();
+		importAll(exportSchema.parse(file));
+		await read();
+	});
+});
+
 describe('log_session refused call', () => {
 	it('leaves the plan unchanged when a block does not exist', async () => {
 		const args = { unplanned: { date: '2030-01-07', type: 'EF', title: 'Run' }, blocks: [{ index: 0, done_reps: 3 }] };

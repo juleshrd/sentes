@@ -2,7 +2,7 @@
 	import { t, tn } from '#lib/i18n/index.js';
 	import { capitalize, longDate, shortDate } from '#lib/dates.js';
 	import { exact as n, num } from '#lib/format.js';
-	import { PRODUCT_LABELS } from '#lib/labels.js';
+	import { PRODUCT_LABELS, symptomLabel } from '#lib/labels.js';
 	import Ask from '#lib/components/Ask.svelte';
 	import Bars from '#lib/components/Bars.svelte';
 	import Header from '#lib/components/Header.svelte';
@@ -33,7 +33,7 @@
 			<div class="rows">
 				{#each data.done as test (test.session_id)}
 					<a class="row" href="/seance/{test.session_id}">
-						<span><span class="strong">{test.gh !== null ? `${test.gh} g/h` : t('débit non noté')}{test.planned_gh ? `, ${t('visé {n}', { n: n(test.planned_gh) })}` : ''}</span><span class="small muted">{shortDate(test.date)}, {test.title}{test.symptoms?.length ? `. ${capitalize(test.symptoms.join(', '))}` : ''}</span></span>
+						<span><span class="strong">{test.gh !== null ? `${test.gh} g/h` : t('débit non noté')}{test.planned_gh ? `, ${t('visé {n}', { n: n(test.planned_gh) })}` : ''}</span><span class="small muted">{shortDate(test.date)}, {test.title}{test.symptoms?.length ? `. ${capitalize(test.symptoms.map(symptomLabel).join(', '))}` : ''}</span></span>
 						<span class="pill {test.gut === null ? '' : test.gut >= 6 ? 'rec' : 'effort'}">{test.gut !== null ? t('ventre {n}', { n: n(test.gut) }) : t('sans note')}</span>
 					</a>
 				{:else}<p class="muted" style="padding-top: 14px">{t('Après ta prochaine sortie longue, raconte à ton assistant ce que tu as pris et comment ton ventre a suivi.')}</p>{/each}
@@ -68,7 +68,7 @@
 									p.sodium_mg !== null ? t('{n} mg de sodium', { n: num(p.sodium_mg) }) : '',
 									p.caffeine_mg ? t('{n} mg de caféine', { n: num(p.caffeine_mg) }) : '',
 									p.tests ? tn(p.tests, '{n} test, dernier le {date}', '{n} tests, dernier le {date}', { date: shortDate(p.last!) }) : t('Jamais testé en sortie'),
-									p.symptoms.length ? t('symptômes : {list}', { list: p.symptoms.join(', ') }) : ''
+									p.symptom_counts.some((c) => c.tests >= 2) ? t('symptômes : {list}', { list: p.symptom_counts.filter((c) => c.tests >= 2).map((c) => `${symptomLabel(c.symptom)} : ${tn(c.tests, '{n} test', '{n} tests')}`).join(', ') }) : ''
 								].filter(Boolean).join('. ')}.
 								{p.note ?? ''}
 							</p>

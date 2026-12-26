@@ -122,6 +122,7 @@ export async function seedDemo() {
 		saveProduct({ name: say('Boisson 1:0.8 citron', 'Lemon drink 1:0.8'), brand: say('Marque A', 'Brand A'), kind: 'drink', serving: say('1 mesure de 45 g', '1 scoop of 45 g'), carbs_g: 40, ratio: '1:0.8', sodium_mg: 300, stock: 12 });
 		saveProduct({ name: say('Gel cola', 'Cola gel'), brand: say('Marque B', 'Brand B'), kind: 'gel', serving: say('1 gel de 60 ml', '1 gel of 60 ml'), carbs_g: 25, caffeine_mg: 75, stock: 4 });
 		saveProduct({ name: say('Crackers salés', 'Salted crackers'), kind: 'savoury', serving: say('1 poignée', '1 handful') });
+		saveProduct({ name: say('Électrolytes', 'Electrolytes'), kind: 'electrolytes', serving: say('1 comprimé', '1 tablet'), sodium_mg: 400, stock: 20 });
 		remember({ kind: 'history', text: say('Entorse de la cheville gauche', 'Left ankle sprain'), since: '2022' });
 		remember({ kind: 'terrain', text: say('Escaliers à 2 km, collines le week-end', 'Stairs 2 km away, hills at the weekend') });
 		saveCircuit({ name: say('Gainage', 'Core'), rounds: 3, rest_s: 30, exercises: [{ name: say('Planche', 'Plank'), seconds: 45 }, { name: say('Planche latérale', 'Side plank'), seconds: 30, per_side: true }, { name: say('Pont fessier sur une jambe', 'Single-leg glute bridge'), reps: 12, per_side: true }, { name: 'Dead bug', reps: 10, per_side: true }] });
@@ -202,7 +203,13 @@ export async function seedDemo() {
 					run('update session set companions = ? where id = ?', JSON.stringify(w % 2 ? [say('ma sœur', 'my sister')] : ['Léo', say('ma sœur', 'my sister')]), id);
 				}
 				if (s.type === 'Sortie longue') {
-					saveFuel(id, { items: [{ product: say('Boisson 1:0.8 citron', 'Lemon drink 1:0.8'), quantity: [1, 1, 1.5, 2][w] ?? 2 }], gut: w === 1 ? 5 : 8.5, symptoms: w === 1 ? [say('ballonnements', 'bloating')] : [], fluid_ml: 500 });
+					saveFuel(id, {
+						items: [
+							{ product: say('Boisson 1:0.8 citron', 'Lemon drink 1:0.8'), quantity: [1, 1, 1.5, 2][w] ?? 2 },
+							{ product: say('Électrolytes', 'Electrolytes'), quantity: 1 }
+						],
+						gut: w === 1 ? 5 : 8.5, symptoms: w === 1 || w === 2 ? ['bloating'] : [], fluid_ml: 500
+					});
 				}
 			});
 		}
