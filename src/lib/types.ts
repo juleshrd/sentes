@@ -117,12 +117,26 @@ export interface Block {
 	reps?: number;
 	/** Length of the part, or of one repetition when there are several. */
 	minutes?: number;
+	/** The same in distance. */
+	metres?: number;
+	/** `4:30` per kilometre. */
+	pace?: string;
 	rest_min?: number;
 	intensity?: string;
 	note?: string;
 	done_reps?: number;
 	done_minutes?: number;
 	done_note?: string;
+}
+
+/** The repetitions of one block, as run. Paces in seconds per kilometre. */
+export interface RepSet {
+	/** Its place in the blocks of the session. */
+	block: number;
+	target_s: number | null;
+	reps: { pace_s: number; seconds: number; metres: number; hr: number | null }[];
+	pace_s: number;
+	hr: number | null;
 }
 
 export interface Session {

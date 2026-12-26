@@ -27,7 +27,7 @@
 	const figures = $derived([
 		...(latest.km ? [{ value: num(latest.km, 1), unit: 'km', label: t('distance') }] : []),
 		...(latest.minutes ? [{ value: duration(latest.minutes * 60), label: t('temps') }] : []),
-		...(latest.gain_m ? [{ value: num(latest.gain_m), unit: 'm', label: 'D+' }] : latest.hr ? [{ value: num(latest.hr), unit: 'bpm', label: t('FC moyenne') }] : [])
+		...(latest.pace ? [{ value: latest.pace, unit: '/km', label: t('allure') }] : latest.gain_m ? [{ value: num(latest.gain_m), unit: 'm', label: 'D+' }] : latest.hr ? [{ value: num(latest.hr), unit: 'bpm', label: t('FC moyenne') }] : [])
 	]);
 </script>
 

@@ -9,7 +9,7 @@ Typical trigger: “Session done, 8/10, heavy legs at the start”.
 
 ## 1. Read
 
-`get_today` gives the planned session, what the watch recorded, last night and the pains being followed. For a session on another day, use `get_plan`. For climbs and zones, `get_activity`.
+`get_today` gives the planned session, what the watch recorded, last night and the pains being followed. For a session on another day, use `get_plan`. For climbs, zones, the pace of each kilometre and the repetitions, `get_activity`.
 
 `get_today` fetches anything new from the watch account when you call it. The runner often talks to you while walking, right after the effort:
 
@@ -46,6 +46,8 @@ Put each piece of information in its place:
 Short, concrete, in their tone, always in this order: what went well, what the session brought, one single thing to improve. Compare planned and actual. Look in particular at:
 
 - **Was the easy running really easy?** `easy` compares the average heart rate of the run (`hr`) with the runner's easy cap (`cap`), the same one as in the app. Above an agreed cap (`agreed`), tell them to slow down, with the figures. Without `agreed` it is only zone 2 of their watch: do not tell them to slow down, settle the cap with them first (part 5).
+- **Did the repetitions hold the pace?** `reps` in `get_activity` sets each one against the target. Look at the gap between the first and the last, then at the heart rate. Without `reps`, the watch gave no laps: do not work them out. To get them, they load the workout on the watch or press the lap button at each repetition.
+- **A flat run** (`ground: flat`) reads through the pace of each kilometre and the heart rate, a hilly one through effort and climbs.
 - A past injury in the profile: if the session worked that area, ask how it reacted.
 - The trends in `signals`: one rating on its own changes nothing, a run of them does.
 - The night and recovery, if the session felt unusually hard.

@@ -23,11 +23,15 @@ function fitFile(records = 400): Uint8Array {
 			...(i >= 5 && { positionLat: Math.round((48 + i / 10_000) * 2 ** 31 / 180), positionLong: Math.round((-7 + Math.sin(i / 50) / 100) * 2 ** 31 / 180) })
 		});
 	}
+	for (const [i, intensity] of ['warmup', 'active', 'rest'].entries()) {
+		write(Profile.MesgNum.LAP, { timestamp: start, startTime: start, totalElapsedTime: 300 + i, totalTimerTime: 280 + i, totalDistance: 1000 + i, avgHeartRate: 150 + i, intensity, lapTrigger: 'manual' });
+	}
 	return encoder.close();
 }
 
 it('reads a FIT file', () => {
-	const { samples } = readFit(fitFile());
+	const { samples, laps } = readFit(fitFile());
+	expect(laps).toEqual([2, 0, 1].map((intensity, i) => ({ seconds: 280 + i, distance_m: 1000 + i, hr: 150 + i, intensity, trigger: 0 })));
 	expect(samples).toHaveLength(400);
 	expect(samples[100].distance).toBeCloseTo(1300, 0);
 	expect(samples[100].altitude).toBeCloseTo(100 + 30 * Math.sin(2.5), 0);

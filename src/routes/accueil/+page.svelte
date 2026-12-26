@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { t } from '#lib/i18n/index.js';
 	import { untrack } from 'svelte';
-	import { ASSISTANTS, firstMessage, HABITS, MORNING_ASK, morningMessage, SITUATIONS, type AssistantKey, type SituationKey } from '#lib/assistants.js';
+	import { ASSISTANTS, firstMessage, HABITS, MORNING_ASK, morningMessage, RUNS, SITUATIONS, type AssistantKey, type SituationKey } from '#lib/assistants.js';
 	import { longDate } from '#lib/dates.js';
 	import Language from '#lib/components/Language.svelte';
 	import ConnectWatch from '#lib/components/ConnectWatch.svelte';
@@ -16,7 +17,7 @@
 	let time = $state(untrack(() => data.morning?.time ?? '08:00'));
 	let situation = $state<SituationKey>('race');
 	const chosen = $derived(ASSISTANTS[assistant]);
-	const text = $derived(firstMessage(situation));
+	const text = $derived(firstMessage(situation, data.surface ?? null));
 	const morning = $derived(morningMessage(time || '08:00'));
 </script>
 
@@ -86,7 +87,14 @@
 		<a class="btn" href="?etape=3">{t('C’est fait')}</a>
 	{:else if data.step === 3}
 		{@render title(t('Envoie ton premier message'), t('Il installe les méthodes de Sentes, puis fait connaissance avec toi.'))}
-		<div class="choices" role="group" aria-label={t('Ta situation')}>
+		<form method="post" action="?etape=3&/surface" {@attach enhance(() => ({ update }) => update({ reset: false }))}>
+			<h2 id="surface">{t('Tu cours surtout')}</h2>
+			<div class="choices three" role="group" aria-labelledby="surface">
+				{#each Object.entries(RUNS) as [key, r] (key)}<button name="surface" value={key} aria-pressed={data.surface === key}>{t(r.label)}</button>{/each}
+			</div>
+		</form>
+		<h2 class="ask" id="situation">{t('Ta situation')}</h2>
+		<div class="choices" role="group" aria-labelledby="situation">
 			{#each Object.entries(SITUATIONS) as [key, s] (key)}<button type="button" aria-pressed={situation === key} onclick={() => (situation = key as SituationKey)}>{t(s.label)}</button>{/each}
 		</div>
 		<section class="card">
@@ -146,6 +154,8 @@
 	header h1 { font-size: 32px; text-wrap: balance; }
 	header p { margin-top: 10px; font-size: 16px; text-wrap: pretty; }
 	ol { padding-left: 22px; display: flex; flex-direction: column; gap: 8px; }
+	.ask, form > h2 { padding: 4px 4px 0; font-size: 17px; }
+	form > h2 { margin-bottom: 10px; }
 	.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 	.choices.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 	.choices button { min-height: 54px; padding: 8px 12px; border-radius: 15px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-weight: 600; }

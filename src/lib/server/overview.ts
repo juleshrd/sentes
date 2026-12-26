@@ -1,5 +1,6 @@
 /** What the Day screen shows and what assistants read first: one source for both. */
 import { addDays, daysBetween, weekStart } from '../dates.js';
+import { isHilly } from '../terrain.js';
 import type { Activity, Day, Fuel, Session } from '../types.js';
 import { all } from './db.js';
 import { averageHr, easeOf, easyCap, isEasyType, zoneTimes, type Ease } from './effort.js';
@@ -57,6 +58,8 @@ export function weekSummary(date: string) {
 	const training = sessions.filter((s) => s.type !== 'Repos');
 	const sum = (values: (number | null)[]) => values.reduce<number>((a, b) => a + (b ?? 0), 0);
 	const extraRuns = extra.filter((a) => isRun(a.sport));
+	const measured = [...sessions.flatMap((s) => s.activities), ...extra].filter((a) => isRun(a.sport) && a.distance_m);
+	const [metres, seconds] = [sum(measured.map((a) => a.distance_m)), sum(measured.map((a) => a.duration_s))];
 	const extraTime = extra.filter((a) => isRun(a.sport) || isStrength(a.sport));
 	return {
 		start,
@@ -67,6 +70,8 @@ export function weekSummary(date: string) {
 		total: training.length,
 		km: Math.round((sum(training.map((s) => s.km)) + sum(extraRuns.map((a) => a.distance_m)) / 1000) * 10) / 10,
 		gain_m: Math.round(sum(training.map((s) => s.gain_m)) + sum(extraRuns.map((a) => a.gain_m))),
+		/** Seconds per kilometre, on a week flat enough for it to mean something. */
+		pace_s: metres && !isHilly({ distance_m: metres, gain_m: sum(measured.map((a) => a.gain_m)) }) ? Math.round((seconds * 1000) / metres) : null,
 		sessions,
 		extra
 	};

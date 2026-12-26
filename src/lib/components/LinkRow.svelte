@@ -11,12 +11,14 @@
 		tone?: 'rec' | 'sleep' | 'effort' | 'food';
 		value?: string;
 		current?: boolean;
+		/** For a line that shows its detail just below. */
+		open?: boolean;
 		children?: Snippet;
 	}
-	let { title, sub, href, onclick, icon, tone, value, current, children }: Props = $props();
+	let { title, sub, href, onclick, icon, tone, value, current, open, children }: Props = $props();
 </script>
 
-<svelte:element this={href ? 'a' : 'button'} class="line" {href} type={href ? undefined : 'button'} role={href ? 'link' : 'button'} {onclick} aria-current={current ? 'true' : undefined}>
+<svelte:element this={href ? 'a' : 'button'} class="line" {href} type={href ? undefined : 'button'} role={href ? 'link' : 'button'} {onclick} aria-current={current ? 'true' : undefined} aria-expanded={open}>
 	{#if icon}<span class={['token', tone]}><Icon name={icon} size={19} /></span>{/if}
 	<span class="text"><span class="title">{title}</span>{#if sub}<span class="small muted sub">{sub}</span>{/if}</span>
 	{@render children?.()}
@@ -32,6 +34,7 @@
 	.sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 	.value { font-size: 17px; font-weight: 620; letter-spacing: -0.025em; white-space: nowrap; }
 	.next { flex: none; margin-right: -5px; color: var(--muted); }
+	[aria-expanded='true'] .next { rotate: 90deg; }
 	[aria-current] { position: relative; isolation: isolate; }
 	[aria-current]::before { content: ''; position: absolute; inset: 2px -10px; z-index: -1; border-radius: 11px; background: var(--soft); }
 	@media (max-width: 999.98px), (max-height: 499.98px) { [aria-current]::before { display: none; } }

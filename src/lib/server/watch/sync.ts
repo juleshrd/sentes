@@ -1,12 +1,12 @@
 import { setTimeout as rest } from 'node:timers/promises';
 import { addDays, today } from '../../dates.js';
-import { buildTrack } from '../climbs.js';
 import { coros } from '../coros/source.js';
 import { all, deleteSetting, get, getSetting, run, setSetting, transaction, upsert } from '../db.js';
 import { garmin } from '../garmin/source.js';
 import { accessRefused, accessWorks, announce, sendAccessNotice, sendNotices } from '../notices.js';
 import { hasDevices } from '../push.js';
-import { ROUTE_FROM_M, saveRoute, TRACK_TRIES } from '../routes.js';
+import { saveRecording } from '../recording.js';
+import { ROUTE_FROM_M, TRACK_TRIES } from '../routes.js';
 import { activitiesBetween, fillFromActivities, getActivity, isRun, removeActivity } from '../sessions.js';
 import type { Totals } from './fit.js';
 import { BRANDS, type ActivityRow, type Brand, type DayRow, WatchError, type WatchSource } from './source.js';
@@ -375,14 +375,13 @@ async function syncTracks(source: WatchSource, replaced: () => boolean, { from, 
 		// Fresh data goes first.
 		if (replaced() || (pause && running)) return;
 		try {
-			const { samples, totals } = await source.file(source_id);
+			const { samples, laps, totals } = await source.file(source_id);
 			refusals = 0;
 			deleteSetting('track_error');
-			const track = buildTrack(samples);
 			transaction(() => {
-				saveRoute(id, samples);
+				saveRecording(id, samples, laps);
 				// The file will not change: whatever it lacks, there is no point in asking again.
-				run('update activity set track = ?, track_tries = ? where id = ?', track && JSON.stringify(track), TRACK_TRIES, id);
+				run('update activity set track_tries = ? where id = ?', TRACK_TRIES, id);
 				if (totals) fillGaps(id, date, totals);
 			});
 		} catch (error) {

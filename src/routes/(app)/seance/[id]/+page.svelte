@@ -8,6 +8,7 @@
 	import Ask from '#lib/components/Ask.svelte';
 	import Header from '#lib/components/Header.svelte';
 	import Recording from '#lib/components/Recording.svelte';
+	import Reps from '#lib/components/Reps.svelte';
 	import SessionEnd from '#lib/components/rewards/SessionEnd.svelte';
 	import { unlock } from '#lib/components/rewards/audio.js';
 	import Stats from '#lib/components/Stats.svelte';
@@ -74,6 +75,7 @@
 			<button type="button" class="btn" onclick={() => { unlock(); celebrating = true; }}>{data.reward.raceReplay ? t('Revivre ma course') : t('Revoir mon bilan')}</button>
 			{#if celebrating}<SessionEnd reward={data.reward} onclose={closeEnd} />{/if}
 		{/if}
+		{#each data.reps as set (set.block)}<Reps {set} block={s.blocks[set.block]} />{/each}
 		<section class="card">
 			<div class="head">
 				<span class="pill {typeTone(s.type)}">{s.done ? t('{type}, faite', { type: typeLabel(s.type) }) : typeLabel(s.type)}</span>

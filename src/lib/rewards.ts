@@ -74,7 +74,7 @@ export const upcoming = (skills: Skill[]) =>
 	}).sort((a, b) => a.date.localeCompare(b.date));
 
 export type FactKind =
-	| 'fuel' | 'summit' | 'longest' | 'strength-weeks' | 'easy' | 'easier' | 'climb'
+	| 'record' | 'fuel' | 'summit' | 'longest' | 'strength-weeks' | 'easy' | 'easier' | 'climb'
 	| 'efficiency' | 'distance' | 'on-plan' | 'strength' | 'ascent' | 'count';
 
 export interface Fact {

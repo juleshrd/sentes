@@ -8,7 +8,8 @@
 	import { busiest } from '#lib/map/fog.js';
 	import { slice } from '#lib/route.js';
 	import type { Activity, ExploredMap, LinePoint, SessionType, Track } from '#lib/types.js';
-	import { defaultFigures, figuresOf, figuresOfMap, figuresOfWeek, isHilly, MOST_FIGURES, type Total } from './figures.js';
+	import { defaultFigures, figuresOf, figuresOfMap, figuresOfWeek, MOST_FIGURES, type Total } from './figures.js';
+	import { isHilly } from '../terrain.js';
 	import { hiddenNear, withoutEnds, withoutPlaces } from './privacy.js';
 	import { drawStory, HEIGHT, isMap, isSticker, usesPhoto, WIDTH, type Look, type Story } from './story.js';
 

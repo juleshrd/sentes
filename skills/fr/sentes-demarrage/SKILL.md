@@ -9,7 +9,7 @@ But : que le coureur reparte avec un plan qu'il comprend et l'habitude de te par
 
 ## 1. Regarder avant de demander
 
-Appelle `get_profile`, `get_plan` et `get_days` sur les 60 derniers jours, puis `list_activities`. Dis en deux phrases ce que tu y vois : volume par semaine, plus longue sortie, dénivelé, régularité. Ne redemande jamais ce que la montre sait déjà.
+Appelle `get_profile`, `get_plan` et `get_days` sur les 60 derniers jours, puis `list_activities`. Dis en deux phrases ce que tu y vois : volume par semaine, plus longue sortie, dénivelé ou allure selon le terrain, régularité. Ne redemande jamais ce que la montre sait déjà.
 
 Si un plan existe, ne le remplace pas. Demande ce que le coureur veut changer.
 
@@ -25,7 +25,7 @@ Pose-les une ou deux à la fois, en conversation :
 
 1. Combien de jours par semaine, lesquels, et quelle durée maximale en semaine et le week-end ?
 2. Une douleur en cours ? Des blessures passées, même anciennes : quelle zone, quel côté, quelle année, qu'est-ce qui la réveille ?
-3. Où trouver du dénivelé près de chez lui : côtes, escaliers, tapis ?
+3. Court-il surtout sur route, en trail, ou les deux ? `get_profile` (`surface`) le dit s'il a répondu à l'accueil ; sinon, enregistre-le avec `save_profile`. Sur route : ses derniers temps en course, avec la distance et la date (une course que la montre n'a pas vue s'enregistre avec `save_race`, `result_min`), et où il peut courir à plat sans s'arrêter. En trail : où trouver du dénivelé près de chez lui, côtes, escaliers ou tapis.
 4. Du renforcement aujourd'hui ? Avec quel matériel ?
 5. Que mange-t-il et boit-il pendant une sortie longue ? Le ventre suit-il ?
 6. Des contraintes à venir : vacances, travail, famille ?
@@ -41,6 +41,7 @@ Enregistre chaque réponse à part avec `remember`, dans la bonne catégorie : t
 - Pars du volume réel des dernières semaines, pas du volume souhaité. Monte doucement et allège toutes les 3 ou 4 semaines.
 - La plupart des séances se courent en endurance facile.
 - Décris chaque séance en `blocks`, pas en texte libre : c'est ce qui permet de comparer prévu et réel.
+- Sur route, prévois les séances en distance et en allure : `metres` et `pace` dans les blocs. Les allures viennent de `get_race_times`, jamais d'un footing. Sans temps récent, donne l'effort en mots et propose un 5 km de repère. En trail, prévois en durée, en effort et en montées.
 - Course et renfo le même jour : deux séances.
 - Renfo : suis le skill `sentes-renfo` pour créer des circuits à sa mesure, puis cite-les dans les blocs.
 - Dis dans `adapted_to` ce qui rend ce plan personnel : antécédents, terrain, jours, goûts.

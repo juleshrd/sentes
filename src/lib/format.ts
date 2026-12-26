@@ -35,6 +35,15 @@ export function clock(seconds: number): string {
 export const pace = (metresPerSecond: number) =>
 	metresPerSecond > 0.3 ? clock(1000 / metresPerSecond) : '–';
 
+/** `4:30` → 270 */
+export const paceSeconds = (pace: string) => Number(pace.split(':')[0]) * 60 + Number(pace.split(':')[1]);
+
+/** The time of a race, from minutes: `42:30` under an hour, `3 h 45` beyond. */
+export const raceTime = (minutes: number) => (minutes < 60 ? clock(minutes * 60) : duration(minutes * 60));
+
+/** `400 m`, `1000 m`, `6 km` */
+export const metres = (value: number) => (value >= 2000 ? `${num(value / 1000, value % 1000 ? 1 : 0)}${NBSP}km` : `${value}${NBSP}m`);
+
 /** 0.08 → `8 % de plus que la période précédente`. */
 export function change(share: number): string {
 	const points = Math.round(Math.abs(share) * 100);

@@ -2,16 +2,33 @@
 	import { t, tn } from '#lib/i18n/index.js';
 	import { clock, num, pace, percent } from '#lib/format.js';
 	import type { Activity, LinePoint, Track } from '#lib/types.js';
+	import { isHilly } from '#lib/terrain.js';
 	import Icon from './Icon.svelte';
+	import LinkRow from './LinkRow.svelte';
 	import Profile from './Profile.svelte';
 	import RouteMap from './RouteMap.svelte';
+	import Splits from './Splits.svelte';
 	import Stats from './Stats.svelte';
 
 	let { activity: a, track, line }: { activity: Activity; track: Track | null; line: LinePoint[] | null } = $props();
 	let at = $state<number | null>(null);
 	const running = $derived(/run/.test(a.sport));
-	const items = $derived([
-		...(a.distance_m ? [{ value: num(a.distance_m / 1000, 2), unit: 'km', label: t('distance') }] : []),
+	/** On the flat, the pace tells the run. In the hills, the climbs do. */
+	const flat = $derived(running && !isHilly(a));
+	const splits = $derived(flat && track !== null);
+	let relief = $state(false);
+	const distance = $derived(a.distance_m ? [{ value: num(a.distance_m / 1000, 2), unit: 'km', label: t('distance') }] : []);
+	const items = $derived(flat && a.speed ? [
+		...distance,
+		{ value: pace(a.speed), unit: '/km', label: t('allure') },
+		...(a.hr ? [{ value: num(a.hr), unit: 'bpm', label: t('FC moyenne') }] : []),
+		{ value: clock(a.duration_s), label: t('durée') },
+		...(a.sport.includes('treadmill') ? [{ value: num(a.speed * 3.6, 1), unit: 'km/h', label: t('vitesse') }] : []),
+		...(a.gain_m && !splits ? [{ value: num(a.gain_m), unit: 'm', label: t('D+') }] : []),
+		...(a.hr_max ? [{ value: num(a.hr_max), unit: 'bpm', label: t('FC max') }] : []),
+		...(a.te ? [{ value: num(a.te, 1), label: t('effet aérobie') }] : [])
+	] : [
+		...distance,
 		{ value: clock(a.duration_s), label: t('durée') },
 		...(a.gain_m ? [{ value: num(a.gain_m), unit: 'm', label: t('D+') }] : []),
 		...(running && a.speed ? [{ value: pace(a.speed), unit: '/km', label: t('allure') }] : []),
@@ -31,6 +48,8 @@
 	<Stats {items} />
 </section>
 
+{#if splits && track}<Splits {track} />{/if}
+
 {#if line}
 	<section class="route">
 		<RouteMap {line} climbs={track?.climbs} {at} />
@@ -38,7 +57,13 @@
 	</section>
 {/if}
 
-{#if track}
+{#if splits && track}
+	<section class="card relief">
+		<LinkRow title={t('Dénivelé')} sub={a.gain_m ? t('{n} m D+, presque plat', { n: num(a.gain_m) }) : t('Presque plat')} onclick={() => (relief = !relief)} open={relief} />
+	</section>
+{/if}
+
+{#if track && (relief || !splits)}
 	<section class="card">
 		<div class="head">
 			<h2>{t('Profil')}</h2>
@@ -62,6 +87,7 @@
 {/if}
 
 <style>
+	.relief { padding-block: 4px; }
 	h2 span { display: block; margin-top: 2px; font-weight: 450; letter-spacing: -0.01em; }
 	.head { align-items: center; }
 	.head .share { flex: none; display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px 0 11px; border-radius: 11px; background: var(--soft); color: var(--ink); font-size: 15px; font-weight: 600; text-decoration: none; }

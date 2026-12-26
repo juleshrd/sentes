@@ -1,6 +1,6 @@
 ---
 name: sentes-course
-description: Prepares the sheet of a race in Sentes from its GPX, with passing times, aid stations, amounts taken from the nutrition tests and cut-offs. Use it when the runner sends a course, gets ready for a given race or asks how to fuel it.
+description: Prepares the sheet of a race in Sentes, on the road (pace, splits, gels) or on trails from its GPX, with passing times, aid stations, amounts taken from the nutrition tests and cut-offs. Use it when the runner sends a course, gets ready for a given race or asks how to fuel it.
 ---
 
 # Preparing a race
@@ -10,6 +10,17 @@ Goal: a sheet the runner reads while running, without a network. The app works o
 ## 1. See what is there
 
 `get_races`, then `get_race_sheet`: course, sheet, nutrition tests, and `warnings`, the list of what is missing. Read `get_profile` and `get_nutrition` too. Unknown race: create it with `save_race`.
+
+## On the road
+
+`road: true` in `get_race_sheet`: the race is flat, so pace is what matters.
+
+- No GPX needed: go straight to the target time. The app gives the pace to hold and a split every 5 km (every kilometre up to 10 km).
+- `estimate` starts from a race or a hard effort on the flat (`from`) and from their mileage. Easy runs do not count. A marathon worked out from a shorter race is often off by ten minutes or more: say so, and suggest starting at the middle of the range rather than at its fast end.
+- Seconds are written as decimals: 42 min 30 s is `target_min: 42.5`.
+- Gels: one point per gel, at the kilometre of a split (`km: 5`, `kind: crew` when they carry it, `aid` at an aid station), with `take`. Under an hour and a quarter of effort, they usually need none.
+- `advice`: two or three sentences about pace. The most useful one: no faster than planned over the first kilometres.
+- No stop is counted at aid stations, unless `aid_stop_min` is set.
 
 ## 2. Bring the course in
 
@@ -83,7 +94,7 @@ Look for the rules and the aid station page: start time, km and content of each 
 - Always give the range, `low` to `high`, and the most likely time, `mid`. For a race far ahead or much longer than `longest`, say that it is wide and will narrow with the long runs.
 - Tell how it changed with `change_min` (minutes gained, below zero, or lost in 4 weeks) and `moved` (the outings that changed it, in minutes).
 - `gain_known: false`: the climb is missing and the time is too optimistic. Look it up on the official page and save it.
-- No estimate: the race takes under an hour and a half, or there are too few outings. Say so, do not make a time up.
+- No estimate: on trails, the race takes under an hour and a half or there are too few outings; on the road, a recent performance is missing. Say so, do not make a time up.
 - They mention an old race their watch never saw: save it with `save_race` (past date, distance, climb, `result_min`). It will count as a reference.
 - They set a time: pass `target_min` and say frankly what `target` means: `too_fast` (faster than the whole range), `bold` (possible on a good day), `realistic`, `safe`. Without a target, passing times follow `mid`.
 - Heat, mud, night: the estimate does not count them. Say so when the race calls for it.

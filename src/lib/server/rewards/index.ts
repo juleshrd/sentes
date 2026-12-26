@@ -9,6 +9,7 @@ import { syncStatus } from '../watch/sync.js';
 import { listIssues } from '../issues.js';
 import { fuelTests } from '../nutrition.js';
 import { viewSessions } from '../overview.js';
+import { flatRuns } from '../recording.js';
 import { listRaces } from '../races.js';
 import { getActivity, isRated, isRun, isStrength, isTraining } from '../sessions.js';
 import { isDone, isPlanned, type Entry, type Pause } from './entry.js';
@@ -36,6 +37,7 @@ function readEntries(date: string): Source {
 	if (!first) return source;
 
 	const { sessions, extra } = viewSessions(first, last > end ? last : end);
+	const bests = new Map(flatRuns(first, end).map((a) => [a.id, a.best]));
 	const fuels = new Map(fuelTests().map((f) => [f.session_id, f]));
 	for (const s of sessions) {
 		const runs = s.activities.filter((a) => isRun(a.sport));
@@ -46,6 +48,7 @@ function readEntries(date: string): Source {
 			type: s.type, strength: s.type === 'Renfo', planned_min: s.planned_min,
 			done: Boolean(s.done), minutes: s.actual_min, km: s.km, gain_m: s.gain_m,
 			hr: averageHr(runs.length ? runs : s.activities), easy: s.easy,
+			best: s.type === 'Qualité' || s.type === 'Course' ? (runs.map((a) => bests.get(a.id)).find(Boolean) ?? null) : null,
 			indoor: runs.some((a) => /treadmill|indoor/.test(a.sport)), fuel: fuels.get(s.id) ?? null,
 			goals: goalsOf(s, fuels.get(s.id) ?? null)
 		});
@@ -56,7 +59,7 @@ function readEntries(date: string): Source {
 			session: null, activities: [a],
 			key, date: a.date, at: a.start, type: null, strength: isStrength(a.sport), planned_min: null,
 			done: true, minutes: Math.round(a.duration_s / 60), km: isRun(a.sport) && a.distance_m ? a.distance_m / 1000 : null,
-			gain_m: isRun(a.sport) ? a.gain_m : null, hr: a.hr, easy: null,
+			gain_m: isRun(a.sport) ? a.gain_m : null, hr: a.hr, easy: null, best: null,
 			indoor: /treadmill|indoor/.test(a.sport), fuel: null, goals: []
 		});
 	}

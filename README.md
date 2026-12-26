@@ -15,7 +15,7 @@
 
 ## How the tandem works
 
-Sentes is a self-hosted web app for runners, trail runners above all. It reads your Garmin or COROS watch and has an [MCP](https://modelcontextprotocol.io) server built in, so Claude, ChatGPT or Mistral can read your training and write in it. Neither half is much use alone: the assistant would know nothing about you, and the app would be one more dashboard.
+Sentes is a self-hosted web app for runners, on the road and on trails. There is no mode to choose: a flat run leads with its pace, a hilly one with its climbs. It reads your Garmin or COROS watch and has an [MCP](https://modelcontextprotocol.io) server built in, so Claude, ChatGPT or Mistral can read your training and write in it. Neither half is much use alone: the assistant would know nothing about you, and the app would be one more dashboard.
 
 | You say | Your assistant | Sentes shows |
 | --- | --- | --- |
@@ -38,10 +38,10 @@ Garmin Connect is a maze: menus inside menus, and hundreds of numbers that never
 
 - **Today**: recovery, sleep, the day’s session
 - **Plan**: week by week up to race day, with strength circuits to follow on screen
-- **Sessions**: GPS maps, climb by climb, GPX export, a map that uncovers itself as you run, images to share
+- **Sessions**: GPS maps, kilometre by kilometre or climb by climb, repetitions against their target pace, GPX export, a map that uncovers itself as you run, images to share
 - **Nutrition**: carbs per hour, test after test, until your stomach is ready for race day
-- **Race times**: how long each planned race would take you today, as an honest range that narrows as you train, and how it changed
-- **Race sheet**: give the GPX to your assistant and get passing times, aid stations, cut-offs and what to eat between them, based on your own tests. It opens without a network
+- **Race times**: how long each planned race would take you today, as an honest range that narrows as you train, and how it changed. On the road, from 5 km to the marathon, with or without a race planned
+- **Race sheet**: on the road, the pace to hold, your splits and your gels. On trails, give the GPX to your assistant and get passing times, aid stations, cut-offs and what to eat between them, based on your own tests. It opens without a network
 - **Rewards**: levels taken from your own plan (longer, steeper, better fuelled) to pass on the way to race day, and planned rest never breaks a streak
 
 **Best on your phone’s home screen**: [add it there](#5-put-it-on-your-phone) and it opens full screen, like any other app. It has a proper desktop layout too.

@@ -25,7 +25,7 @@ Ask them one or two at a time, as a conversation:
 
 1. How many days a week, which ones, and how long at most on weekdays and at weekends?
 2. Any pain right now? Past injuries, even old ones: where, which side, what year, what sets it off?
-3. Where can they find climbing nearby: hills, stairs, treadmill?
+3. Do they mostly run on the road, on trails, or both? `get_profile` (`surface`) says so if they answered when setting up; otherwise save it with `save_profile`. On the road: their latest race times, with distance and date (a race the watch never saw goes in `save_race`, `result_min`), and where they can run flat without stopping. On trails: where they can find climbing nearby, hills, stairs or treadmill.
 4. Any strength work today? With what equipment?
 5. What do they eat and drink on a long run? Does their gut cope?
 6. Anything coming up: holidays, work, family?
@@ -41,6 +41,7 @@ Save each answer separately with `remember`, in the right category: every later 
 - Start from the real volume of recent weeks, not the volume they wish for. Build gently, with a lighter week every 3 or 4 weeks.
 - Most sessions are run easy.
 - Describe each session in `blocks`, not free text: that is what makes planned and actual comparable.
+- On the road, plan by distance and pace: `metres` and `pace` in the blocks. Paces come from `get_race_times`, never from an easy run. Without a recent time, put the effort in words and suggest a 5 km as a benchmark. On trails, plan by time, effort and climbs.
 - A run and strength on the same day: two sessions.
 - Strength: follow the `sentes-renfo` skill to create circuits made for them, then name those circuits in the blocks.
 - Say in `adapted_to` what makes this plan personal: injury history, terrain, days, tastes.

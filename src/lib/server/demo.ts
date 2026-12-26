@@ -3,11 +3,10 @@ import { addDays, today, weekStart } from '../dates.js';
 import { duration } from '../format.js';
 import { locale } from '../i18n/index.js';
 import type { Activity } from '../types.js';
-import { buildTrack } from './climbs.js';
 import { saveCircuit } from './circuits.js';
 import { hasPassword, setPassword } from './auth.js';
 import { run, transaction } from './db.js';
-import type { Sample } from './watch/fit.js';
+import type { Lap, Sample } from './watch/fit.js';
 import { saveActivity, saveDay } from './watch/sync.js';
 import { logIssue, openIssue } from './issues.js';
 import { saveFuel, saveProduct } from './nutrition.js';
@@ -18,6 +17,7 @@ import { buildRoute, saveRoute as saveRaceRoute } from './race-route.js';
 import { saveSheet } from './race-sheet.js';
 import { saveRace } from './races.js';
 import { distanceBetween } from '../route.js';
+import { saveRecording } from './recording.js';
 import { saveRoute } from './routes.js';
 import { fillFromActivities, isRun } from './sessions.js';
 import { isEmpty } from './transfer.js';
@@ -36,8 +36,21 @@ function random(seed: number) {
 	};
 }
 
-/** A loop that wanders through the Vosges, over a few hills. */
-function hillyRun(minutes: number, rand: () => number): Sample[] {
+interface Part { seconds: number; speed: number; hr: number; /** FIT's code: 0 is an effort, 1 a rest, 2 a warm-up, 3 a cool-down. */ intensity: number }
+/** Threshold repetitions between a warm-up and a cool-down, each a little faster than the last. */
+function intervals(reps: number, rand: () => number): Part[] {
+	return [
+		{ seconds: 1200, speed: 2.6, hr: 136, intensity: 2 },
+		...Array.from({ length: reps }, (_, i): Part[] => [
+			{ seconds: 240, speed: 3.1 + i * 0.012 + rand() * 0.05, hr: 160 + Math.min(12, i * 2), intensity: 0 },
+			...(i < reps - 1 ? [{ seconds: 120, speed: 2.1, hr: 142, intensity: 1 }] : [])
+		]).flat(),
+		{ seconds: 600, speed: 2.5, hr: 138, intensity: 3 }
+	];
+}
+
+/** A loop that wanders through the Vosges, over a few hills, or along the lake when `parts` says how it was run. */
+function demoRun(minutes: number, rand: () => number, parts?: Part[]): Sample[] {
 	const samples: Sample[] = [];
 	const hills = 2 + Math.floor(rand() * 3);
 	const bends = [2, 3, 5, 9].map((turns) => ({ turns, size: (0.5 * rand()) / Math.sqrt(turns), phase: rand() * 6.3 }));
@@ -47,12 +60,14 @@ function hillyRun(minutes: number, rand: () => number): Sample[] {
 		return [radius * Math.cos(angle), radius * Math.sin(angle)];
 	};
 	const centre = [48.04 + rand() * 0.03, 7.0 + rand() * 0.04];
+	const steps = parts?.flatMap((p) => Array<Part>(p.seconds / 5).fill(p));
 	const metres = (minutes * 60 * 2.6) / 7.5;
 	for (let t = 0, d = 0; t <= minutes * 60; t += 5) {
-		const altitude = 580 + 60 * Math.sin((t / (minutes * 60)) * Math.PI * hills) ** 2 + 4 * Math.sin(t / 90);
+		const part = steps?.[Math.min(steps.length - 1, t / 5)];
+		const altitude = part ? 580 + 3 * Math.sin(t / 400) : 580 + 60 * Math.sin((t / (minutes * 60)) * Math.PI * hills) ** 2 + 4 * Math.sin(t / 90);
 		const [x, y] = shape(t / (minutes * 60));
 		samples.push({
-			time: t, distance: (d += 5 * 2.6), altitude, hr: Math.round(134 + (altitude - 580) * 0.3),
+			time: t, distance: (d += 5 * (part?.speed ?? 2.6)), altitude, hr: part ? Math.round(part.hr + 2 * Math.sin(t / 70)) : Math.round(134 + (altitude - 580) * 0.3),
 			lat: centre[0] + (y * metres) / 111_200, lon: centre[1] + (x * metres) / 74_400
 		});
 	}
@@ -87,7 +102,7 @@ const TEMPLATE: ((week: number) => Omit<SessionInput, 'date'>)[] = [
 	(w) => (w % 2
 		? { type: 'Renfo', title: say('Jambes', 'Legs'), planned_min: 30, blocks: [{ kind: 'strength', label: say('Jambes', 'Legs'), circuit: say('Jambes', 'Legs'), reps: 3 }] }
 		: { type: 'Renfo', title: say('Gainage', 'Core'), planned_min: 25, blocks: [{ kind: 'strength', label: say('Gainage', 'Core'), circuit: say('Gainage', 'Core'), reps: Math.min(4, 2 + Math.floor(w / 2)) }] }),
-	(w) => ({ type: 'Qualité', title: `${Math.min(9, 4 + w)} × 4 min ${say('au seuil', 'threshold')}`, planned_min: 60, blocks: [{ kind: 'warmup', label: say('Échauffement', 'Warm-up'), minutes: 20 }, { kind: 'interval', label: say('Seuil', 'Threshold'), reps: Math.min(9, 4 + w), minutes: 4, rest_min: 2, intensity: say('seuil', 'threshold') }, { kind: 'cooldown', label: say('Retour au calme', 'Cool-down'), minutes: 10 }] }),
+	(w) => ({ type: 'Qualité', title: `${Math.min(9, 4 + w)} × 4 min ${say('au seuil', 'threshold')}`, planned_min: 60, blocks: [{ kind: 'warmup', label: say('Échauffement', 'Warm-up'), minutes: 20 }, { kind: 'interval', label: say('Seuil', 'Threshold'), reps: Math.min(9, 4 + w), minutes: 4, pace: '5:20', rest_min: 2, intensity: say('seuil', 'threshold') }, { kind: 'cooldown', label: say('Retour au calme', 'Cool-down'), minutes: 10 }] }),
 	() => ({ type: 'EF', title: say('Endurance 45 min', 'Easy 45 min'), planned_min: 45, detail: say('Tu dois pouvoir parler en phrases complètes.', 'You should be able to talk in full sentences.') }),
 	(w) => ({ type: 'Escaliers', title: `${2 * Math.min(8, 3 + w)} ${say('montées d’escaliers', 'stair climbs')}`, planned_min: 55, blocks: [{ kind: 'easy', label: say('Rejoindre les escaliers', 'Run to the stairs'), minutes: 20 }, { kind: 'climbs', label: say('Montées 2 par 2', 'Climbs, two steps at a time'), reps: Math.min(8, 3 + w) }, { kind: 'climbs', label: say('Montées 1 par 1, pieds rapides', 'Climbs, one step at a time, quick feet'), reps: Math.min(8, 3 + w) }, { kind: 'cooldown', label: say('Retour', 'Run home'), minutes: 15 }] }),
 	() => ({ type: 'Repos', title: say('Repos complet', 'Full rest') }),
@@ -156,24 +171,26 @@ export async function seedDemo() {
 					return;
 				}
 				const treadmill = i === 6 && w === 2;
-				const minutes = wobble(s.planned_min!, 5);
+				// Quality and the short easy run go along the lake, the rest over the hills.
+				const parts = s.type === 'Qualité' ? intervals(s.blocks![1].reps!, rand)
+					: i === 2 ? Array.from({ length: 9 }, (_, k): Part => ({ seconds: 300, speed: 2.55 + k * 0.012 + rand() * 0.06, hr: 131 + k, intensity: 0 })) : undefined;
+				const minutes = parts ? parts.reduce((sum, p) => sum + p.seconds, 0) / 60 : wobble(s.planned_min!, 5);
 				const running = s.type !== 'Renfo';
 				const easy = s.type !== 'Qualité' && s.type !== 'Escaliers';
 				const seconds = minutes * 60;
-				const speed = (easy ? 2.45 : 2.75) + w * 0.02;
+				const speed = parts ? parts.reduce((sum, p) => sum + p.seconds * p.speed, 0) / seconds : (easy ? 2.45 : 2.75) + w * 0.02;
 				const activity: Activity = {
 					id: `demo-${id}`, source: 'demo', source_id: String(id), date: s.date, start: `${s.date} 12:10`,
 					name: running ? say('Course à pied', 'Running') : say('Musculation', 'Strength'), sport: treadmill ? 'treadmill_running' : running ? 'running' : 'strength_training', place: running && !treadmill ? say('Démo', 'Demo') : null,
-					distance_m: running ? seconds * speed : null, duration_s: seconds, moving_s: seconds, gain_m: running ? wobble(110, 70) : null, loss_m: running ? 100 : null,
+					distance_m: running ? seconds * speed : null, duration_s: seconds, moving_s: seconds, gain_m: parts ? wobble(18, 6) : running ? wobble(110, 70) : null, loss_m: running ? 100 : null,
 					hr: running ? wobble(easy ? 138 : 156, 5) : 88, hr_max: running ? wobble(easy ? 152 : 178, 4) : 120, speed: running ? speed : null, gap_speed: running ? 2.5 + w * 0.025 + rand() * 0.12 : null,
 					cadence: running ? 168 : null, power: null, kcal: minutes * 11, te: easy ? 2.8 : 3.6, te_anaerobic: easy ? 0 : 1.4,
 					z1: seconds * 0.1, z2: seconds * (easy ? 0.35 + w * 0.1 : 0.2), z3: seconds * (easy ? 0.5 - w * 0.1 : 0.3), z4: seconds * (easy ? 0.05 : 0.35), z5: easy ? 0 : seconds * 0.05
 				};
 				saveActivity(activity);
 				if (isRun(activity.sport) && !treadmill) {
-					const samples = hillyRun(minutes, rand);
-					run('update activity set track = ? where id = ?', JSON.stringify(buildTrack(samples)), activity.id);
-					saveRoute(activity.id, samples);
+					const laps = s.type === 'Qualité' ? parts!.map((p): Lap => ({ seconds: p.seconds, distance_m: p.seconds * p.speed, hr: p.hr, intensity: p.intensity, trigger: 1 })) : [];
+					saveRecording(activity.id, demoRun(minutes, rand, parts), laps);
 				}
 				fillFromActivities(s.date);
 				if (s.date < date) run("update session set rating = ?, feeling = ?, logged_by = 'Claude' where id = ?", wobble(8, 1), say('Bonnes jambes, souffle tranquille.', 'Good legs, easy breathing.'), id);
@@ -193,7 +210,7 @@ export async function seedDemo() {
 		saveActivity({ ...other, id: 'demo-swim', source_id: 'swim', date: swim, start: `${swim} 12:20`, name: say('Natation', 'Swimming'), sport: 'lap_swimming', distance_m: 1000, duration_s: 1970, moving_s: 1750, gain_m: null, hr: 121, kcal: 250 });
 		const hike = addDays(start, 13);
 		saveActivity({ ...other, id: 'demo-hike', source_id: 'hike', date: hike, start: `${hike} 14:00`, name: say('Randonnée', 'Hiking'), sport: 'hiking', place: say('Démo', 'Demo'), distance_m: 13_600, duration_s: 11_300, moving_s: 9600, gain_m: 340, hr: 101, kcal: 840 });
-		saveRoute('demo-hike', hillyRun(190, random(7)));
+		saveRoute('demo-hike', demoRun(190, random(7)));
 		const main = saveRace({ name: say('Trail des Trois Crêtes', 'Three Ridges Trail'), date: addDays(start, 13 * 7 + 5), place: say('Course imaginaire', 'Made-up race'), distance_km: 52, gain_m: 1900, time_limit_min: 600, target_min: 420, goal: say('Finir en gardant de bonnes jambes.', 'Finish with good legs.'), main: true, status: say('Inscrit', 'Entered') });
 		saveRaceRoute(main.id, buildRoute(raceCourse()));
 		const drink = say('Boisson 1:0.8 citron', 'Lemon drink 1:0.8'), gel = say('Gel cola', 'Cola gel'), crackers = say('Crackers salés', 'Salted crackers');
@@ -210,7 +227,8 @@ export async function seedDemo() {
 			advice: say('Jusqu’au col, reste sous 142 bpm, même si ça double.|Marche dès que la pente dépasse 15 %.|Bois avant la grande montée, pas pendant.', 'Stay under 142 bpm until the pass, even when others overtake.|Walk as soon as the slope goes over 15%.|Drink before the long climb, not during it.').split('|')
 		}, 'Claude');
 		saveRace({ name: say('Trail des Sapins', 'Fir Tree Trail'), date: addDays(start, 12), distance_km: 16, gain_m: 400, status: say('Terminé', 'Finished') });
-		saveRace({ name: say('La Ronde du Lac', 'Round the Lake'), date: addDays(start, 8 * 7 + 6), distance_km: 21, gain_m: 300, status: say('Inscrit', 'Entered') });
+		saveRace({ name: say('La Ronde du Lac', 'Round the Lake'), date: addDays(start, 8 * 7 + 6), distance_km: 21.1, gain_m: 60, target_min: 116, status: say('Inscrit', 'Entered') });
+		saveRace({ name: say('10 km des Quais', 'Riverside 10K'), date: addDays(date, -58), distance_km: 10, gain_m: 25, result: '52:24', result_min: 52.4 });
 		logIssue(openIssue('pain', say('Tendon d’Achille droit', 'Right Achilles tendon'), addDays(date, -2)), addDays(date, -1), 2, say('Raide au réveil, passe en marchant.', 'Stiff on waking, eases off when walking.'));
 		saveWeekReview({
 			week: addDays(date, -7),

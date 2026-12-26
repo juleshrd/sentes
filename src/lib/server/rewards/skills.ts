@@ -2,7 +2,7 @@
  * What the race asks for, cut into skills, each with levels to pass. Every level comes from the
  * plan: a session that asks for more than any before it. Nothing is scored or made up.
  */
-import { duration } from '../../format.js';
+import { duration, metres, num, paceSeconds } from '../../format.js';
 import { t, tn } from '../../i18n/index.js';
 import type { Skill, SkillKey } from '../../rewards.js';
 import type { Block, Fuel, Session } from '../../types.js';
@@ -29,6 +29,8 @@ export interface Goal {
 }
 
 const repsDone = (b: Block) => Math.min(b.reps!, b.done_reps ?? b.reps!);
+/** Minutes of one repetition. By distance and without a pace, at five minutes per kilometre: it only ranks sessions. */
+const minutesOf = (b: Block) => b.minutes ?? ((b.metres ?? 0) / 1000) * (b.pace ? paceSeconds(b.pace) / 60 : 5);
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 export function goalsOf(session: Pick<Session, 'type' | 'planned_min' | 'actual_min' | 'blocks'>, fuel: (Pick<Fuel, 'planned_gh' | 'gut' | 'symptoms'> & { gh: number | null }) | null): Goal[] {
@@ -49,15 +51,17 @@ export function goalsOf(session: Pick<Session, 'type' | 'planned_min' | 'actual_
 		const level = sum(climbs.map((b) => b.reps!));
 		goals.push({ skill: 'climb', group: '', level, reached: Math.min(sum(climbs.map(repsDone)), level * share), label: `${level}`, unit: tn(level, 'montée', 'montées') });
 	}
-	const intervals = blocks.filter((b) => b.kind === 'interval' && b.minutes && (b.reps ?? 0) > 1);
+	const intervals = blocks.filter((b) => b.kind === 'interval' && ((b.minutes && (b.reps ?? 0) > 1) || b.metres));
 	if (intervals.length) {
-		const level = sum(intervals.map((b) => b.reps! * b.minutes!));
+		const level = sum(intervals.map((b) => (b.reps ?? 1) * minutesOf(b)));
 		const [only] = intervals;
-		const each = only.minutes! < 1 ? `${Math.round(only.minutes! * 60)}\u00a0s` : duration(only.minutes! * 60);
+		const byDistance = intervals.every((b) => b.metres) ? sum(intervals.map((b) => (b.reps ?? 1) * b.metres!)) : 0;
+		const each = only.metres ? metres(only.metres) : only.minutes! < 1 ? `${Math.round(only.minutes! * 60)}\u00a0s` : duration(only.minutes! * 60);
 		goals.push({
 			skill: 'pace', group: '', level,
-			reached: Math.min(sum(intervals.map((b) => repsDone(b) * Math.min(b.minutes!, b.done_minutes ?? b.minutes!))), level * share),
-			label: intervals.length === 1 ? `${only.reps}\u00a0× ${each}` : duration(level * 60), unit: intervals.length === 1 ? '' : t('d’effort')
+			reached: Math.min(sum(intervals.map((b) => (b.reps ? repsDone(b) : 1) * Math.min(minutesOf(b), b.done_minutes ?? minutesOf(b)))), level * share),
+			label: intervals.length === 1 ? ((only.reps ?? 1) > 1 ? `${only.reps}\u00a0× ${each}` : each) : byDistance ? num(byDistance / 1000, byDistance % 1000 ? 1 : 0) : duration(level * 60),
+			unit: intervals.length === 1 ? '' : byDistance ? 'km' : t('d’effort')
 		});
 	}
 	for (const b of blocks) {

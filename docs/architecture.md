@@ -25,6 +25,8 @@ One SvelteKit app, one SQLite file, one container. The MCP server and its OAuth 
 | `src/lib/server/push.ts`, `notices.ts` | Web Push, and when to announce an activity |
 | `src/lib/server/version.ts` | Version, what's new, daily check for updates ([how updates work](updates.md)) |
 | `src/lib/moment.ts` | What Today puts first: the night, the session, what was just done, or bedtime |
+| `src/lib/terrain.ts` | Flat or hilly: decides whether an outing or a race leads with its pace or with its climbs. There is no road or trail mode |
+| `src/lib/server/road.ts`, `recording.ts`, `reps.ts` | On the flat: times from 5 km to the marathon, fastest stretches of each run, repetitions found in the laps |
 | `src/lib/server/runner-day.ts` | The day the runner is living: past midnight, it goes on until they sleep |
 | `src/routes` | Screens |
 | `changelog` | What each version brings, by language |
@@ -36,6 +38,8 @@ One SvelteKit app, one SQLite file, one container. The MCP server and its OAuth 
 - **Carb step**: 10 g/h more after a successful test, same step while the stomach score is under 6 out of 10.
 - **Easy endurance**: average heart rate of the run against one cap (`easyCap` in `effort.ts`): the one agreed with the assistant (`save_profile`, `easy_hr_cap`), else the top of zone 2 in the watch. The app only says to slow down once a cap was agreed.
 
+- **Flat or hilly**: from 8 m of climb per kilometre, an outing or a race counts as hilly. A race with an unknown climb is a road race when its distance is a classic one, or when the runner said they run on the road.
+- **Road times**: from the best performance of the last six months on the flat, a race or a stretch of 5 km or more held in zone 4. From one distance to another, [Ricelo-Pace](https://github.com/rictau/ricelo-pace) (MIT), which adds weekly mileage to Riegel's formula, fitted on the runners of Vickers and Vertosick (2016). The range widens with the gap in distance, with age, and for the marathon.
 - **Passing times**: the target time, minus the stops, spread over the course by effort. Uphill, a metre costs what Minetti measured (2002); downhill, it helps by 12% at most. The assistant can plan a slower end.
 
 ## Sync

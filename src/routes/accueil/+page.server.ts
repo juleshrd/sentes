@@ -8,6 +8,8 @@ import { pastImport, syncStatus } from '#lib/server/watch/sync.js';
 import { switchLocale } from '#lib/server/locale.js';
 import { connectedClients } from '#lib/server/oauth.js';
 import { hasPlan } from '#lib/server/sessions.js';
+import { getSurface, setSurface } from '#lib/server/road.js';
+import { SURFACES } from '#lib/terrain.js';
 import { listSkills } from '#lib/server/skills.js';
 import { lastBrief, morningTime } from '#lib/server/wake.js';
 
@@ -22,12 +24,19 @@ export const load = ({ url }) => {
 		corosFailed: url.searchParams.has('echec'),
 		assistants: connectedClients().map((c) => c.name),
 		hasPlan: hasPlan(),
+		surface: getSurface(),
 		skills: [...listSkills().keys()],
 		morning: { time: morningTime(), last: lastBrief() }
 	};
 };
 
 export const actions = {
+	surface: async ({ request, locals }) => {
+		if (!locals.loggedIn) return fail(403, { message: t('Connecte-toi d’abord.') });
+		const asked = (await request.formData()).get('surface');
+		const chosen = SURFACES.find((s) => s === asked);
+		if (chosen) setSurface(chosen);
+	},
 	language: async (event) => {
 		if (hasPassword() && !event.locals.loggedIn) return fail(403, { message: t('Connecte-toi d’abord.') });
 		return switchLocale(event);

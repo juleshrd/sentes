@@ -9,6 +9,7 @@
 import { addDays, daysBetween } from '../dates.js';
 import type { Race } from '../types.js';
 import { all } from './db.js';
+import { LONGEST_KM, roadHistory, roadOn, roundRoad, type RoadHistory } from './road.js';
 import { isRun } from './sessions.js';
 
 /** 100 m of climb cost about as much as one more flat kilometre. */
@@ -121,31 +122,45 @@ const rounded = (minutes: number, whole: number) => {
 	return Math.round(minutes / step) * step;
 };
 
-export interface RaceCourse { km: number; gain_m: number | null; stops_min: number }
+export interface RaceCourse { km: number; gain_m: number | null; stops_min: number; /** Flat enough for a pace to mean something. */ road?: boolean }
 export type RaceEstimate = NonNullable<ReturnType<typeof estimateRace>>;
 
 /** Minutes, stops included, as they would have been told on that day. */
-function tellOn(day: string, { km, gain_m, stops_min }: RaceCourse, outings: Outing[]) {
+function tellOn(day: string, { km, gain_m, stops_min }: RaceCourse, outings: Outing[], road: RoadHistory | null) {
+	if (road) {
+		const run = roadOn(day, km, road);
+		const at = (min: number) => roundRoad(min + stops_min);
+		return run && { date: day, low: at(run.low), mid: at(run.min), high: at(run.high), exact: run.min + stops_min };
+	}
 	const found = estimateOn(day, { km, gain_m: gain_m ?? 0 }, outings);
 	if (!found || found.min < MIN_RACE_MIN) return null;
 	const at = (z: number) => rounded(found.min * Math.exp(z * WIDTH * found.off) + stops_min, found.min);
 	return { date: day, low: at(-1), mid: at(0), high: at(1), exact: found.min + stops_min };
 }
 
-export function estimateCurve(day: string, course: RaceCourse, outings: Outing[], view: Curve) {
+/** The performances to start from on a road race, when there is one. Without, the outings say what they can. */
+const roadFor = (day: string, course: RaceCourse, history?: RoadHistory) => {
+	if (!course.road || course.km > LONGEST_KM) return null;
+	history ??= roadHistory(day);
+	return roadOn(day, course.km, history) && history;
+};
+
+export function estimateCurve(day: string, course: RaceCourse, outings: Outing[], view: Curve, history?: RoadHistory) {
+	const road = roadFor(day, course, history);
 	const { days, step } = CURVES[view];
-	return Array.from({ length: days / step + 1 }, (_, i) => tellOn(addDays(day, i * step - days), course, outings)).filter((p) => p !== null);
+	return Array.from({ length: days / step + 1 }, (_, i) => tellOn(addDays(day, i * step - days), course, outings, road)).filter((p) => p !== null);
 }
 
-export function estimateRace(day: string, course: RaceCourse, outings = listOutings(day)) {
-	const now = tellOn(day, course, outings);
+export function estimateRace(day: string, course: RaceCourse, outings = listOutings(day), history?: RoadHistory) {
+	const road = roadFor(day, course, history);
+	const now = tellOn(day, course, outings, road);
 	if (!now) return null;
 	const start = addDays(day, -CHANGE);
-	const before = tellOn(start, course, outings);
+	const before = tellOn(start, course, outings, road);
 	/** What each recent outing changes: the estimate with it, less the one without. */
-	const recent = outings.filter((o) => o.date > start && o.date <= day);
+	const recent = road ? [] : outings.filter((o) => o.date > start && o.date <= day);
 	const moved = recent.map((o) => {
-		const without = tellOn(day, course, outings.filter((other) => other !== o));
+		const without = tellOn(day, course, outings.filter((other) => other !== o), null);
 		return { id: o.id, date: o.date, name: o.name, km: Math.round(o.km * 10) / 10, min: without ? Math.round(now.exact - without.exact) : 0 };
 	}).filter((o) => o.min).sort((a, b) => Math.abs(b.min) - Math.abs(a.min)).slice(0, 3);
 	const longest = outings.filter((o) => daysBetween(o.date, day) <= 365).reduce<Outing | null>((a, b) => (!a || effortKm(b) > effortKm(a) ? b : a), null);
@@ -154,6 +169,8 @@ export function estimateRace(day: string, course: RaceCourse, outings = listOuti
 		before: before && { date: before.date, low: before.low, mid: before.mid, high: before.high },
 		/** Minutes gained (below zero) or lost since then, before any rounding. */
 		change_min: before && Math.round(now.exact - before.exact), moved,
+		/** The performance it starts from. Null when it comes from all the outings. */
+		from: road && roadOn(day, course.km, road)!.from,
 		longest: longest && { name: longest.name, date: longest.date, km: Math.round(longest.km * 10) / 10, gain_m: Math.round(longest.gain_m), min: Math.round(longest.min) }
 	};
 }

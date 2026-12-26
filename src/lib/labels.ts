@@ -1,4 +1,4 @@
-import { exact } from './format.js';
+import { exact, metres } from './format.js';
 import { locale, t, tn, type Message } from './i18n/index.js';
 import type { Block, Fact, Issue, Product, SessionType } from './types.js';
 
@@ -44,8 +44,9 @@ export function blockFigures(b: Block): string {
 	const length = (m: number) => (m < 1 ? `${Math.round(m * 60)} s` : m % 1 ? `${Math.floor(m)} min ${String(Math.round((m % 1) * 60)).padStart(2, '0')}` : `${n(m)} min`);
 	const times = (reps: number) =>
 		b.kind === 'climbs' ? tn(reps, '{n} montée', '{n} montées') : b.kind === 'strength' ? tn(reps, '{n} tour', '{n} tours') : t('{n} fois', { n: reps });
-	const work = b.reps ? (b.minutes ? `${b.reps} × ${length(b.minutes)}` : times(b.reps)) : b.minutes ? length(b.minutes) : '';
-	return [work, b.rest_min ? t('récup {time}', { time: length(b.rest_min) }) : '', b.intensity ?? ''].filter(Boolean).join(', ');
+	const each = b.metres ? metres(b.metres) : b.minutes ? length(b.minutes) : '';
+	const work = b.reps && b.reps > 1 ? (each ? `${b.reps} × ${each}` : times(b.reps)) : each || (b.reps ? times(b.reps) : '');
+	return [work, b.pace ? `${b.pace} /km` : '', b.rest_min ? t('récup {time}', { time: length(b.rest_min) }) : '', b.intensity ?? ''].filter(Boolean).join(', ');
 }
 
 /** How long until a race: `J−12`. */

@@ -64,10 +64,11 @@ export const coros: WatchSource = {
 		// Counted before asking: a download that breaks off counts too.
 		taken(count + 1);
 		try {
-			const { samples, totals } = readFit(await getFile(label, Number(code)));
+			const recording = readFit(await getFile(label, Number(code)));
+			const { totals } = recording;
 			// On foot, FIT counts the steps of one leg.
 			if (totals?.cadence && /^10\d$/.test(code) && totals.cadence < 120) totals.cadence *= 2;
-			return { samples, totals };
+			return recording;
 		} catch (error) {
 			if (error instanceof CorosError && error.status === 429) taken(FILES_PER_DAY);
 			throw error;

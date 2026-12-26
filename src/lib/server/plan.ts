@@ -16,8 +16,10 @@ export const blockSchema = z.object({
 	circuit: text(80).optional().describe('For strength: name of a saved circuit. reps is then the number of rounds.'),
 	reps: z.number().int().min(1).max(200).optional().describe('Repetitions, climbs, or rounds of a circuit'),
 	minutes: z.number().min(0).max(1440).optional().describe('Length of the block, or of one repetition when reps is set'),
+	metres: z.number().int().min(50).max(100_000).optional().describe('Distance of the block, or of one repetition when reps is set, when it is run by distance: 6 × 1000 m is reps 6, metres 1000. Leave minutes out then.'),
+	pace: z.string().regex(/^([2-9]|1\d):[0-5]\d$/, 'Expected M:SS').optional().describe('Target pace per km, M:SS, e.g. "4:30". Only from a time the runner really ran, see get_race_times. On hills give an effort in intensity instead.'),
 	rest_min: z.number().min(0).max(60).optional(),
-	intensity: text(60).optional().describe('E.g. easy, threshold, VO2max, race pace, or a treadmill speed'),
+	intensity: text(60).optional().describe('E.g. easy, threshold, VO2max, marathon effort, or a treadmill speed'),
 	note: text(500).optional()
 });
 

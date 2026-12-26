@@ -1,5 +1,6 @@
 import type { SessionType } from '../../types.js';
 import type { Ease } from '../effort.js';
+import type { Best } from '../recording.js';
 import type { Goal } from './skills.js';
 
 /** A planned session, done or not, or an outing that was not planned. */
@@ -19,6 +20,8 @@ export interface Entry {
 	hr: number | null;
 	/** Against the cap of easy runs. Null for the other sessions. */
 	easy: Ease | null;
+	/** Best times over the usual distances, set on hard sessions and races only: an easy run is no place for a record. */
+	best: Best | null;
 	/** On a treadmill the distance is only an estimate. */
 	indoor: boolean;
 	fuel: { planned_gh: number | null; gh: number | null; gut: number | null; symptoms: string[] | null } | null;

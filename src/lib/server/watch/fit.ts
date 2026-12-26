@@ -26,14 +26,16 @@ export interface Totals {
 	te: number | null;
 	te_anaerobic: number | null;
 }
-export interface Recording { samples: Sample[]; totals: Totals | null }
+/** Cut by the watch or by the runner. `intensity` and `trigger` are FIT's own codes. */
+export interface Lap { seconds: number; distance_m: number; hr: number | null; intensity: number | null; trigger: number | null }
+export interface Recording { samples: Sample[]; laps: Lap[]; totals: Totals | null }
 /** 31 December 1989, in Unix seconds. */
 export const FIT_EPOCH = 631_065_600;
 
 interface Field { num: number; size: number }
 interface Definition { little: boolean; mesg: number; fields: Field[]; size: number }
 
-const SESSION = 18, RECORD = 20;
+const SESSION = 18, LAP = 19, RECORD = 20;
 const TIMESTAMP = 253, LATITUDE = 0, LONGITUDE = 1, ALTITUDE = 2, HEART_RATE = 3, DISTANCE = 5, ENHANCED_ALTITUDE = 78;
 /** Field number, bytes and scale of each total in a session message. */
 const TOTALS: Record<number, [keyof Totals, size: number, scale: number]> = {
@@ -47,7 +49,7 @@ export function readZip(zip: Uint8Array): Recording {
 	// Bounded, so that a broken archive cannot eat the memory of a small server.
 	const files = unzipSync(zip, { filter: (f) => /\.fit$/i.test(f.name) && f.originalSize < 64 * 1024 * 1024 });
 	const file = Object.values(files)[0];
-	return file ? readFit(file) : { samples: [], totals: null };
+	return file ? readFit(file) : { samples: [], laps: [], totals: null };
 }
 
 export function readFit(bytes: Uint8Array): Recording {
@@ -57,6 +59,7 @@ export function readFit(bytes: Uint8Array): Recording {
 	const end = Math.min(pos + view.getUint32(4, true), bytes.length);
 	const definitions: (Definition | undefined)[] = [];
 	const samples: Sample[] = [];
+	const laps: Lap[] = [];
 	let totals: Totals | null = null;
 	let time = 0;
 
@@ -98,6 +101,12 @@ export function readFit(bytes: Uint8Array): Recording {
 			pos += definition.size;
 			continue;
 		}
+		if (definition.mesg === LAP) {
+			const lap = readLap(view, pos, definition);
+			if (lap) laps.push(lap);
+			pos += definition.size;
+			continue;
+		}
 		for (const { num, size } of definition.fields) {
 			const u32 = size === 4 ? view.getUint32(at, definition.little) : 0xffffffff;
 			const u16 = size === 2 ? view.getUint16(at, definition.little) : 0xffff;
@@ -117,7 +126,25 @@ export function readFit(bytes: Uint8Array): Recording {
 		const placed = lat !== NO_POSITION && lon !== NO_POSITION && (lat !== 0 || lon !== 0);
 		samples.push({ time, distance, altitude, hr, ...(placed && { lat: lat * DEGREES, lon: lon * DEGREES }) });
 	}
-	return { samples, totals };
+	return { samples, laps, totals };
+}
+
+/** Time without the pauses, distance, heart rate, then what the lap was for and what ended it. */
+const LAP_FIELDS: Record<number, [keyof Lap, size: number, scale: number]> = {
+	8: ['seconds', 4, 1000], 9: ['distance_m', 4, 100], 15: ['hr', 1, 1], 23: ['intensity', 1, 1], 24: ['trigger', 1, 1]
+};
+function readLap(view: DataView, at: number, { fields, little }: Definition): Lap | null {
+	const lap = { seconds: null, distance_m: null, hr: null, intensity: null, trigger: null } as { [K in keyof Lap]: number | null };
+	for (const { num, size } of fields) {
+		const [name, expected, scale] = LAP_FIELDS[num] ?? [];
+		if (name && size === expected) {
+			const value = size === 1 ? view.getUint8(at) : view.getUint32(at, little);
+			if (value !== 2 ** (8 * size) - 1) lap[name] = value / scale!;
+		}
+		at += size;
+	}
+	const { seconds, distance_m, ...rest } = lap;
+	return seconds === null || distance_m === null ? null : { seconds, distance_m, ...rest };
 }
 
 const NO_TOTALS: Totals = { moving_s: null, gain_m: null, loss_m: null, hr: null, hr_max: null, cadence: null, power: null, te: null, te_anaerobic: null };

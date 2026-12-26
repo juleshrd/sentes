@@ -2,9 +2,10 @@
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { dayMonth, fullDate } from '#lib/dates.js';
-	import { duration, exact, num } from '#lib/format.js';
+	import { clock, duration, exact, num, raceTime } from '#lib/format.js';
 	import { t, tn } from '#lib/i18n/index.js';
 	import { keepOffline } from '#lib/offline.js';
+	import { HALF_KM } from '#lib/terrain.js';
 	import Ask from '#lib/components/Ask.svelte';
 	import Header from '#lib/components/Header.svelte';
 	import RaceCurves from '#lib/components/RaceCurves.svelte';
@@ -26,7 +27,12 @@
 	/** Numbered as on the profile. */
 	const marks = $derived(data.points.flatMap((p, i) => (p.role === 'point' ? [{ n: i, km: p.km }] : [])));
 	const gain = $derived(race.gain_m ?? route?.gain_m ?? null);
-	const stats = $derived([
+	const road = $derived(data.road);
+	const stats = $derived(road ? [
+		...(data.length_km ? [{ value: num(data.length_km, data.length_km % 1 >= 0.05 ? 1 : 0), unit: 'km', label: t('distance') }] : []),
+		...(data.goal_min ? [{ value: raceTime(data.goal_min), label: data.times_from === 'target' ? t('visées') : t('aujourd’hui, environ') }] : []),
+		...(data.pace_s ? [{ value: clock(data.pace_s), unit: '/km', label: t('à tenir') }] : [])
+	] : [
 		...(data.length_km ? [{ value: num(data.length_km, data.length_km % 1 >= 0.05 ? 1 : 0), unit: 'km', label: t('distance') }] : []),
 		...(gain ? [{ value: num(gain), unit: 'm', label: t('D+') }] : []),
 		...(data.start ? [{ value: data.start, label: t('départ') }] : []),
@@ -42,6 +48,8 @@
 		too_fast: { tone: 'effort', label: t('trop rapide aujourd’hui') }, bold: { tone: 'food', label: t('ambitieux') },
 		realistic: { tone: 'rec', label: t('réaliste') }, safe: { tone: 'rec', label: t('prudent') }
 	});
+	/** To the second when the race is short enough for it to count. */
+	const passing = (minutes: number) => (data.goal_min! < 150 ? clock(minutes * 60) : duration(minutes * 60));
 	const signed = (minutes: number) => `${minutes > 0 ? '+' : '−'}${min(Math.abs(minutes))}`;
 
 	let input: HTMLInputElement;
@@ -74,6 +82,31 @@
 
 <Header title={race.name} sub={[fullDate(race.date), race.place].filter(Boolean).join(', ')} back="/course" />
 
+{#snippet passages()}
+		{#if data.passages.length}
+			<section class="card" style="--o: 3">
+				<div class="head"><h2>{t('Tes passages')}</h2><span>{data.start ? t('départ à {time}', { time: data.start }) : ''}</span></div>
+				{#if data.times_from === 'estimate'}<p class="muted">{t('Calculés sur ton temps le plus probable, {time}, tant que tu n’as pas de temps visé.', { time: raceTime(data.goal_min!) })}</p>{/if}
+				<div class="rows">
+					{#each data.passages as p (`${p.km} ${p.name}`)}
+						<div class="passage">
+							<span class="strong">{p.name ?? (Math.abs(p.km - HALF_KM) < 0.01 ? t('Semi') : `${p.km} km`)}</span>
+							<span class="small muted">{[...p.take, p.cutoff ? t('Barrière {time}', { time: p.cutoff }) : ''].filter(Boolean).join(', ')}</span>
+							<span class="strong">{passing(p.min)}</span>
+						</div>
+					{/each}
+				</div>
+			</section>
+		{/if}
+		{#if road && !data.prepared}
+			<section class="card" style="--o: 4">
+				<h2>{t('Préparer cette course')}</h2>
+				<p>{t('Ton assistant y ajoute tes gels d’après tes tests nutrition, et deux ou trois consignes pour le jour J.')}</p>
+				<Ask label={t('Demander ma fiche')} text={t('Prépare ma fiche de course pour « {race} » dans Sentes : allure, gels d’après mes tests et consignes.', { race: race.name })} />
+			</section>
+		{/if}
+{/snippet}
+
 <div class="cols">
 	<div class="col">
 		<section class="card" style="--o: 1">
@@ -83,15 +116,16 @@
 			{#if kept && data.prepared}<p class="small muted">{t('Fiche gardée sur cet appareil : elle s’ouvre aussi sans réseau.')}</p>{/if}
 		</section>
 
-		{#if estimate || race.target_min}
+		{#if estimate || race.target_min || road}
 			<section class="card" style="--o: 2">
 				{#if estimate}
 					<div class="head"><h2>{t('Ton temps aujourd’hui')}</h2><a href="/course/temps">{t('Toutes mes courses')}</a></div>
-					<p class="big">{t('{low} à {high}', { low: min(estimate.low), high: min(estimate.high) })}</p>
-					<p class="muted">{estimate.stops_min ? t('Le plus probable : environ {time}, dont {stops} d’arrêts.', { time: min(estimate.mid), stops: min(estimate.stops_min) }) : t('Le plus probable : environ {time}.', { time: min(estimate.mid) })}</p>
-					{#if !estimate.gain_known}<p class="pill effort">{t('D+ inconnu : compté à plat, donc trop optimiste')}</p>{/if}
+					<p class="big">{t('{low} à {high}', { low: raceTime(estimate.low), high: raceTime(estimate.high) })}</p>
+					<p class="muted">{estimate.stops_min ? t('Le plus probable : environ {time}, dont {stops} d’arrêts.', { time: raceTime(estimate.mid), stops: min(estimate.stops_min) }) : t('Le plus probable : environ {time}.', { time: raceTime(estimate.mid) })}</p>
+					{#if estimate.from}<p class="small muted">{t('D’après « {name} », {km} km en {time} le {date}, et ton volume des dix dernières semaines. Tes footings ne disent pas ta vitesse.', { name: estimate.from.name, km: num(estimate.from.km, estimate.from.km % 1 >= 0.05 ? 1 : 0), time: clock(estimate.from.min * 60), date: dayMonth(estimate.from.date) })}</p>{/if}
+					{#if !estimate.gain_known && !road}<p class="pill effort">{t('D+ inconnu : compté à plat, donc trop optimiste')}</p>{/if}
 					{#if data.curve.line.length > 1}
-						<RaceCurves lines={[{ tone: 'effort', points: data.curve.line.map((p) => ({ date: p.date, value: p.mid, low: p.low, high: p.high })) }]} to={data.curve.to} format={min} step={[30, 60, 120, 180, 300, 600]} label={t('Ton temps estimé pour cette course sur six mois')} />
+						<RaceCurves lines={[{ tone: 'effort', points: data.curve.line.map((p) => ({ date: p.date, value: p.mid, low: p.low, high: p.high })) }]} to={data.curve.to} format={raceTime} step={[0.5, 1, 2, 5, 10, 30, 60, 120, 180, 300, 600]} label={t('Ton temps estimé pour cette course sur six mois')} />
 					{/if}
 					{#if estimate.moved.length}
 						<h3>{t('Ce qui a compté depuis 4 semaines')}</h3>
@@ -105,13 +139,14 @@
 					kept = await keepOffline([`/course/${race.id}`]);
 				})}>
 					<div class="head"><label for="target">{t('Mon temps visé')}</label>{#if data.target}<span class="pill {VERDICTS[data.target].tone}">{VERDICTS[data.target].label}</span>{/if}</div>
-					<div class="aim"><input id="target" name="target" autocomplete="off" placeholder={min(estimate?.mid ?? 450)} value={race.target_min ? min(race.target_min) : ''} /><button class="btn plain">{t('Enregistrer')}</button></div>
+					<div class="aim"><input id="target" name="target" autocomplete="off" placeholder={raceTime(estimate?.mid ?? 450)} value={race.target_min ? raceTime(race.target_min) : ''} /><button class="btn plain">{t('Enregistrer')}</button></div>
 					{#if form && 'target' in form}<p class="error" role="alert">{form.target}</p>{/if}
 				</form>
 			</section>
 		{/if}
 
-		{#if data.prepared}
+		{#if road}<!-- Its passages stand in the other column. -->
+		{:else if data.prepared}
 			<section class="card" style="--o: 3">
 				<div class="head"><h2>{t('Passages et ravitos')}</h2>{#if data.times_from && data.length_km}<span>{data.stops_min ? t('dont {time} d’arrêts', { time: min(data.stops_min) }) : t('sans arrêt prévu')}</span>{/if}</div>
 				{#if !data.times_from}<p class="muted">{t('Choisis un temps visé avec ton assistant pour voir tes heures de passage.')}</p>{:else if data.times_from === 'estimate'}<p class="muted">{t('Calculés sur ton temps le plus probable, {time}, tant que tu n’as pas de temps visé.', { time: min(data.goal_min!) })}</p>{/if}
@@ -175,6 +210,7 @@
 	</div>
 
 	<div class="col">
+		{#if road}{@render passages()}{/if}
 		{#if route}
 			<section class="card" style="--o: 2">
 				<div class="head"><h2>{t('Le parcours')}</h2><span>{route.climbs.length ? tn(route.climbs.length, '{n} montée', '{n} montées') : ''}</span></div>
@@ -207,16 +243,17 @@
 			<section class="card" style="--o: 5"><h2>{t('Consignes')}</h2><ul>{#each data.advice as line (line)}<li>{line}</li>{/each}</ul></section>
 		{/if}
 		{#if data.gear.length}
-			<section class="card" style="--o: 6"><h2>{t('Dans le sac')}</h2><ul>{#each data.gear as line (line)}<li>{line}</li>{/each}</ul></section>
+			<section class="card" style="--o: 6"><h2>{road ? t('À emporter') : t('Dans le sac')}</h2><ul>{#each data.gear as line (line)}<li>{line}</li>{/each}</ul></section>
 		{/if}
 		{#if data.prepared}
 			<div style="--o: 7"><Ask label={t('Ajuster ma fiche')} text={t('Revois ma fiche de course pour « {race} » dans Sentes : voici ce que je veux changer.', { race: race.name })} /></div>
-			{#if !route}<div style="--o: 8">{@render deposit(t('Déposer le GPX'), 'plain')}</div>{/if}
+			{#if !route && !road}<div style="--o: 8">{@render deposit(t('Déposer le GPX'), 'plain')}</div>{/if}
 		{/if}
 	</div>
 </div>
 
 <style>
+	.passage { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: baseline; gap: 12px; padding: 12px 0; font-variant-numeric: tabular-nums; }
 	.big { font-size: 30px; line-height: 1.15; font-weight: 680; letter-spacing: -0.045em; }
 	h3 { font-size: 15px; font-weight: 600; }
 	.shift { font-weight: 620; }

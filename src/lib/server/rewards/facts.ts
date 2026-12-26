@@ -1,9 +1,10 @@
 import { addDays, weekStart } from '../../dates.js';
-import { duration, exact, num, percent } from '../../format.js';
+import { clock, duration, exact, num, percent } from '../../format.js';
 import { t, tn, type Message } from '../../i18n/index.js';
 import type { Fact, FactKind } from '../../rewards.js';
 import { isEasyType } from '../effort.js';
 import { GUT_OK } from '../nutrition.js';
+import type { Best } from '../recording.js';
 import { isDone, type Entry } from './entry.js';
 
 const MAX_FACTS = 3;
@@ -21,6 +22,20 @@ const sum = (values: (number | null)[]) => values.reduce<number>((a, b) => a + (
 const mean = (values: number[]) => sum(values) / values.length;
 const time = (minutes: number) => duration(minutes * 60);
 const known = (values: (number | null)[]) => values.filter((v) => v !== null);
+
+const RECORDS: [metres: string, title: Message][] = [
+	['42195', 'Ton marathon le plus rapide'], ['21097.5', 'Ton semi le plus rapide'], ['10000', 'Ton 10 km le plus rapide'], ['5000', 'Ton 5 km le plus rapide'], ['1000', 'Ton kilomètre le plus rapide']
+];
+/** The longest distance covered faster than ever, on a session meant to be hard. */
+function record(best: Best, before: Entry[]): Fact | null {
+	for (const [metres, title] of RECORDS) {
+		const now = best[metres]?.[0];
+		const past = before.flatMap((e) => e.best?.[metres]?.[0] ?? []);
+		if (!now || !past.length || now >= Math.min(...past)) continue;
+		return { kind: 'record', value: clock(now), title: t(title), detail: t('Le précédent était de {time}.', { time: clock(Math.min(...past)) }) };
+	}
+	return null;
+}
 
 /** Heartbeats per flat-equivalent kilometre: 100 m of climb is worth about 1 km. */
 function beatsPerKm(e: Entry): number | null {
@@ -70,6 +85,8 @@ function runFacts(entry: Entry, before: Entry[]): Fact[] {
 	const climbed = climbedBefore + gain;
 	const summit = summitPassed(climbedBefore, climbed);
 
+	const fastest = entry.best && withinPlan(entry) && record(entry.best, runs);
+	if (fastest) facts.push(fastest);
 	const fuel = entry.fuel;
 	if (fuel?.planned_gh && fuel.gh !== null && fuel.gh >= fuel.planned_gh && fuel.gut !== null && fuel.gut >= GUT_OK && !fuel.symptoms?.length) {
 		facts.push({
@@ -137,11 +154,11 @@ function onPlan(entry: Entry): Fact[] {
 }
 
 const RANK: FactKind[] = [
-	'fuel', 'summit', 'longest', 'strength-weeks', 'easy', 'easier', 'climb', 'efficiency', 'distance',
+	'record', 'fuel', 'summit', 'longest', 'strength-weeks', 'easy', 'easier', 'climb', 'efficiency', 'distance',
 	'on-plan', 'strength', 'ascent', 'count'
 ];
 /** Always worth saying, even twice in a row. */
-const RARE: FactKind[] = ['fuel', 'summit', 'longest', 'distance'];
+const RARE: FactKind[] = ['record', 'fuel', 'summit', 'longest', 'distance'];
 
 /**
  * Up to three true things about a session, the most remarkable first. Kinds shown last time go

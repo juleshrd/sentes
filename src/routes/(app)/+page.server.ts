@@ -1,5 +1,5 @@
 import { addDays, daysBetween } from '#lib/dates.js';
-import { exact } from '#lib/format.js';
+import { clock, exact } from '#lib/format.js';
 import { clockTime, morningMinutes, toMinutes } from '#lib/history.js';
 import { bedtime, momentOf } from '#lib/moment.js';
 import { discoveryOf, nameNewPaths } from '#lib/server/explored.js';
@@ -14,10 +14,11 @@ import { runnerDay } from '#lib/server/runner-day.js';
 import { shapesOf } from '#lib/server/routes.js';
 import { t, tn } from '#lib/i18n/index.js';
 import { ISSUE_LABELS } from '#lib/labels.js';
-import { hasPlan, sessionsBetween } from '#lib/server/sessions.js';
+import { hasPlan, isRun, sessionsBetween } from '#lib/server/sessions.js';
 import { freshReview } from '#lib/server/week-review.js';
 import { versionNews } from '#lib/server/version.js';
 import { wakeTarget } from '#lib/server/wake.js';
+import { isHilly } from '#lib/terrain.js';
 import { withoutBrokenRests } from '#lib/rest.js';
 import type { Activity, Session } from '#lib/types.js';
 
@@ -37,9 +38,11 @@ function latestOf(sessions: ReturnType<typeof overview>['sessions'], extra: Acti
 	const last = finished.sort((a, b) => (a.ended ?? 0) - (b.ended ?? 0)).at(-1);
 	if (!last) return null;
 	const { activities, ...rest } = last;
+	const runs = activities.filter((a) => isRun(a.sport) && a.distance_m);
+	const flat = last.km && runs.length > 0 && last.minutes && !isHilly({ distance_m: last.km * 1000, gain_m: last.gain_m });
 	const shapes = shapesOf(activities);
 	return {
-		...rest, activityId: activities[0]?.id ?? null, hr: activities[0]?.hr ?? null,
+		...rest, pace: flat ? clock((runs.reduce((s, a) => s + a.duration_s, 0) * 1000) / runs.reduce((s, a) => s + a.distance_m!, 0)) : null, activityId: activities[0]?.id ?? null, hr: activities[0]?.hr ?? null,
 		path: activities.map((a) => shapes.get(a.id)?.path).find(Boolean) ?? null,
 		discovery: discoveryOf(activities.map((a) => a.id))
 	};
@@ -88,7 +91,7 @@ export const load = () => {
 			};
 		}),
 		week: {
-			start: week.start, goal: week.goal, phase: week.phase, km: week.km, gain_m: week.gain_m,
+			start: week.start, goal: week.goal, phase: week.phase, km: week.km, gain_m: week.gain_m, pace: week.pace_s && clock(week.pace_s),
 			done_min: week.done_min, planned_min: week.planned_min,
 			sessions: withoutBrokenRests(week.sessions, week.extra).map(({ id, date, title, type, done, planned_min }) => ({ id, date, title, type, done, planned_min }))
 		},

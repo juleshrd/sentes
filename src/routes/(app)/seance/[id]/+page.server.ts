@@ -5,6 +5,7 @@ import { getFuel, listProducts } from '#lib/server/nutrition.js';
 import { rewardFor } from '#lib/server/rewards/index.js';
 import { viewSessions } from '#lib/server/overview.js';
 import { routeDetailsOf } from '#lib/server/routes.js';
+import { repsOf } from '#lib/server/reps.js';
 import { getSession } from '#lib/server/sessions.js';
 import { heartZones, zoneBounds } from '#lib/server/zones.js';
 
@@ -21,6 +22,7 @@ export const load = ({ params }) => {
 		reward: rewardFor(`s${id}`, found.date),
 		tracks: session.activities.map((a) => details.get(a.id)?.track ?? null),
 		lines: session.activities.map((a) => details.get(a.id)?.line ?? null),
+		reps: repsOf(session.blocks, session.activities),
 		circuits: circuitsOf(session.blocks),
 		fuel: getFuel(id),
 		products: listProducts().filter((p) => p.stock !== 0 && p.carbs_g)

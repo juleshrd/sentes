@@ -1,16 +1,14 @@
 import { capitalize } from '../dates.js';
 import { t, tn } from '../i18n/index.js';
 import { clock, duration, num, pace } from '../format.js';
+import { isHilly } from '../terrain.js';
 import type { Activity, ExploredMap } from '../types.js';
 
 export interface Figure { key: 'sessions' | 'distance' | 'duration' | 'gain' | 'pace' | 'hr' | 'fresh' | 'found' | 'total' | 'passes' | 'boulevards'; value: string; unit: string; label: string }
 /** More would crowd a story. */
 export const MOST_FIGURES = 3;
-/** Metres climbed per kilometre from which the climbing says more than the pace. */
-const HILLY = 8;
 
 type Recorded = Pick<Activity, 'sport' | 'distance_m' | 'duration_s' | 'gain_m' | 'speed' | 'hr'>;
-export const isHilly = (a: Recorded) => Boolean(a.gain_m && a.distance_m && a.gain_m / (a.distance_m / 1000) >= HILLY);
 
 export function figuresOf(a: Recorded): Figure[] {
 	return [

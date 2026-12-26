@@ -4,7 +4,7 @@
 	import { t, tn } from '#lib/i18n/index.js';
 	import { capitalize, fullDate, longDate, shortDate } from '#lib/dates.js';
 	import { levelText, SKILL_LABELS } from '#lib/rewards.js';
-	import { clock, duration, num } from '#lib/format.js';
+	import { clock, duration, num, raceTime } from '#lib/format.js';
 	import Ask from '#lib/components/Ask.svelte';
 	import Header from '#lib/components/Header.svelte';
 	import Levels from '#lib/components/rewards/Levels.svelte';
@@ -17,9 +17,14 @@
 	onMount(() => void keepOffline([data.main, ...data.others].flatMap((r) => (r?.sheet ? `/course/${r.id}` : []))));
 	const main = $derived(data.main);
 	const passed = $derived(data.skills.reduce((n, s) => n + s.passed, 0));
+	const km = (value: number) => num(value, value % 1 >= 0.05 ? 1 : 0);
 	const stats = $derived(main ? [
-		...(main.distance_km ? [{ value: num(main.distance_km), unit: 'km', label: t('distance') }] : []),
-		...(main.gain_m ? [{ value: num(main.gain_m), unit: 'm', label: t('D+') }] : []),
+		...(main.distance_km ? [{ value: km(main.distance_km), unit: 'km', label: t('distance') }] : []),
+		...(data.road && main.target_min && main.distance_km ? [
+			{ value: raceTime(main.target_min), label: t('visées') },
+			{ value: clock(((main.target_min - data.stops_min) * 60) / main.distance_km), unit: '/km', label: t('à tenir') }
+		] : []),
+		...(main.gain_m && !data.road ? [{ value: num(main.gain_m), unit: 'm', label: t('D+') }] : []),
 		...(main.time_limit_min ? [{ value: duration(main.time_limit_min * 60), label: t('barrière') }] : [])
 	] : []);
 	const link = (url: string | null) => (url && /^https?:\/\//.test(url) ? url : null);
@@ -42,13 +47,14 @@
 			<section class="card">
 				{#if stats.length}<Stats items={stats} />{/if}
 				{#if main.goal}<p>{main.goal}</p>{/if}
-				{#if main.target_min}<p class="muted">{main.distance_km
+				{#if data.road && data.verdict}<p class="pill {data.verdict === 'realistic' || data.verdict === 'safe' ? 'rec' : data.verdict === 'bold' ? 'food' : 'effort'}">{{ realistic: t('Réaliste aujourd’hui'), safe: t('Prudent aujourd’hui'), bold: t('Ambitieux aujourd’hui'), too_fast: t('Trop rapide aujourd’hui') }[data.verdict]}</p>{/if}
+				{#if main.target_min && !data.road}<p class="muted">{main.distance_km
 					? t('Environ {time} visées, soit {pace} /km arrêts compris.', { time: duration(main.target_min * 60), pace: clock((main.target_min * 60) / main.distance_km) })
 					: t('Environ {time} visées.', { time: duration(main.target_min * 60) })}</p>{/if}
 				{#if main.note}<p class="muted">{main.note}</p>{/if}
 				<div class="rows sheet" data-sveltekit-reload>
-					<LinkRow href="/course/temps" icon="form" tone="sleep" title={t('Mes temps de course')} sub={data.estimate ? t('Aujourd’hui : {low} à {high}', { low: duration(data.estimate.low * 60), high: duration(data.estimate.high * 60) }) : t('Ce que tu ferais aujourd’hui sur tes courses prévues')} />
-					<LinkRow href="/course/{main.id}" icon="route" tone="effort" title={t('Ma fiche de course')} sub={main.sheet ? t('Passages, ravitos et barrières') : t('À préparer avec le GPX et ton assistant')} />
+					<LinkRow href="/course/temps" icon="form" tone="sleep" title={t('Mes temps de course')} sub={data.estimate ? t('Aujourd’hui : {low} à {high}', { low: raceTime(data.estimate.low), high: raceTime(data.estimate.high) }) : t('Ce que tu ferais aujourd’hui sur tes courses prévues')} />
+					<LinkRow href="/course/{main.id}" icon="route" tone="effort" title={t('Ma fiche de course')} sub={data.road ? t('Passages et gels') : main.sheet ? t('Passages, ravitos et barrières') : t('À préparer avec le GPX et ton assistant')} />
 				</div>
 				{#if link(main.url)}<a class="btn plain" href={link(main.url)} target="_blank" rel="noreferrer">{t('Site de la course')}</a>{/if}
 			</section>
@@ -69,6 +75,7 @@
 		{/if}
 		<section class="card">
 			<div class="rows lines">
+				{#if !main}<LinkRow href="/course/temps" icon="form" tone="sleep" title={t('Mes temps de course')} sub={t('Du 5 km au marathon, d’après tes courses')} />{/if}
 				<LinkRow href="/nutrition" icon="food" tone="food" title={t('Nutrition')} sub={t('Prochain palier : {n} g/h.', { n: data.next.gh })} value={data.best ? `${data.best} g/h` : undefined} />
 			</div>
 		</section>
@@ -90,7 +97,7 @@
 				<div class="rows lines" data-sveltekit-reload>
 					{#each data.others as r (r.id)}
 						<LinkRow href="/course/{r.id}" title={r.name} value="{r.in_days} {t('j')}"
-							sub={[shortDate(r.date), r.distance_km ? `${num(r.distance_km)} km` : '', r.gain_m ? t('{n} m D+', { n: num(r.gain_m) }) : '', r.sheet ? t('fiche prête') : r.status ?? ''].filter(Boolean).join(', ')} />
+							sub={[shortDate(r.date), r.distance_km ? `${km(r.distance_km)} km` : '', r.gain_m ? t('{n} m D+', { n: num(r.gain_m) }) : '', r.sheet ? t('fiche prête') : r.status ?? ''].filter(Boolean).join(', ')} />
 					{/each}
 				</div>
 			</section>
@@ -99,7 +106,7 @@
 			<section class="card">
 				<h2>{t('Courses passées')}</h2>
 				<div class="rows lines">
-					{#each data.past as r (r.id)}<div class="row"><span><span class="strong">{r.name}</span><span class="small muted">{fullDate(r.date)}{r.distance_km ? `, ${num(r.distance_km)} km` : ''}</span></span><span>{r.result ?? ''}</span></div>{/each}
+					{#each data.past as r (r.id)}<div class="row"><span><span class="strong">{r.name}</span><span class="small muted">{fullDate(r.date)}{r.distance_km ? `, ${km(r.distance_km)} km` : ''}</span></span><span>{r.result ?? ''}</span></div>{/each}
 				</div>
 			</section>
 		{/if}

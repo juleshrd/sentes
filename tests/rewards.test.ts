@@ -25,7 +25,7 @@ const WEEK: SessionType[] = ['Repos', 'EF', 'Renfo', 'EF', 'Repos', 'Sortie long
 
 const entry = (date: string, type: SessionType | null, over: Partial<Entry> = {}): Entry => ({
 	key: `s${date}${type}`, date, at: `${date} 08:00`, type, strength: type === 'Renfo', planned_min: type && type !== 'Repos' ? 40 : null,
-	done: type !== 'Repos', minutes: type === 'Repos' ? null : 40, km: type === 'Renfo' || type === 'Repos' ? null : 6, gain_m: null, hr: null,
+	done: type !== 'Repos', minutes: type === 'Repos' ? null : 40, km: type === 'Renfo' || type === 'Repos' ? null : 6, gain_m: null, best: null, hr: null,
 	easy: null, indoor: false, fuel: null, goals: [], ...over
 });
 /** Every session done, except on the given days. */

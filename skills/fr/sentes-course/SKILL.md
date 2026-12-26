@@ -1,6 +1,6 @@
 ---
 name: sentes-course
-description: Prépare la fiche d'une course dans Sentes à partir de son GPX, avec heures de passage, ravitos, quantités tirées des tests nutrition et barrières horaires. À utiliser quand le coureur envoie un tracé, prépare une course précise ou demande son ravitaillement de course.
+description: Prépare la fiche d'une course dans Sentes, sur route (allure, passages, gels) ou en trail à partir de son GPX, avec heures de passage, ravitos, quantités tirées des tests nutrition et barrières horaires. À utiliser quand le coureur envoie un tracé, prépare une course précise ou demande son ravitaillement de course.
 ---
 
 # Préparer une course
@@ -10,6 +10,17 @@ But : une fiche que le coureur lit en courant, sans réseau. L'app calcule les h
 ## 1. Regarder ce qui existe
 
 `get_races`, puis `get_race_sheet` : tracé, fiche, tests nutrition, et `warnings`, la liste de ce qui manque. Lis aussi `get_profile` et `get_nutrition`. Course inconnue : crée-la avec `save_race`.
+
+## Sur route
+
+`road: true` dans `get_race_sheet` : la course est plate, donc l'allure commande.
+
+- Pas besoin de GPX : passe directement au temps visé. L'app donne l'allure à tenir et un passage tous les 5 km (chaque kilomètre jusqu'au 10 km).
+- `estimate` part d'une course ou d'un effort soutenu sur du plat (`from`) et de son volume. Les footings n'y comptent pas. Un marathon tiré d'une course plus courte se trompe souvent de dix minutes ou plus : dis-le, et conseille de partir au milieu de la fourchette plutôt qu'à son début.
+- Les secondes se notent en décimales : 42 min 30 s donne `target_min: 42.5`.
+- Gels : un point par prise, au kilomètre d'un passage (`km: 5`, `kind: crew` s'il le porte, `aid` au ravito), avec `take`. En dessous d'une heure et quart d'effort, il n'en faut en général pas.
+- `advice` : deux ou trois phrases sur l'allure. La plus utile : ne pas aller plus vite que prévu sur les premiers kilomètres.
+- Pas d'arrêt compté aux ravitos, sauf `aid_stop_min`.
 
 ## 2. Faire entrer le tracé
 
@@ -83,7 +94,7 @@ Cherche le règlement et la page des ravitos : heure de départ, km et contenu d
 - Donne toujours la fourchette, `low` à `high`, et le temps le plus probable, `mid`. Pour une course lointaine ou bien plus longue que `longest`, dis qu'elle est large et qu'elle se resserrera avec les sorties longues.
 - Raconte l'évolution avec `change_min` (minutes gagnées, en négatif, ou perdues en 4 semaines) et `moved` (les sorties qui l'ont fait changer, en minutes).
 - `gain_known: false` : le D+ manque et le temps est trop optimiste. Cherche-le sur la page officielle et enregistre-le.
-- Aucune estimation : la course dure moins d'une heure et demie, ou il y a trop peu de sorties. Dis-le, n'invente pas de temps.
+- Aucune estimation : en trail, la course dure moins d'une heure et demie ou il y a trop peu de sorties ; sur route, il manque une performance récente. Dis-le, n'invente pas de temps.
 - Il parle d'une ancienne course que sa montre n'a pas vue : enregistre-la avec `save_race` (date passée, distance, D+, `result_min`). Elle comptera comme repère.
 - Il fixe un temps : passe `target_min` et dis franchement ce que vaut `target` : `too_fast` (plus rapide que toute la fourchette), `bold` (possible un bon jour), `realistic`, `safe`. Sans temps visé, les passages suivent `mid`.
 - Chaleur, boue, nuit : l'estimation ne les compte pas. Dis-le si la course s'y prête.

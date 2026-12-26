@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
 
 /** Each entry runs once, in order. Never edit one that has shipped: add another. */
-const MIGRATIONS = [
+export const MIGRATIONS = [
 	`
 	create table setting (key text primary key, value text not null) strict;
 	create table day (
@@ -201,6 +201,19 @@ const MIGRATIONS = [
 	`
 	alter table race add column result_min int;
 	alter table race_sheet add column aid_stop_min real;
+	`,
+	// Laps and best times of each recording, and race times to the second: a 10 km is not told in minutes.
+	`
+	alter table activity add column laps text;
+	alter table activity add column best text;
+	alter table race add column target_time real;
+	update race set target_time = target_min;
+	alter table race drop column target_min;
+	alter table race rename column target_time to target_min;
+	alter table race add column result_time real;
+	update race set result_time = result_min;
+	alter table race drop column result_min;
+	alter table race rename column result_time to result_min;
 	`
 ];
 

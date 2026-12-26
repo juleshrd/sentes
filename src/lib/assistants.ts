@@ -1,3 +1,4 @@
+import type { Surface } from './terrain.js';
 import { locale, region, t, type Message } from './i18n/index.js';
 
 export const ASSISTANTS = {
@@ -31,6 +32,12 @@ export const ASSISTANTS = {
 } as const satisfies Record<string, { name: string; connector: string; steps: Message[]; note: Message; skills: Message; tasks: string; morning: Message }>;
 export type AssistantKey = keyof typeof ASSISTANTS;
 
+export const RUNS = {
+	road: { label: 'Sur route', coach: 'Tu es mon coach de course à pied. Je cours surtout sur route.' },
+	trail: { label: 'En trail', coach: 'Tu es mon coach de trail. Je cours surtout en trail.' },
+	both: { label: 'Les deux', coach: 'Tu es mon coach de course à pied et de trail. Je cours sur route et en trail.' }
+} as const satisfies Record<Surface, { label: Message; coach: Message }>;
+
 export const SITUATIONS = {
 	race: { label: 'J’ai une course', ask: 'J’ai une course en vue : [nom, date et distance, ou un lien]. Enregistre-la, puis construis-moi un plan jusqu’au jour J.' },
 	search: { label: 'Je cherche un objectif', ask: 'Je n’ai pas encore de course. Regarde ce que je fais aujourd’hui et propose-moi deux ou trois objectifs réalistes, puis un plan.' },
@@ -41,7 +48,7 @@ export type SituationKey = keyof typeof SITUATIONS;
 
 const SKILLS = ['sentes-demarrage', 'sentes-matin', 'sentes-seance', 'sentes-coach', 'sentes-renfo', 'sentes-nutrition', 'sentes-course'];
 
-export const firstMessage = (situation: SituationKey) => `${t('Tu es mon coach de course à pied et de trail. Mes données et mon plan sont dans mon app Sentes, à laquelle tu es connecté.')}
+export const firstMessage = (situation: SituationKey, surface: Surface | null) => `${t(surface ? RUNS[surface].coach : 'Tu es mon coach de course à pied et de trail.')} ${t('Mes données et mon plan sont dans mon app Sentes, à laquelle tu es connecté.')}
 
 1. ${t('Lis la méthode « sentes-demarrage » avec l’outil read_skill et suis-la.')}
 2. ${t('Si tu sais enregistrer des skills, propose-moi d’installer ceux de Sentes, sans rien changer à leur texte : {names}.', { names: new Intl.ListFormat(region()).format(SKILLS) })}

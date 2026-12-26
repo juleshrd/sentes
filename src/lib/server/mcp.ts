@@ -3,6 +3,8 @@ import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 import { addDays, daysBetween, today, weekStart } from '../dates.js';
 import { EXERCISES } from '../exercises.js';
+import { splitsOf, isHilly, SURFACES } from '../terrain.js';
+import { clock } from '../format.js';
 import { FACT_KINDS, ISSUE_KINDS, PRODUCT_KINDS, type Day, type Track } from '../types.js';
 import { listCompanions } from './companions.js';
 import { circuitSchema, deleteCircuit, listCircuits, saveCircuit } from './circuits.js';
@@ -20,11 +22,13 @@ import { CourseError } from './gpx.js';
 import { importGpx, importShort } from './race-route.js';
 import type { RaceEstimate } from './race-estimate.js';
 import { estimateFor, hasSheet, saveSheet, sheetSchema, sheetWarnings, viewSheet } from './race-sheet.js';
+import { lapsOf, repsOf } from './reps.js';
+import { classicTimes, getSurface, roadHistory, setSurface, weeklyKm } from './road.js';
 import { deleteRace, getRace, listRaces, raceSchema, saveRace } from './races.js';
 import { daysBetweenDates } from './recovery.js';
 import { getLine } from './routes.js';
 import { runnerDay } from './runner-day.js';
-import { activitiesBetween, getActivity, getSession, logFeedback } from './sessions.js';
+import { activitiesBetween, getActivity, getSession, isRun, logFeedback } from './sessions.js';
 import { listSkills, skillCatalog, skillVersions } from './skills.js';
 import { fuelSchema, listGuides, saveGuide } from './transfer.js';
 import { VERSION } from './version.js';
@@ -189,14 +193,24 @@ function build(author: string): McpServer {
 
 	tool('get_activity', {
 		title: t('Détail d’une activité'),
-		description: 'One activity with each climb: length, gain, grade in percent, heart rate, duration. `map` is a link the runner can open to see the route.',
+		description: 'One activity with each climb: length, gain, grade in percent, heart rate, duration. On a run, splits gives the pace and heart rate of each kilometre (each five on a long one). laps are those of the watch, and reps the planned repetitions found among them: compare them with the target pace of the block. Older activities may have no laps. `map` is a link the runner can open to see the route.',
 		annotations: READ, input: z.object({ id: z.string().max(80) })
 	}, ({ id }) => {
 		const found = getActivity(id);
 		if (!found) throw new PlanError(`No activity ${id}.`);
 		const { track, ...activity } = found;
 		const map = getLine(id) && process.env.ORIGIN ? { map: `${process.env.ORIGIN}/activite/${id}/carte` } : {};
-		return { ...activity, ...map, climbs: track ? (JSON.parse(track) as Track).climbs : 'No elevation profile for this activity' };
+		const profile = track ? JSON.parse(track) as Track : null;
+		const laps = lapsOf([activity]).get(id);
+		const { sessions } = viewSessions(activity.date, activity.date);
+		const blocks = sessions.find((s) => s.activities.some((a) => a.id === id))?.blocks ?? [];
+		return {
+			...activity, ...map, ground: isHilly(activity) ? 'hilly' : 'flat',
+			splits: profile && isRun(activity.sport) ? splitsOf(profile).map((s) => ({ km: `${s.from_km}-${Math.round(s.to_km * 100) / 100}`, pace: clock(s.pace_s), hr: s.hr })) : null,
+			laps: laps?.slice(0, 80).map((l) => ({ m: Math.round(l.distance_m), time: clock(l.seconds), pace: l.distance_m > 0 ? clock((l.seconds * 1000) / l.distance_m) : null, hr: l.hr })),
+			reps: repsOf(blocks, [activity]).map((set) => ({ block: set.block, target: set.target_s && clock(set.target_s), average: clock(set.pace_s), hr: set.hr, paces: set.reps.map((r) => clock(r.pace_s)) })),
+			climbs: profile ? profile.climbs : 'No elevation profile for this activity'
+		};
 	});
 
 	tool('log_session', {
@@ -353,6 +367,24 @@ function build(author: string): McpServer {
 		title: t('Courses'), description: 'All races, past and future. sheet: true when a course or a race sheet is saved, see get_race_sheet. estimate: minutes a race to come would take them today, stops included, from their own outings. Always tell it as a range.', annotations: READ, input: z.object({})
 	}, () => listRaces().map((race) => ({ ...race, sheet: hasSheet(race.id) || null, estimate: brief(estimateFor(race)) })));
 
+	tool('get_race_times', {
+		title: t('Temps sur route'),
+		description: 'What the runner would run today over 5 km, 10 km, a half marathon and a marathon, as a range, with their record on each. Works with no race planned. It starts from their best recent performance on the flat (from), a race or an effort held in zone 4, and from their weekly mileage. Take training paces from here, never from an easy run. Nothing without such a performance: suggest a 5 km as hard as they can, or a small race, and use effort in words until then. Always tell it as a range: a marathon worked out from a shorter race is off by about 11 minutes on average.',
+		annotations: READ, input: z.object({})
+	}, () => {
+		const day = today();
+		const history = roadHistory(day);
+		const time = (minutes: number) => clock(minutes * 60);
+		return {
+			weekly_km: Math.round(weeklyKm(day, history)),
+			times: classicTimes(day, history).map(({ km, estimate, from, record }) => ({
+				km, estimate: estimate && { low: time(estimate.low), mid: time(estimate.mid), high: time(estimate.high), pace: clock(estimate.pace_s) },
+				from: from && { ...from, min: undefined, km: Math.round(from.km * 100) / 100, time: time(from.min) },
+				record: record && { time: time(record.min), date: record.date, name: record.name }
+			}))
+		};
+	});
+
 	tool('save_race', {
 		title: t('Enregistrer une course'),
 		description: 'Adds a race, or updates one when race_id is given. Only use figures the runner gave or that you read on the official page. It does not change the plan: propose that separately.',
@@ -389,7 +421,7 @@ function build(author: string): McpServer {
 
 	tool('get_race_sheet', {
 		title: t('Fiche de course'),
-		description: 'Everything to prepare one race: its course (length, climbs, named places of the file with their km), and the sheet the runner follows on the day: passing times, aid stations, what to take, margin before each cut-off. fuel.tested is the best rate their gut took well, with how long it was held: when it is missing, no test backs any rate. estimate is the time they would take today, stops included, in minutes: low to high holds four times out of five, mid is the middle, before is the same four weeks ago, change_min the minutes gained (below zero) or lost since, moved lists the recent outings that changed it most. target says whether the chosen time fits: too_fast, bold, realistic or safe. warnings lists what to fix or tell the runner.',
+		description: 'Everything to prepare one race. road: true on a flat race: passages gives a time every 5 km (every km up to 10) and pace_s the pace to hold, in seconds per km, and no GPX is needed. Otherwise: its course (length, climbs, named places of the file with their km), and the sheet the runner follows on the day: passing times, aid stations, what to take, margin before each cut-off. fuel.tested is the best rate their gut took well, with how long it was held: when it is missing, no test backs any rate. estimate is the time they would take today, stops included, in minutes: low to high holds four times out of five, mid is the middle, before is the same four weeks ago, change_min the minutes gained (below zero) or lost since, moved lists the recent outings that changed it most. target says whether the chosen time fits: too_fast, bold, realistic or safe. warnings lists what to fix or tell the runner.',
 		annotations: READ, input: z.object({ race_id: z.number().int() })
 	}, ({ race_id }) => raceSheet(race_id));
 
@@ -422,7 +454,7 @@ function build(author: string): McpServer {
 		annotations: WRITE,
 		input: sheetSchema.extend({
 			race_id: z.number().int(),
-			target_min: z.number().int().min(1).max(20_000).optional().describe('Target time in minutes, stops included. Same field as in save_race.')
+			target_min: z.number().min(1).max(20_000).optional().describe('Target time in minutes, stops included. Decimals hold the seconds: 42.5 is 42 min 30 s. Same field as in save_race.')
 		})
 	}, ({ race_id, ...sheet }) => {
 		saveSheet(race_id, sheet, author);
@@ -496,7 +528,7 @@ function build(author: string): McpServer {
 		annotations: READ, input: z.object({})
 	}, () => {
 		const known = constraints();
-		return { ...known, ...(!known.facts.length && { next: 'Nothing is known yet: follow the sentes-demarrage skill.' }), fuel_goal_gh: fuelGoal(), hr_zones: describeZones(), easy_cap: describeCap(),
+		return { ...known, surface: getSurface() ?? 'Unknown: road, trail or both? Ask, then save_profile.', ...(!known.facts.length && { next: 'Nothing is known yet: follow the sentes-demarrage skill.' }), fuel_goal_gh: fuelGoal(), hr_zones: describeZones(), easy_cap: describeCap(),
 			wake_targets: listWakeSteps().map(({ start, wake, weekend }) => ({ from: start, wake: wake ?? 'none', weekend })),
 			guides: listGuides()
 		};
@@ -525,10 +557,11 @@ function build(author: string): McpServer {
 
 	tool('save_profile', {
 		title: t('Mettre à jour le profil'),
-		description: 'Replaces the free-text summary of the runner, sets the carbohydrate goal, the heart-rate cap of easy runs, the time they aim to get up, or saves a guide note such as what each pace means. Lasting facts go through remember instead.',
+		description: 'Replaces the free-text summary of the runner, sets what they mostly run on, the carbohydrate goal, the heart-rate cap of easy runs, the time they aim to get up, or saves a guide note such as what each pace means. Lasting facts go through remember instead.',
 		annotations: WRITE,
 		input: z.object({
 			profile: z.string().trim().min(1).max(6000).optional().describe('The whole profile, in short lines'),
+			surface: z.enum(SURFACES).optional().describe('What the runner mostly runs on, as they said. The app adapts to each outing by itself: this only settles what no outing or race can tell.'),
 			fuel_goal_gh: z.number().min(20).max(150).optional(),
 			easy_hr_cap: z.number().int().min(80).max(200).nullable().optional().describe('Average bpm not to pass on easy runs, used everywhere in the app. Only a figure the runner agreed to. null goes back to zone 2 of the watch.'),
 			wake_targets: z.array(z.object({
@@ -538,9 +571,10 @@ function build(author: string): McpServer {
 			})).min(1).max(60).optional().describe('Agreed with the runner. Send every step from the first one that changes: later ones already saved are replaced, earlier ones stay.'),
 			guide: z.object({ title: z.string().trim().min(1).max(120), body: z.string().trim().min(1).max(4000) }).optional()
 		})
-	}, ({ profile, fuel_goal_gh, easy_hr_cap, wake_targets, guide }) => {
+	}, ({ profile, surface, fuel_goal_gh, easy_hr_cap, wake_targets, guide }) => {
 		if (wake_targets) saveWakeSteps(wake_targets.map(({ from, ...step }) => ({ start: from, ...step })));
 		if (profile) setSetting('profile', profile);
+		if (surface) setSurface(surface);
 		if (fuel_goal_gh) setSetting('fuel_goal', String(fuel_goal_gh));
 		if (easy_hr_cap !== undefined) saveEasyCap(easy_hr_cap);
 		if (guide) saveGuide(guide.title, guide.body);

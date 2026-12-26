@@ -4,6 +4,7 @@
  * time and the nutrition tests each time, so that a test logged later shows at once.
  */
 import * as z from 'zod';
+import { exact } from '../format.js';
 import { t } from '../i18n/index.js';
 import { addDays, today } from '../dates.js';
 import type { FuelItem, Product, Race, RacePoint, RaceRoute, RaceSheet } from '../types.js';
@@ -11,6 +12,8 @@ import { get, transaction, upsert } from './db.js';
 import { fuelTests, GUT_OK, productRecords, type FuelTest, type ProductRecord } from './nutrition.js';
 import { PlanError, timeSchema } from './plan.js';
 import { AID_STOP_MIN, estimateRace, judge, usualStops, type Outing } from './race-estimate.js';
+import { isRoadRace, HALF_KM } from '../terrain.js';
+import { getSurface, type RoadHistory } from './road.js';
 import { climbed, getRoute } from './race-route.js';
 import { getRace, saveRace } from './races.js';
 
@@ -139,19 +142,21 @@ export type SheetView = NonNullable<ReturnType<typeof viewSheet>>;
 export function courseOf(race: Race, route = getRoute(race.id), sheet = getSheet(race.id)) {
 	const km = lengthOf(race, route);
 	if (!km) return null;
-	const each = sheet?.aid_stop_min ?? AID_STOP_MIN;
+	const gain_m = race.gain_m ?? route?.gain_m ?? null;
+	const road = isRoadRace(km, gain_m, getSurface());
+	const each = sheet?.aid_stop_min ?? (road ? 0 : AID_STOP_MIN);
 	const points = (sheet?.points ?? []).filter((p) => p.km > 0 && p.km < km - 0.05);
 	// Cut-offs alone do not say where the aid stations are.
 	const stops_min = points.some((p) => p.kind === 'aid') ? points.reduce((sum, p) => sum + stopAt(p, each), 0) : usualStops(km, each);
 	// The organiser's climb first, as on the screen: files smooth the ground.
-	return { km, gain_m: race.gain_m ?? route?.gain_m ?? null, stops_min };
+	return { km, gain_m, stops_min, road };
 }
 const stopAt = (p: RacePoint, each: number) => p.stop_min ?? (p.kind === 'aid' ? each : 0);
 
 /** Only for a race to come: an outing of the day itself may be the race. */
-export function estimateFor(race: Race, day = today(), course = courseOf(race), outings?: Outing[]) {
+export function estimateFor(race: Race, day = today(), course = courseOf(race), outings?: Outing[], history?: RoadHistory) {
 	if (race.date < day || !course) return null;
-	return estimateRace(race.date === day ? addDays(day, -1) : day, course, outings);
+	return estimateRace(race.date === day ? addDays(day, -1) : day, course, outings, history);
 }
 
 export function viewSheet(raceId: number) {
@@ -166,7 +171,10 @@ export function viewSheet(raceId: number) {
 	const tested = testedRate(tests);
 	// On race day, what the gut already took well: a rate of their own only replaces it when asked for.
 	const planned_gh = sheet?.planned_gh ?? tested?.gh ?? null;
-	const each = sheet?.aid_stop_min ?? AID_STOP_MIN;
+	const course = courseOf(race, route, sheet);
+	const road = course?.road ?? false;
+	// On the road, a cup is taken without stopping.
+	const each = sheet?.aid_stop_min ?? (road ? 0 : AID_STOP_MIN);
 
 	const given: RacePoint[] = (sheet?.points ?? []).filter((p) => !length || p.km < length - 0.05);
 	const finish = (sheet?.points ?? []).find((p) => length && p.km >= length - 0.05);
@@ -176,7 +184,7 @@ export function viewSheet(raceId: number) {
 		...(length ? [{ ...(finish ?? { name: t('Arrivée'), kind: 'check' as const }), km: length, role: 'finish' as const }] : [])
 	];
 	const stops = all.reduce((sum, p) => sum + (p.role === 'point' ? stopAt(p, each) : 0), 0);
-	const estimate = estimateFor(race, today(), courseOf(race, route, sheet));
+	const estimate = estimateFor(race, today(), course);
 	const goal_min = race.target_min ?? estimate?.mid ?? null;
 	const moving = goal_min === null ? null : goal_min - stops;
 	const time = length && moving !== null && moving > 0 ? pacer(length * 1000, route?.profile ?? [], moving, sheet?.fade_pct ?? 0) : null;
@@ -216,6 +224,24 @@ export function viewSheet(raceId: number) {
 		};
 	});
 
+	/** On the road, a time every five kilometres, every kilometre up to 10. What to take stands on the closest line. */
+	const passages: { km: number; min: number; name: string | null; take: string[]; cutoff: string | null; margin_min: number | null }[] = [];
+	if (road && length && time) {
+		const step = length <= 10.6 ? 1 : 5;
+		const marks = Array.from({ length: Math.ceil(length / step) }, (_, i) => i * step).filter((km) => km && km < length - 0.4);
+		if (length > 30) marks.push(HALF_KM);
+		for (const km of marks) passages.push({ km, min: 0, name: null, take: [], cutoff: null, margin_min: null });
+		for (const p of points) {
+			const near = passages.find((m) => p.role === 'point' && Math.abs(m.km - p.km) <= 0.3);
+			const line = near ?? { km: p.role === 'finish' ? length : p.km, min: 0, name: p.name, take: [], cutoff: null, margin_min: null };
+			line.take = p.leg?.take.map((item) => `${exact(item.quantity)} × ${item.product}`) ?? [];
+			if (p.role !== 'start' && p.cutoff_min !== null) Object.assign(line, { cutoff: p.cutoff?.time ?? null, margin_min: p.margin_min });
+			if (!near && (p.role !== 'start' || line.take.length)) passages.push(line);
+		}
+		passages.sort((a, b) => a.km - b.km);
+		for (const line of passages) line.min = time(line.km * 1000) + all.reduce((sum, p) => sum + (p.role === 'point' && p.km < line.km ? stopAt(p, each) : 0), 0);
+	}
+
 	const needs = new Map<string, { product: string; quantity: number; known: ProductRecord | null }>();
 	for (const item of points.flatMap((p) => p.leg?.take ?? [])) {
 		const key = item.product.toLowerCase();
@@ -225,6 +251,7 @@ export function viewSheet(raceId: number) {
 	const legs = points.flatMap((p) => p.leg ?? []);
 	const carbs = legs.some((l) => l.take.length) && legs.every((l) => !l.take.length || l.carbs_g !== null) ? legs.reduce((sum, l) => sum + (l.carbs_g ?? 0), 0) : null;
 	return {
+		road, pace_s: moving !== null && moving > 0 && length ? (moving * 60) / length : null, passages,
 		race, route, start, author: sheet?.author ?? null, fade_pct: sheet?.fade_pct ?? null, gear: sheet?.gear ?? [], advice: sheet?.advice ?? [],
 		prepared: sheet !== null, length_km: length, stops_min: stops, moving_min: moving, points,
 		estimate, goal_min, aid_stop_min: each,
@@ -251,19 +278,22 @@ function describeItem(item: FuelItem, products: Product[]) {
 	return { product: known?.name ?? item.product, quantity: item.quantity, carbs_g: item.carbs_g ?? (each === null ? null : Math.round(each * item.quantity * 10) / 10) };
 }
 
+/** `420 min`, `42 min 30 s` */
+const tell = (minutes: number) => `${Math.floor(minutes + 1e-6)} min${Math.round((minutes % 1) * 60) % 60 ? ` ${Math.round((minutes % 1) * 60)} s` : ''}`;
+
 /** What the assistant should fix or tell the runner. In English, like every message of the tools. */
 export function sheetWarnings(view: SheetView): string[] {
 	const { race, route, points, fuel, length_km, moving_min } = view;
 	const out: string[] = [];
-	if (!route) out.push('No course saved: times assume flat ground. Use save_race_route.');
-	else if (!route.profile.length) out.push('The course file has no elevation: times assume flat ground. Tell the runner.');
+	if (!route && !view.road) out.push('No course saved: times assume flat ground. Use save_race_route.');
+	else if (route && !route.profile.length) out.push('The course file has no elevation: times assume flat ground. Tell the runner.');
 	if (!length_km) out.push('No distance and no course: nothing can be worked out.');
 	if (route && race.distance_km && Math.abs(route.distance_m / 1000 / race.distance_km - 1) > 0.07) out.push(`The file measures ${Math.round(route.distance_m / 100) / 10} km, the race is listed at ${race.distance_km} km. Check that it is the right course and the right year.`);
 	const { estimate, goal_min } = view;
-	if (goal_min === null) out.push('No target time and no estimate: no passing times. Either the race has no distance, takes under an hour and a half, or there are too few outings of 40 minutes or more. Past races with their distance and result_min help.');
-	else if (race.target_min === null) out.push(`No target time: passing times follow the middle of the estimate (${goal_min} min). Say so.`);
+	if (goal_min === null) out.push(view.road ? 'No target time and no estimate: no passing times. On the road an estimate starts from a flat race or a hard effort of 5 km or more in the last six months. Past races with their distance and result_min help.' : 'No target time and no estimate: no passing times. Either the race has no distance, takes under an hour and a half, or there are too few outings of 40 minutes or more. Past races with their distance and result_min help.');
+	else if (race.target_min === null) out.push(`No target time: passing times follow the middle of the estimate (${tell(goal_min)}). Say so.`);
 	else if (moving_min !== null && moving_min <= 0) out.push('The stops last longer than the target time.');
-	if (view.target === 'too_fast') out.push(`The target (${race.target_min} min) is faster than the whole range of the estimate (${estimate!.low} to ${estimate!.high} min). Tell the runner plainly.`);
+	if (view.target === 'too_fast') out.push(`The target (${tell(race.target_min!)}) is faster than the whole range of the estimate (${tell(estimate!.low)} to ${tell(estimate!.high)}). Tell the runner plainly.`);
 	if (estimate && !estimate.gain_known) out.push('Climb unknown: the estimate assumes flat ground, so it is too fast. Look the climb up on the official page and save it with save_race.');
 	if (!view.start) out.push('No start time: passing times count from the start, not on the clock.');
 	for (const p of points) {
@@ -274,7 +304,7 @@ export function sheetWarnings(view: SheetView): string[] {
 	if (!fuel.tested) out.push(`No nutrition test went well yet, so nothing backs a rate for this runner. ${fuel.planned_gh === null ? 'Do not invent one' : 'The sheet says that the planned rate is untested'}: tell them, and offer to plan tests on their long runs.`);
 	else {
 		if (fuel.verdict === 'above') out.push(`${fuel.planned_gh} g/h is above the ${fuel.tested.gh} g/h that went down well. Nothing new on race day: leave planned_gh out (null) until a test goes well at that rate.`);
-		if (goal_min && goal_min > fuel.tested.longest_min * 3) out.push(`Their longest good test lasted ${fuel.tested.longest_min} min, for a race of ${goal_min} min: what happens later is unknown. Say it.`);
+		if (goal_min && goal_min > fuel.tested.longest_min * 3) out.push(`Their longest good test lasted ${fuel.tested.longest_min} min, for a race of ${tell(goal_min)}: what happens later is unknown. Say it.`);
 	}
 	for (const p of fuel.products) {
 		if (!p.saved) out.push(`"${p.product}" is not a saved product: reuse an exact name, or add it with save_product.`);

@@ -172,7 +172,7 @@
 					</a>
 				{/each}
 			</div>
-			{#if week.km}<p class="small muted total">{t('Cette semaine')} · {num(week.km, 1)} km · {t('{n} m D+', { n: num(week.gain_m) })}</p>{/if}
+			{#if week.km}<p class="small muted total">{t('Cette semaine')} · {num(week.km, 1)} km · {week.pace ? `${week.pace} /km` : t('{n} m D+', { n: num(week.gain_m) })}</p>{/if}
 		</section>
 	{/if}
 {/snippet}

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { shortDate } from '#lib/dates.js';
-	import { clock, duration, num } from '#lib/format.js';
+	import { dayMonth, shortDate } from '#lib/dates.js';
+	import { clock, duration, num, raceTime } from '#lib/format.js';
 	import { t } from '#lib/i18n/index.js';
 	import Header from '#lib/components/Header.svelte';
 	import LinkRow from '#lib/components/LinkRow.svelte';
@@ -8,7 +8,8 @@
 
 	let { data } = $props();
 	const TONES = ['effort', 'sleep', 'rec', 'food'] as const;
-	const min = (minutes: number) => duration(minutes * 60);
+	const min = raceTime;
+	const length = (by: number) => duration(by * 60);
 	let hidden = $state<number[]>([]);
 	const drawn = $derived(data.races.filter((r) => r.estimate).map((r, i) => ({ ...r, n: i + 1, tone: TONES[i % TONES.length] })));
 	const others = $derived(data.races.filter((r) => !r.estimate));
@@ -17,16 +18,52 @@
 	/** Faster is less time. */
 	const change = (by: number | null) => {
 		if (by === null) return '';
-		return Math.abs(by) < 3 ? t('stable en 4 semaines') : by < 0 ? t('{time} de moins en 4 semaines', { time: min(-by) }) : t('{time} de plus en 4 semaines', { time: min(by) });
+		return Math.abs(by) < 3 ? t('stable en 4 semaines') : by < 0 ? t('{time} de moins en 4 semaines', { time: length(-by) }) : t('{time} de plus en 4 semaines', { time: length(by) });
 	};
 	const WHY = $derived({
 		distance: t('Distance inconnue : donne-la à ton assistant.'),
 		short: t('Moins d’une heure et demie d’effort : tes sorties tranquilles ne disent pas à quelle allure tu la courras.'),
+		effort: t('Il manque une course ou un effort soutenu de 5 km ou plus, sur du plat, dans les six derniers mois.'),
 		outings: t('Pas encore assez de sorties : il en faut cinq de 40 minutes ou plus en quatre mois.')
 	});
+	const known = $derived(data.classics.filter((c) => c.estimate));
+	/** Someone who only runs trails has no use for a 5 km they never ran. */
+	const classics = $derived(data.surface !== 'trail' || known.length ? data.classics : []);
+	const NAMES = $derived({ half: t('Semi'), marathon: t('Marathon') });
+	const from = $derived(known[0]?.from);
+	/** Seconds matter in a record, whatever its length. */
+	const exactTime = (minutes: number) => clock(minutes * 60);
 </script>
 
 <Header title={t('Mes temps de course')} sub={t('Ce que tu ferais aujourd’hui, d’après tes sorties')} back="/course" />
+
+{#snippet onRoad()}
+	{#if classics.length}
+		<section class="card" style="--o: 1">
+			<h2>{t('Sur les distances classiques')}</h2>
+			{#if known.length}
+				<div class="rows lines">
+					{#each classics as c (c.km)}
+						<div class="race">
+							<span class="muted">{c.name ? NAMES[c.name] : `${c.km} km`}</span>
+							<span class="range">{t('{low} à {high}', { low: min(c.estimate!.low), high: min(c.estimate!.high) })}</span>
+							<span class="small muted">{[
+								c.record ? t('Record : {time}, le {date}', { time: exactTime(c.record.min), date: dayMonth(c.record.date) }) : t('Pas de record dans Sentes'),
+								c.name === 'marathon' && c.estimate!.longest_km < 28 ? t('fourchette plus large : ta plus longue sortie récente fait {n} km', { n: c.estimate!.longest_km }) : ''
+							].filter(Boolean).join(' · ')}</span>
+						</div>
+					{/each}
+				</div>
+				{#if from}<p class="small muted">{t('D’après « {name} », {km} km en {time} le {date}, et ton volume des dix dernières semaines. Tes footings ne disent pas ta vitesse.', { name: from.name, km: num(from.km, from.km % 1 >= 0.05 ? 1 : 0), time: exactTime(from.min), date: dayMonth(from.date) })}</p>{/if}
+			{:else}
+				<p class="muted">{t('Cours un 5 km aussi vite que tu peux, ou une course sur route : tes temps du 5 km au marathon apparaîtront ici. Une ancienne course compte aussi, donne-la à ton assistant.')}</p>
+				{#if classics.some((c) => c.record)}
+					<div class="rows lines">{#each classics.filter((c) => c.record) as c (c.km)}<div class="row"><span><span class="strong">{c.name ? NAMES[c.name] : `${c.km} km`}</span><span class="small muted">{dayMonth(c.record!.date)}</span></span><span class="strong">{exactTime(c.record!.min)}</span></div>{/each}</div>
+				{/if}
+			{/if}
+		</section>
+	{/if}
+{/snippet}
 
 <div class="cols">
 	<div class="col">
@@ -48,6 +85,7 @@
 				</div>
 			</section>
 		{/if}
+		{#if !drawn.length || data.surface === 'road'}{@render onRoad()}{/if}
 	</div>
 	<div class="col">
 		{#if data.races.length}
@@ -58,20 +96,21 @@
 						<a class="race" href="/course/{r.id}">
 							<span class="strong">{r.name}</span>
 							<span class="range">{t('{low} à {high}', { low: min(r.estimate!.low), high: min(r.estimate!.high) })}</span>
-							<span class="small muted">{[shortDate(r.date), `${num(r.km!)} km`, r.gain_m === null ? t('D+ inconnu, compté à plat') : t('{n} m D+', { n: num(r.gain_m) }), change(r.estimate!.change_min)].filter(Boolean).join(' · ')}</span>
+							<span class="small muted">{[shortDate(r.date), `${num(r.km!, r.km! % 1 >= 0.05 ? 1 : 0)} km`, r.road ? '' : r.gain_m === null ? t('D+ inconnu, compté à plat') : t('{n} m D+', { n: num(r.gain_m) }), change(r.estimate!.change_min)].filter(Boolean).join(' · ')}</span>
 						</a>
 					{/each}
 					{#each others as r (r.id)}<LinkRow href="/course/{r.id}" title={r.name} sub={WHY[r.missing!]} />{/each}
 				</div>
 			</section>
-		{:else}
+		{:else if !classics.length}
 			<section class="card" style="--o: 2"><p class="muted">{t('Aucune course à venir')}</p></section>
 		{/if}
-		<section class="card" style="--o: 3">
+		{#if drawn.length && data.surface !== 'road'}{@render onRoad()}{/if}
+		{#if drawn.some((r) => !r.road)}<section class="card" style="--o: 3">
 			<h2>{t('D’où viennent ces temps')}</h2>
 			<p class="muted">{t('Chaque sortie de 40 minutes ou plus est ramenée à la distance et au dénivelé de ta course. Les plus longues, les plus récentes et tes courses comptent davantage. La fourchette se resserre quand tes sorties s’approchent de la longueur de la course.')}</p>
 			<p class="muted">{t('La fourchette est faite pour contenir ton temps réel quatre fois sur cinq. La chaleur, la boue, la nuit et un départ trop rapide n’y sont pas comptés.')}</p>
-		</section>
+		</section>{/if}
 	</div>
 </div>
 
