@@ -2,6 +2,19 @@
 
 One section per published version, newest first, and one line per change that a runner will notice. The app shows these lines after an update, so keep them short and plain: no links, no formatting. Every language in this folder has the same versions.
 
+## 1.3
+- What you tell your assistant becomes useful in the app: effort, feelings, gut symptoms and pains are sorted, and your own words stay.
+- Before a session, you see the last one of its kind, with the warning that keeps coming back.
+- Fitness starts with what to keep an eye on, then how it felt week by week. A pain you have followed before recalls the last episode.
+- Nutrition spots the symptom that keeps coming back, and at which rates.
+- Tell your assistant which days you cannot run: a plan change that lands on one warns you before you accept.
+- New to running, or coming back? Sessions that mix running and walking now count, and your assistant starts from your level.
+- Screens get to the point: what can change a decision comes first, above all on the session, the race and its sheet.
+- The app opens faster, tabs respond as soon as you touch them, and maps follow your finger better.
+- On a weak network, the saved screen opens and tells you when it dates from. When you come back to the app, the data refreshes.
+- A session you move no longer counts its kilometres twice, and ultra, obstacle and virtual runs count as running everywhere.
+- The server caps its memory. With the new compose.yaml, pages are compressed too.
+
 ## 1.2
 - Get ready for your races: give the GPX to your assistant and get passing times, aid stations, cut-offs and what to eat in between. The sheet opens without a network.
 - Every planned race has an estimated time, given as a range, that changes with your training.

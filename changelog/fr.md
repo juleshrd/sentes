@@ -2,6 +2,19 @@
 
 Une section par version publiée, la plus récente en premier, et une ligne par changement visible pour le coureur. L'app affiche ces lignes après une mise à jour : des phrases courtes et simples, sans lien ni mise en forme. Chaque langue de ce dossier contient les mêmes versions.
 
+## 1.3
+- Ce que tu racontes à ton assistant devient utile dans l’app : effort, sensations, symptômes au ventre et douleurs sont rangés, et tes mots restent.
+- Avant une séance, tu revois la dernière du même type, avec l’alerte qui revient souvent.
+- Forme montre d’abord ce qui est à surveiller, puis tes sensations semaine par semaine. Une douleur déjà suivie rappelle l’épisode d’avant.
+- Nutrition repère le symptôme qui revient, et à quels débits.
+- Dis à ton assistant quels jours tu ne peux pas courir : un changement de plan qui tombe dessus te prévient avant ton accord.
+- Tu débutes ou tu reprends ? Les séances qui alternent course et marche sont prises en compte, et ton assistant part de ton niveau.
+- Les écrans vont à l’essentiel : ce qui peut changer une décision passe en premier, surtout sur la séance, la course et sa fiche.
+- L’app s’ouvre plus vite, les onglets répondent dès que tu les touches, et les cartes suivent mieux le doigt.
+- Avec un réseau faible, l’écran enregistré s’ouvre et te dit de quand il date. Au retour dans l’app, les données se mettent à jour.
+- Une séance déplacée ne compte plus deux fois ses kilomètres, et les ultras, courses à obstacles et courses virtuelles comptent partout comme de la course.
+- Le serveur limite sa mémoire. Avec le nouveau compose.yaml, les pages sont aussi compressées.
+
 ## 1.2
 - Prépare tes courses : donne le GPX à ton assistant, et tu as tes heures de passage, tes ravitos, les barrières horaires et quoi manger entre deux. La fiche s’ouvre sans réseau.
 - Chaque course prévue a un temps estimé, sous forme de fourchette, qui évolue avec ton entraînement.
