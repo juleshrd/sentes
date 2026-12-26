@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { defaultFigures, figuresOf } from '#lib/share/figures.js';
 import { hiddenNear, withoutEnds, withoutPlaces } from '#lib/share/privacy.js';
+import { photoDecodeSize } from '#lib/share/story.js';
 import type { LinePoint } from '#lib/types.js';
 
 const M = 111_200;
@@ -38,4 +39,14 @@ it('shows the climbing on hills, the pace on the flat, and heart rate only on re
 	expect(defaultFigures({ ...run, gain_m: 300 })).toEqual(['distance', 'duration', 'gain']);
 	expect(figuresOf(run).map((f) => f.key)).toContain('hr');
 	expect(figuresOf({ sport: 'strength_training', distance_m: null, duration_s: 1500, gain_m: null, speed: 0, hr: null }).map((f) => f.key)).toEqual(['duration']);
+});
+it('decodes a photo at the size the canvas needs, not its full size', () => {
+	// A 48 MP photo: 183 MB decoded, where the canvas needs 8 MB.
+	expect(photoDecodeSize(8000, 6000)).toEqual({ width: 2560, height: 1920 });
+	// A tall photo keeps its room to pan vertically.
+	expect(photoDecodeSize(3000, 8000)).toEqual({ width: 1080, height: 2880 });
+	// A small photo is not upscaled.
+	expect(photoDecodeSize(800, 600)).toEqual({ width: 800, height: 600 });
+	// One that already fits keeps its size.
+	expect(photoDecodeSize(2560, 1920)).toEqual({ width: 2560, height: 1920 });
 });

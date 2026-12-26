@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { t, tn } from '#lib/i18n/index.js';
 	import { afterNavigate } from '$app/navigation';
+	import { onDestroy } from 'svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { capitalize, dayMonth, longDate, monthYear } from '#lib/dates.js';
 	import type { Skill } from '#lib/rewards.js';
@@ -11,7 +12,7 @@
 	import { defaultFigures, figuresOf, figuresOfMap, figuresOfWeek, MOST_FIGURES, type Total } from './figures.js';
 	import { isHilly } from '../terrain.js';
 	import { hiddenNear, withoutEnds, withoutPlaces } from './privacy.js';
-	import { drawStory, HEIGHT, isMap, isSticker, usesPhoto, WIDTH, type Look, type Story } from './story.js';
+	import { drawStory, HEIGHT, isMap, isSticker, photoDecodeSize, usesPhoto, WIDTH, type Look, type Story } from './story.js';
 
 	interface Props {
 		outing?: { activity: Activity; title: string; type: SessionType | null; line: LinePoint[] | null; track: Track | null } | null;
@@ -172,7 +173,20 @@
 		picker.value = '';
 		if (!chosenFile) return;
 		try {
-			const next = await createImageBitmap(chosenFile);
+			// Read the dimensions without decoding the full picture into an ImageBitmap.
+			const url = URL.createObjectURL(chosenFile);
+			const probe = new Image();
+			probe.src = url;
+			await probe.decode();
+			URL.revokeObjectURL(url);
+			// Decode at what the canvas needs, not at the full sensor size:
+			// a 48 MP photo takes 183 MB in memory, where the picture needs 8 MB.
+			const size = photoDecodeSize(probe.naturalWidth, probe.naturalHeight);
+			const next = await createImageBitmap(chosenFile, {
+				resizeWidth: size.width,
+				resizeHeight: size.height,
+				resizeQuality: 'high'
+			});
 			photo?.close();
 			photo = next;
 			focus = [0.5, 0.5];
@@ -180,6 +194,8 @@
 			message = t('Cette photo ne s’ouvre pas ici. Essaie avec un JPEG ou un PNG.');
 		}
 	}
+
+	onDestroy(() => photo?.close());
 	const toggle = (key: string) => (chosen[subject] = chosen[subject].includes(key) ? chosen[subject].filter((k) => k !== key) : [...chosen[subject], key]);
 
 	/** Slides the photo under its frame. */

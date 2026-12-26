@@ -278,6 +278,16 @@ function cover(ctx: Ctx, image: ImageBitmap | HTMLCanvasElement, [fx, fy]: [numb
 	ctx.drawImage(image, (WIDTH - image.width * scale) * fx, (HEIGHT - image.height * scale) * fy, image.width * scale, image.height * scale);
 }
 
+/**
+ * The size to decode a photo at: small enough to spare memory, large enough
+ * to cover the canvas without upscaling. The aspect ratio is preserved, so
+ * the room to pan comes from the shape, as with the full-size picture.
+ */
+export function photoDecodeSize(width: number, height: number): { width: number; height: number } {
+	const scale = Math.min(1, Math.max(WIDTH / width, HEIGHT / height));
+	return { width: Math.round(width * scale), height: Math.round(height * scale) };
+}
+
 const pictures = new Map<string, Promise<HTMLImageElement>>();
 /** A drawing of the app at a given size: without one, some browsers blow up a small picture. */
 function picture(url: string, width: number, height: number) {
