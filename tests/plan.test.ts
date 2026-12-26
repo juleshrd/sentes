@@ -396,6 +396,8 @@ describe('days the runner cannot train', () => {
 			{ date: '2030-01-08', title: 'Moved update', fact_id: fact.id, fact: 'Never on Tuesdays' }
 		]);
 		expect(proposalWarnings([{ op: 'update', session_id: monday, set: { planned_min: 20 } }])).toEqual([]);
+		const duplicateTitle: Change = { op: 'add', session: { date: '2030-01-08', type: 'EF', title: 'Same title' } };
+		expect(proposalWarnings([duplicateTitle, duplicateTitle])).toHaveLength(2);
 	});
 });
 

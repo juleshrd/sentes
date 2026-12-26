@@ -181,28 +181,28 @@ export interface PlanWarning { date: string; title: string; fact_id: number; fac
 export function proposalWarnings(changes: Change[]): PlanWarning[] {
 	const facts = listFacts().filter((fact) => fact.kind === 'availability' && fact.avoid_days.length);
 	if (!facts.length) return [];
-	const warnings: PlanWarning[] = [];
-	const check = (date: string, type: Session['type'], title: string) => {
+	const warnings: { key: string; warning: PlanWarning }[] = [];
+	const check = (date: string, type: Session['type'], title: string, key: string) => {
 		if (type === 'Repos') return;
 		const weekday = isoWeekday(date);
 		for (const fact of facts) {
-			if (fact.avoid_days.includes(weekday)) warnings.push({ date, title, fact_id: fact.id, fact: fact.text });
+			if (fact.avoid_days.includes(weekday)) warnings.push({ key, warning: { date, title, fact_id: fact.id, fact: fact.text } });
 		}
 	};
-	for (const change of changes) {
+	for (const [index, change] of changes.entries()) {
 		switch (change.op) {
 			case 'add':
-				check(change.session.date, change.session.type, change.session.title);
+				check(change.session.date, change.session.type, change.session.title, `add:${index}`);
 				break;
 			case 'update': {
 				if (change.set.date === undefined) break;
 				const session = getSession(change.session_id);
-				if (session) check(change.set.date, change.set.type ?? session.type, change.set.title ?? session.title);
+				if (session) check(change.set.date, change.set.type ?? session.type, change.set.title ?? session.title, `session:${session.id}`);
 				break;
 			}
 			case 'shift':
 				for (const session of sessionsBetween(change.from, change.to)) {
-					if (!session.done) check(addDays(session.date, change.days), session.type, session.title);
+					if (!session.done) check(addDays(session.date, change.days), session.type, session.title, `session:${session.id}`);
 				}
 				break;
 			case 'delete':
@@ -210,7 +210,7 @@ export function proposalWarnings(changes: Change[]): PlanWarning[] {
 				break;
 		}
 	}
-	return [...new Map(warnings.map((warning) => [`${warning.date}\0${warning.title}\0${warning.fact_id}`, warning])).values()]
+	return [...new Map(warnings.map(({ key, warning }) => [`${key}\0${warning.date}\0${warning.title}\0${warning.fact_id}`, warning])).values()]
 		.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title) || a.fact_id - b.fact_id);
 }
 
