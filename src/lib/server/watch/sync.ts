@@ -279,14 +279,19 @@ function saveRuns(date: string, activities: Pick<ActivityRow, 'sport' | 'distanc
 	saveDay({ date, run_m: total('distance_m'), run_s: total('duration_s'), climb_m: total('gain_m') });
 }
 
+function pastProgress() {
+	const reached = getSetting('past_day');
+	const empty = Number(getSetting('past_empty') ?? 0);
+	return { reached, empty, over: empty >= PAST_END_CHUNKS || (reached !== undefined && reached <= PAST_FLOOR) };
+}
+
 /**
  * Goes back in time for days and activities, latest first, and picks up where it stopped.
  * What happened before Sentes is history: nothing is announced.
  */
 async function syncPast(source: WatchSource, replaced: () => boolean, end: string): Promise<boolean> {
-	const reached = getSetting('past_day');
-	const empty = Number(getSetting('past_empty') ?? 0);
-	if (empty >= PAST_END_CHUNKS || (reached && reached <= PAST_FLOOR)) return false;
+	const { reached, empty, over } = pastProgress();
+	if (over) return false;
 	if (reached && empty === PAST_EMPTY_CHUNKS) {
 		await skipHole(source, reached);
 		return true;
@@ -353,14 +358,16 @@ async function skipHole(source: WatchSource, reached: string): Promise<void> {
 	}
 }
 
+/** Asks for the brand. */
+const WITHOUT_ROUTE = `activity a where source = ? and track_tries < ${TRACK_TRIES} and distance_m > ${ROUTE_FROM_M}
+	and sport not like '%treadmill%' and sport not like '%indoor%' and not exists (select 1 from route where activity_id = a.id)`;
+
 interface Batch { from: string; limit: number; /** Between two files, for the older ones. */ pause?: number }
 
 /** Elevation profiles and routes come from the original files, a few at a time, latest first. */
 async function syncTracks(source: WatchSource, replaced: () => boolean, { from, limit, pause }: Batch) {
 	const waiting = all<{ id: string; source_id: string; date: string }>(
-		`select id, source_id, date from activity a where source = ? and date >= ? and track_tries < ${TRACK_TRIES} and distance_m > ${ROUTE_FROM_M}
-		 and sport not like '%treadmill%' and sport not like '%indoor%'
-		 and not exists (select 1 from route where activity_id = a.id) order by start desc limit ?`, source.brand, from, Math.min(source.filesLeft(), limit)
+		`select id, source_id, date from ${WITHOUT_ROUTE} and date >= ? order by start desc limit ?`, source.brand, from, Math.min(source.filesLeft(), limit)
 	);
 	let refusals = 0;
 	for (const [i, { id, source_id, date }] of waiting.entries()) {
@@ -407,6 +414,22 @@ function fillGaps(id: string, date: string, totals: Totals) {
 /** What fetch throws when the brand cannot be reached, or takes too long. */
 const isNetworkError = (error: unknown) =>
 	error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError' || error.message === 'fetch failed' || error.message === 'terminated');
+
+/** What is still to come from before Sentes, for whoever has just connected a watch. Null once everything is here. */
+export function pastImport() {
+	const source = watch();
+	if (!source) return null;
+	const { reached, over } = pastProgress();
+	const paused = Date.now() < pastPausedUntil;
+	if (over) {
+		const routes = get<{ n: number }>(`select count(*) n from ${WITHOUT_ROUTE}`, source.brand)!.n;
+		// A few are always on their way, or refused for now: that is no news.
+		return routes > PAST_FILES ? { name: BRANDS[source.brand], paused, since: null, routes } : null;
+	}
+	const day = getSetting('sync_day');
+	const recent = day && addDays(day, -HISTORY_DAYS);
+	return { name: BRANDS[source.brand], paused, since: recent && reached && reached < recent ? reached : (recent ?? null), routes: null };
+}
 
 export function syncStatus() {
 	const brand = watch()?.brand;

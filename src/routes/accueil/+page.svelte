@@ -5,6 +5,7 @@
 	import { longDate } from '#lib/dates.js';
 	import Language from '#lib/components/Language.svelte';
 	import ConnectWatch from '#lib/components/ConnectWatch.svelte';
+	import PastImport from '#lib/components/PastImport.svelte';
 	import Copy from '#lib/components/Copy.svelte';
 	import Welcome from '#lib/components/Welcome.svelte';
 
@@ -65,13 +66,14 @@
 		{@render title(t('Connecte ta montre'), t('Tes données restent sur ton serveur. L’app les lit, elle ne modifie rien.'))}
 		<section class="card">
 			<ConnectWatch
-				brand={form && 'brand' in form ? String(form.brand) : data.corosFailed ? 'coros' : data.sync?.brand} connected={data.sync?.connected} submit={t('Importer mes données')}
+				brand={form && 'brand' in form ? String(form.brand) : data.corosFailed ? 'coros' : data.sync?.brand} connected={data.sync?.connected} submit={t('Importer tout mon historique')}
 				message={form?.message ?? (data.corosFailed ? t('La connexion à COROS n’a pas abouti. Recommence.') : undefined)}
 			/>
 		</section>
 		<a class="btn plain" href="?etape=2">{data.sync?.connected ? t('Garder ma montre actuelle') : t('Plus tard')}</a>
 	{:else if data.step === 2 && data.mcp}
 		{@render title(t('Choisis ton assistant'), t('C’est à lui que tu parles : il lit tes séances et remplit l’app pour toi.'))}
+		{#if data.past}<PastImport past={data.past} />{/if}
 		{@render assistants()}
 		<section class="card">
 			<ol>{#each chosen.steps as step (step)}<li>{t(step)}</li>{/each}</ol>
@@ -121,6 +123,7 @@
 		<a class="btn plain" href="?etape=5">{t('Plus tard')}</a>
 	{:else if data.step === 5}
 		{@render title(data.hasPlan ? t('Ton plan est prêt') : t('Ton plan arrive'), data.hasPlan ? t('Il vit ici. Pour le changer, il suffit d’en parler.') : t('Réponds à ton assistant : dès ton accord, le plan apparaît dans l’app.'))}
+		{#if data.past}<PastImport past={data.past} />{/if}
 		<section class="card">
 			<h2>{t('À dire, tout simplement')}</h2>
 			<div class="rows">{#each HABITS as habit (habit)}<p class="habit">{t('« {text} »', { text: t(habit) })}</p>{/each}</div>

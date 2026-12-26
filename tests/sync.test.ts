@@ -5,7 +5,7 @@ import { garmin } from '#lib/server/garmin/source.js';
 import { addSession } from '#lib/server/plan.js';
 import { markSeen } from '#lib/server/rewards/index.js';
 import { getSession, logFeedback } from '#lib/server/sessions.js';
-import { importPast, saveActivity, sync, useWatch } from '#lib/server/watch/sync.js';
+import { importPast, pastImport, saveActivity, sync, useWatch } from '#lib/server/watch/sync.js';
 import { WatchError, type ActivityRow } from '#lib/server/watch/source.js';
 
 const end = today();
@@ -157,6 +157,14 @@ describe('the past', () => {
 		await sync();
 		// The last week only.
 		expect(garmin.days).toHaveBeenCalledTimes(1);
+	});
+	it('says what is still to come, and nothing once it is all here', async () => {
+		await sync();
+		expect(pastImport()).toMatchObject({ since: addDays(end, -120), routes: null, paused: false });
+		for (let i = 0; i < 10; i++) await importPast();
+		expect(pastImport()!.since! < addDays(end, -250)).toBe(true);
+		for (let i = 0; i < 160; i++) await importPast();
+		expect(pastImport()).toBeNull();
 	});
 	it('goes month by month when a long period is refused', async () => {
 		long = new WatchError(400, 'too long');

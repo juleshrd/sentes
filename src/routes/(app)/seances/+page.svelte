@@ -8,6 +8,7 @@
 	import CalendarTabs from '#lib/components/CalendarTabs.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Header from '#lib/components/Header.svelte';
+	import PastImport from '#lib/components/PastImport.svelte';
 	import JournalCard from '#lib/components/JournalCard.svelte';
 	let { data } = $props();
 	const waiting = $derived(data.months.some((m) => m.entries.some((e) => e.waiting)));
@@ -27,10 +28,11 @@
 	};
 
 	onMount(() => {
-		// Routes come one by one: show them as they land.
+		// Sessions and routes come little by little: show them as they land, less often for the older ones.
 		let left = 40;
 		const timer = setInterval(async () => {
-			if (left-- <= 0 || !data.sync.syncing) return clearInterval(timer);
+			if (left-- <= 0 || (!data.sync.syncing && !data.past)) return clearInterval(timer);
+			if (!data.sync.syncing && left % 5) return;
 			await refreshAll();
 		}, 3000);
 		return () => clearInterval(timer);
@@ -61,7 +63,8 @@
 		{#each data.counts as { id, count } (id)}{@render chip(id, t(FILTERS[id]), count)}{/each}
 	</nav>
 {/if}
-{#if waiting && data.sync.name && data.sync.track_error && !data.sync.syncing}
+{#if data.past}<PastImport past={data.past} />{/if}
+{#if waiting && !data.past && data.sync.name && data.sync.track_error && !data.sync.syncing}
 	<p class="card effort note" role="status">{t('{name} n’a pas donné toutes les traces. L’app réessaie seule à la prochaine synchronisation.', { name: data.sync.name! })}</p>
 {/if}
 <div class="months full-width">
@@ -74,7 +77,7 @@
 		<div class="card">
 			{#if !data.total}
 				<h2>{t('Aucune séance pour l’instant')}</h2>
-				<p class="muted">{data.sync.connected ? t('Elles arrivent avec la prochaine synchronisation de ta montre.') : t('Connecte ta montre, et tes séances des quatre derniers mois arrivent avec leur trace.')}</p>
+				<p class="muted">{data.sync.connected ? t('Elles arrivent avec la prochaine synchronisation de ta montre.') : t('Connecte ta montre, et toutes tes séances arrivent avec leur tracé, depuis la première.')}</p>
 				{#if !data.sync.connected}<a class="btn" href="/reglages#garmin">{t('Connecter ma montre')}</a>{/if}
 			{:else if data.filter === 'competitions'}
 				<h2>{t('Pas encore de compétition')}</h2>

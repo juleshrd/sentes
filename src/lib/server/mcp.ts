@@ -8,7 +8,7 @@ import { listCompanions } from './companions.js';
 import { circuitSchema, deleteCircuit, listCircuits, saveCircuit } from './circuits.js';
 import { setSetting, transaction, upsert } from './db.js';
 import { easyCap, saveEasyCap } from './effort.js';
-import { syncNow, syncStatus } from './watch/sync.js';
+import { pastImport, syncNow, syncStatus } from './watch/sync.js';
 import { closeIssue, listIssues, logIssue, openIssue, reopenIssue } from './issues.js';
 import { bestRate, deleteProduct, fuelGoal, fuelsBetween, fuelTests, getFuel, nextLevel, productRecords, saveFuel, saveProduct } from './nutrition.js';
 import { overview, viewSessions, wasWorn, weekSummary } from './overview.js';
@@ -119,7 +119,7 @@ function build(author: string): McpServer {
 
 	tool('get_today', {
 		title: t('Journée'),
-		description: 'The day at a glance: planned sessions and what the watch recorded, last night, wake-up target, heart-rate zones in bpm, cap of easy runs (easy_cap), recovery score, week so far, last week next to the four before (last_week: missed sessions, average rating, sleep, HRV, and its review once written), open issues, what the last weeks say (signals), next races, recent sessions without a rating, who the runner trains with and how often (companions), date and author of the latest morning word (last_brief), current version of each skill (skills). Asks the watch account for anything new first, so call it again when the runner has just finished. Call this first.',
+		description: 'The day at a glance: planned sessions and what the watch recorded, last night, wake-up target, heart-rate zones in bpm, cap of easy runs (easy_cap), recovery score, week so far, last week next to the four before (last_week: missed sessions, average rating, sleep, HRV, and its review once written), open issues, what the last weeks say (signals), next races, recent sessions without a rating, who the runner trains with and how often (companions), date and author of the latest morning word (last_brief), current version of each skill (skills). watch.past_import: older history is still arriving, back to `since` so far, so what is missing before that is no break in training. Asks the watch account for anything new first, so call it again when the runner has just finished. Call this first.',
 		annotations: READ,
 		input: z.object({ date: dateSchema.optional().describe('Defaults to the day the runner is living, in their time zone: past midnight it is still the day before until they sleep, 4 a.m. at the latest') })
 	}, async ({ date: asked }) => {
@@ -128,6 +128,7 @@ function build(author: string): McpServer {
 		const date = asked ?? runnerDay().date;
 		const { day, days, week, races, ...o } = overview(date);
 		const { sessions: _, extra: __, ...weekTotals } = week;
+		const past = pastImport();
 		return {
 			...o,
 			...(!asked && date !== today() && { still_up: `It is past midnight and the runner has not slept yet: "today" is still ${date}, and "tomorrow" is what comes after their sleep.` }),
@@ -146,7 +147,7 @@ function build(author: string): McpServer {
 			companions: listCompanions().slice(0, 15),
 			last_brief: lastBrief(),
 			skills: skillVersions(),
-			watch: syncStatus()
+			watch: { ...syncStatus(), ...(past && { past_import: past }) }
 		};
 	});
 

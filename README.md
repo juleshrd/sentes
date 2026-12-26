@@ -80,7 +80,7 @@ The `https` profile runs [Caddy](https://caddyserver.com), which gets a certific
 
 ### 2. Connect your watch
 
-- **Garmin**: [create a personal API key](https://connect.garmin.com/app/settings/personalApiToken) in Garmin Connect and paste it in the app. It is read-only.
+- **Garmin**: [create a personal API key](https://connect.garmin.com/app/settings/personalApiToken) in Garmin Connect and paste it in the app. It is read-only. Sentes then reads your whole history, back to your first day: the last four months at once, the rest little by little in the background.
 - **COROS** (beta): press *Continue with COROS*, sign in on their website and accept.
 
 Either way, the access is stored encrypted on your server.

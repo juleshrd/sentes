@@ -6,6 +6,7 @@
 	import Language from '#lib/components/Language.svelte';
 	import { t, region, tn } from '#lib/i18n/index.js';
 	import Notifications from '#lib/components/Notifications.svelte';
+	import PastImport from '#lib/components/PastImport.svelte';
 	import Fold from '#lib/components/Fold.svelte';
 	import Header from '#lib/components/Header.svelte';
 	import Version from '#lib/components/Version.svelte';
@@ -37,6 +38,7 @@
 					{:else if data.sync.at}{t('Dernière synchronisation le {date}.', { date: when(data.sync.at) })}{/if}
 					{tn(data.sync.activities, '{n} activité.', '{n} activités.')}
 				</p>
+				{#if data.past}<PastImport past={data.past} bare />{/if}
 				{#if data.sync.format_error}<p class="error">{t('{name} a changé la forme de ses réponses : il manque des chiffres. Mets Sentes à jour, ou signale-le sur GitHub.', { name: data.sync.name! })}</p>{/if}
 				<form method="post" action="?/sync" {@attach enhance()}><button class="btn plain">{t('Synchroniser maintenant')}</button></form>
 				<form method="post" action="?/watch_forget" {@attach enhance()}><button class="btn plain">{t('Déconnecter la montre')}</button></form>

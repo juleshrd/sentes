@@ -5,7 +5,7 @@ import { run } from '#lib/server/db.js';
 import { visitor } from '#lib/server/rate-limit.js';
 import { connectWatch } from '#lib/server/garmin/connect.js';
 import { connectCoros } from '#lib/server/coros/connect.js';
-import { forgetWatch, sync, syncStatus } from '#lib/server/watch/sync.js';
+import { forgetWatch, pastImport, sync, syncStatus } from '#lib/server/watch/sync.js';
 import { switchLocale } from '#lib/server/locale.js';
 import { connectedClients, disconnect } from '#lib/server/oauth.js';
 import { publicKey } from '#lib/server/push.js';
@@ -15,6 +15,7 @@ import { setChecking, versionStatus } from '#lib/server/version.js';
 
 export const load = ({ url }) => ({
 	sync: syncStatus(),
+	past: pastImport(),
 	corosFailed: url.searchParams.has('echec'),
 	assistants: connectedClients(),
 	mcp: `${url.origin}/mcp`,

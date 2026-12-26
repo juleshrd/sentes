@@ -4,7 +4,7 @@ import { locale, t } from '#lib/i18n/index.js';
 import { setSetting } from '#lib/server/db.js';
 import { connectCoros } from '#lib/server/coros/connect.js';
 import { connectWatch } from '#lib/server/garmin/connect.js';
-import { syncStatus } from '#lib/server/watch/sync.js';
+import { pastImport, syncStatus } from '#lib/server/watch/sync.js';
 import { switchLocale } from '#lib/server/locale.js';
 import { connectedClients } from '#lib/server/oauth.js';
 import { hasPlan } from '#lib/server/sessions.js';
@@ -18,6 +18,7 @@ export const load = ({ url }) => {
 		step: Math.min(5, Math.max(1, Number(url.searchParams.get('etape')) || 1)),
 		mcp: `${url.origin}/mcp`,
 		sync: syncStatus(),
+		past: pastImport(),
 		corosFailed: url.searchParams.has('echec'),
 		assistants: connectedClients().map((c) => c.name),
 		hasPlan: hasPlan(),
