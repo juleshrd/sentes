@@ -7,6 +7,7 @@ import { refill } from '#lib/server/plan.js';
 import { startSchedule } from '#lib/server/watch/sync.js';
 import { appSeen } from '#lib/server/notices.js';
 import { guessLocale, startLocale } from '#lib/server/locale.js';
+import { explored } from '#lib/server/explored.js';
 import { startVersionCheck } from '#lib/server/version.js';
 
 export const init: ServerInit = async () => {
@@ -17,6 +18,8 @@ export const init: ServerInit = async () => {
 	refill();
 	startSchedule();
 	startVersionCheck();
+	// Ready before the first visit.
+	explored();
 };
 
 /** Reached by assistants, without a cookie: they check their own token. */

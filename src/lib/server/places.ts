@@ -40,7 +40,9 @@ export const findPlaces = (lines: Lines) => fetchTiles('place_tile', 'places', l
 export const findWays = (lines: Lines) => fetchTiles('way_tile', 'ways', lines, readWays);
 
 const looking = new Set<string>();
-let retryAt = 0;
+let retryAt = 0, version = 0;
+/** Changes when new names have arrived. */
+export const placesVersion = () => version;
 async function fetchTiles(table: 'place_tile' | 'way_tile', column: 'places' | 'ways', lines: Lines, read: (tile: Uint8Array, x: number, y: number) => unknown[]) {
 	if (looking.has(table) || Date.now() < retryAt) return;
 	const known = new Set(all<{ tile: string }>(`select tile from ${table}`).map((r) => r.tile));
@@ -59,6 +61,7 @@ async function fetchTiles(table: 'place_tile' | 'way_tile', column: 'places' | '
 		console.warn('[places]', error instanceof Error ? error.message : error);
 	} finally {
 		looking.delete(table);
+		version++;
 	}
 }
 

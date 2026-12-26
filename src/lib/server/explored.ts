@@ -7,7 +7,7 @@ import type { Discovery, ExploredMap, LinePoint, Place } from '../types.js';
 import { all, get } from './db.js';
 import { habits } from './habits.js';
 import { viewSessions } from './overview.js';
-import { findPlaces, knownPlaces } from './places.js';
+import { findPlaces, knownPlaces, placesVersion } from './places.js';
 
 /** Metres. Two recordings of the same path drift apart by less than this. */
 const SAME_PATH_M = 35;
@@ -27,31 +27,42 @@ export interface Explored { discoveries: Discovery[]; pieces: Piece[]; total_m: 
 
 /** Points by cell, to find the ones around a place without going through all of them. */
 export class Index<T extends { x: number; y: number } = Kept> {
-	private cells = new Map<string, T[]>();
+	private cells = new Map<number, T[]>();
+	/** One number for both sides: far quicker than text, and it runs thousands of times per outing. */
+	private key = (i: number, j: number) => i * 2 ** 21 + j;
 	add(point: T) {
-		const key = `${Math.floor(point.x / CELL)},${Math.floor(point.y / CELL)}`;
+		const key = this.key(Math.floor(point.x / CELL), Math.floor(point.y / CELL));
 		const cell = this.cells.get(key);
 		if (cell) cell.push(point);
 		else this.cells.set(key, [point]);
 	}
-	*around(x: number, y: number, radius: number) {
-		const reach = Math.ceil(radius / CELL), i = Math.floor(x / CELL), j = Math.floor(y / CELL);
-		for (let a = i - reach; a <= i + reach; a++) for (let b = j - reach; b <= j + reach; b++) {
-			for (const p of this.cells.get(`${a},${b}`) ?? []) {
-				if (Math.hypot(p.x - x, p.y - y) < radius) yield p;
-			}
+	around(x: number, y: number, radius: number): T[] {
+		const found: T[] = [], most = radius * radius;
+		const top = Math.floor((x + radius) / CELL), right = Math.floor((y + radius) / CELL);
+		for (let i = Math.floor((x - radius) / CELL); i <= top; i++) for (let j = Math.floor((y - radius) / CELL); j <= right; j++) {
+			const cell = this.cells.get(this.key(i, j));
+			if (cell) for (const p of cell) if ((p.x - x) ** 2 + (p.y - y) ** 2 < most) found.push(p);
 		}
+		return found;
 	}
 }
 
 /** Mercator keeps shapes: a metre on the ground is `stretch` units, the same way in every direction. */
 const flat = ([lon, lat]: readonly [number, number]) => ({ x: lon * DEGREE_M, y: mercatorY(lat) * DEGREE_M, stretch: 1 / Math.cos((lat * Math.PI) / 180) });
 
-export function exploreRoutes(routes: { id: string; date: string; line: LinePoint[] }[], places: Place[]): Explored {
-	const index = new Index();
-	const pieces: Piece[] = [];
-	const discoveries = routes.map(({ id, date, line }, outing): Discovery => {
-		const end = line.at(-1)![2];
+interface Route { id: string; date: string; line: LinePoint[] }
+
+/** The map as it grows, outing after outing. The next one costs a few milliseconds, whatever came before. */
+class Builder {
+	readonly ids: string[] = [];
+	private index = new Index();
+	private pieces: Piece[] = [];
+	private found: Discovery[] = [];
+
+	add({ id, date, line }: Route) {
+		const outing = this.found.length, { index, pieces } = this;
+		this.ids.push(id);
+		const end = line.at(-1)?.[2] ?? 0;
 		const fresh: [number, number][] = [];
 		let from: number | null = null, trail: Kept[] = [];
 		const close = (to: number) => {
@@ -62,7 +73,7 @@ export function exploreRoutes(routes: { id: string; date: string; line: LinePoin
 			from = null;
 			trail = [];
 		};
-		for (let at = 0; at <= end; at += STEP_M) {
+		for (let at = 0; line.length > 1 && at <= end; at += STEP_M) {
 			const { x, y, stretch } = flat(pointAt(line, at));
 			let known = false;
 			for (const p of index.around(x, y, SAME_PATH_M * stretch)) {
@@ -78,44 +89,125 @@ export function exploreRoutes(routes: { id: string; date: string; line: LinePoin
 			trail.push(point);
 		}
 		close(end);
-		return { id, date, fresh, fresh_m: fresh.reduce((sum, [a, b]) => sum + b - a, 0), places: [] };
-	});
-	const found = new Map<string, Place[]>();
-	for (const place of places) {
-		const { x, y, stretch } = flat([place.lon, place.lat]);
-		// A square's edge, or a viewpoint on its summit, gives the same name twice.
-		const twins = found.get(place.name) ?? [];
-		if (twins.some((p) => Math.hypot(p.lon - place.lon, p.lat - place.lat) * DEGREE_M < 1500)) continue;
-		let first = Infinity;
-		for (const p of index.around(x, y, PLACE_M * stretch)) first = Math.min(first, p.outing);
-		if (first === Infinity) continue;
-		found.set(place.name, [...twins, place]);
-		discoveries[first].places.push(place);
+		this.found.push({ id, date, fresh, fresh_m: fresh.reduce((sum, [a, b]) => sum + b - a, 0), places: [] });
 	}
-	const rank = (p: Place) => ['summit', 'view', 'pass', 'castle', 'spot', 'park'].indexOf(p.kind);
-	for (const d of discoveries) d.places.sort((a, b) => rank(a) - rank(b) || (b.ele ?? 0) - (a.ele ?? 0));
-	return { discoveries, pieces, total_m: discoveries.reduce((sum, d) => sum + d.fresh_m, 0) };
+
+	/** The map so far, with each place given to the first outing that passed by. */
+	result(places: Place[]): Explored {
+		const discoveries = this.found.map((d) => ({ ...d, places: [] as Place[] }));
+		const found = new Map<string, Place[]>();
+		for (const place of places) {
+			const { x, y, stretch } = flat([place.lon, place.lat]);
+			// A square's edge, or a viewpoint on its summit, gives the same name twice.
+			const twins = found.get(place.name) ?? [];
+			if (twins.some((p) => Math.hypot(p.lon - place.lon, p.lat - place.lat) * DEGREE_M < 1500)) continue;
+			let first = Infinity;
+			for (const p of this.index.around(x, y, PLACE_M * stretch)) first = Math.min(first, p.outing);
+			if (first === Infinity) continue;
+			found.set(place.name, [...twins, place]);
+			discoveries[first].places.push(place);
+		}
+		const rank = (p: Place) => ['summit', 'view', 'pass', 'castle', 'spot', 'park'].indexOf(p.kind);
+		for (const d of discoveries) d.places.sort((a, b) => rank(a) - rank(b) || (b.ele ?? 0) - (a.ele ?? 0));
+		return { discoveries, pieces: [...this.pieces], total_m: discoveries.reduce((sum, d) => sum + d.fresh_m, 0) };
+	}
 }
 
-let memory: { key: string; result: Explored } | undefined;
-export const forgetExplored = () => { memory = undefined; };
+export function exploreRoutes(routes: Route[], places: Place[]): Explored {
+	const builder = new Builder();
+	for (const route of routes) builder.add(route);
+	return builder.result(places);
+}
+
+/** More outings than this at once are worked out in the background. */
+const AT_ONCE = 3;
+/** How long the server works on the map before it lets requests through. */
+const TURN_MS = 12;
+/** An import brings outings one by one: wait until they stop coming. */
+const QUIET_MS = 5000;
+const EMPTY: Explored = { discoveries: [], pieces: [], total_m: 0 };
+
+let builder = new Builder(), result = EMPTY, named = placesVersion();
+/** Going through all paths for missing names takes a moment: only after a change, or later in case the network was down. */
+const ASK_AGAIN_MS = 3_600_000;
+let asked = { of: EMPTY, at: 0 };
+let changedAt = 0, stale = false;
+let working: Promise<void> | undefined, hurry = false;
+
+/** Call it after a route was saved: the same outing read again may follow another path. */
+export function routeSaved(id: string) {
+	changedAt = Date.now();
+	if (builder.ids.includes(id)) stale = true;
+}
+export function forgetExplored() {
+	builder = new Builder();
+	result = EMPTY;
+	stale = false;
+	changedAt = 0;
+}
 
 /** On foot only: a bike would uncover the map too fast. */
+const outings = () => all<{ id: string }>(
+	`select id from activity join route on activity_id = id
+	 where sport like '%running' or sport like '%run' or sport in ('hiking', 'walking', 'mountaineering') order by start, id`
+).map((r) => r.id);
+function read(id: string): Route {
+	const row = get<{ date: string; line: string }>('select date, line from activity join route on activity_id = id where id = ?', id);
+	return { id, date: row?.date ?? '', line: row ? JSON.parse(row.line) : [] };
+}
+
+/**
+ * The map as far as it is known, at once: no page waits for the paths of several years.
+ * A new outing is added on the spot; an older one that arrives late changes what came after, in the background.
+ */
 export function explored(): Explored {
-	const { routes, tiles } = get<{ routes: number; tiles: number }>('select (select count(*) from route) as routes, (select count(*) from place_tile) as tiles')!;
-	const key = `${routes},${tiles}`;
-	if (memory?.key !== key) {
-		const lines = all<{ id: string; date: string; line: string }>(
-			`select id, date, line from activity join route on activity_id = id
-			 where sport like '%running' or sport like '%run' or sport in ('hiking', 'walking', 'mountaineering') order by start, id`
-		).map((r) => ({ ...r, line: JSON.parse(r.line) as LinePoint[] })).filter((r) => r.line.length > 1);
-		memory = { key, result: exploreRoutes(lines, knownPlaces()) };
+	const ids = outings();
+	const follows = !stale && builder.ids.every((id, i) => ids[i] === id);
+	if (follows && ids.length === builder.ids.length) {
+		if (named !== placesVersion() && !working) publish(builder);
+	} else if (follows && ids.length - builder.ids.length <= AT_ONCE && !working) {
+		for (const id of ids.slice(builder.ids.length)) builder.add(read(id));
+		publish(builder);
+	} else working ??= rebuild().catch((error) => console.error('[map]', error)).finally(() => { working = undefined; });
+	return result;
+}
+
+/** The map with every outing in it, for the pages that show it all. */
+export async function exploredFully(): Promise<Explored> {
+	explored();
+	hurry = Boolean(working);
+	await working;
+	return result;
+}
+
+function publish(next: Builder) {
+	builder = next;
+	named = placesVersion();
+	result = next.result(knownPlaces());
+}
+
+const pause = (ms: number) => new Promise((done) => (ms ? setTimeout(done, ms) : setImmediate(done)));
+async function rebuild() {
+	while (!hurry && Date.now() - changedAt < QUIET_MS) await pause(250);
+	hurry = false;
+	stale = false;
+	const next = new Builder();
+	let turn = performance.now();
+	for (const id of outings()) {
+		next.add(read(id));
+		if (performance.now() - turn < TURN_MS) continue;
+		await pause(0);
+		turn = performance.now();
 	}
-	return memory.result;
+	publish(next);
 }
 
 /** Asks for the names around new paths. Nothing waits for them: the next visit shows them. */
-export const nameNewPaths = () => void findPlaces(explored().pieces.map((p) => p.line));
+export function nameNewPaths() {
+	if (asked.of === result && Date.now() - asked.at < ASK_AGAIN_MS) return;
+	asked = { of: result, at: Date.now() };
+	void findPlaces(result.pieces.map((p) => p.line));
+}
 
 const THUMB = { width: 104, height: 84, padding: 9 };
 
@@ -124,7 +216,8 @@ export function discoveryOf(activityIds: string[]) {
 	const { discoveries } = explored();
 	const found = discoveries.filter((d) => activityIds.includes(d.id) && d.fresh_m > 0).sort((a, b) => b.fresh_m - a.fresh_m)[0];
 	if (!found) return null;
-	const line = JSON.parse(get<{ line: string }>('select line from route where activity_id = ?', found.id)!.line) as LinePoint[];
+	const { line } = read(found.id);
+	if (line.length < 2) return null;
 	const small = simplify(line, Math.max(3, line.at(-1)![2] / 500));
 	const project = projection(small, THUMB.width, THUMB.height, THUMB.padding);
 	const path = (points: readonly (readonly [number, number, ...unknown[]])[]) => `M${points.map((p) => project(p).join(' ')).join('L')}`;
@@ -148,9 +241,10 @@ export function mapSummary() {
 }
 
 /** The whole map, or as it stood when an outing ended, with what that one added. */
-export function mapUpTo(activityId: string | null, withHabits = false): ExploredMap | null {
+export async function mapUpTo(activityId: string | null, withHabits = false): Promise<ExploredMap | null> {
+	const map = await exploredFully();
+	const { discoveries, pieces } = map;
 	nameNewPaths();
-	const { discoveries, pieces } = explored();
 	const last = activityId === null ? discoveries.length : discoveries.findIndex((d) => d.id === activityId);
 	if (last < 0) return null;
 	const now = activityId === null ? null : discoveries[last];
@@ -165,7 +259,7 @@ export function mapUpTo(activityId: string | null, withHabits = false): Explored
 		places: until.flatMap((d) => d.places.map((p) => ({ ...p, outing: d.id }))).reverse(),
 		months: [...Map.groupBy(until, (d) => d.date.slice(0, 7))].map(([month, list]) => ({ month, fresh_m: list.reduce((sum, d) => sum + d.fresh_m, 0) })).reverse(),
 		outing: now && row ? { ...now, title: session?.title ?? row.name, line: JSON.parse(row.line) as LinePoint[] } : null,
-		habits: withHabits && !now ? habits(explored()) : null
+		habits: withHabits && !now ? habits(map) : null
 	};
 }
 

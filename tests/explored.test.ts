@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from 'vitest';
 import { resetForTests } from '#lib/server/db.js';
-import { discoveryOf, explored, exploreRoutes, forgetExplored, mapSummary } from '#lib/server/explored.js';
+import { discoveryOf, explored, exploredFully, exploreRoutes, forgetExplored, mapSummary } from '#lib/server/explored.js';
 import { readHabits } from '#lib/server/habits.js';
 import { readPlaces, readWays, tilesOf } from '#lib/server/places.js';
 import { saveRoute } from '#lib/server/routes.js';
@@ -71,7 +71,7 @@ it('starts empty', () => {
 	expect(mapSummary()).toBeNull();
 	expect(discoveryOf(['nothing'])).toBeNull();
 });
-it('shows an outing on Today only when it found something, and leaves bikes out', () => {
+it('shows an outing on Today only when it found something, and leaves bikes out', async () => {
 	activity({ id: 'first', date: '2026-12-01' });
 	saveRoute('first', samples(route([0, 0], [3000, 0])));
 	activity({ id: 'again', date: '2026-12-02' });
@@ -84,7 +84,24 @@ it('shows an outing on Today only when it found something, and leaves bikes out'
 	// An older outing that arrives late takes its paths back.
 	activity({ id: 'older', date: '2026-11-01' });
 	saveRoute('older', samples(route([0, 0], [3000, 0])));
+	// Until then, the last known map is served.
+	expect(discoveryOf(['first'])).toMatchObject({ id: 'first' });
+	await exploredFully();
 	expect(discoveryOf(['first'])).toBeNull();
+	expect(discoveryOf(['older'])).toMatchObject({ id: 'older' });
+	// The same outing read again, on another path.
+	saveRoute('older', samples(route([0, 5000], [2000, 5000])));
+	await exploredFully();
+	expect(explored().total_m).toBeCloseTo(5000, -2);
+});
+it('leaves a long history to the background', async () => {
+	for (let i = 0; i < 40; i++) {
+		activity({ id: `run ${i}`, date: '2026-12-01', start: `2026-12-01 10:${String(i).padStart(2, '0')}` });
+		saveRoute(`run ${i}`, samples(route([0, i * 100], [3000, i * 100])));
+	}
+	expect(explored().discoveries).toHaveLength(0);
+	expect((await exploredFully()).discoveries).toHaveLength(40);
+	expect(explored().total_m).toBeCloseTo(120_000, -3);
 });
 
 // A vector tile written by hand: just enough to read one back.

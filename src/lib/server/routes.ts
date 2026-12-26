@@ -5,7 +5,7 @@ import type { Activity, LinePoint, Track } from '../types.js';
 import { all, get, upsert } from './db.js';
 import { FIT_EPOCH, type Sample } from './watch/fit.js';
 import { BRANDS } from './watch/source.js';
-import { forgetExplored } from './explored.js';
+import { routeSaved } from './explored.js';
 import { isTraining } from './sessions.js';
 
 /** Metres. About what a watch gets wrong anyway. */
@@ -29,7 +29,7 @@ export function saveRoute(activityId: string, samples: Sample[]) {
 	upsert('route', 'activity_id', {
 		activity_id: activityId, started_at: start + FIT_EPOCH, line: JSON.stringify(line), points: gzipSync(JSON.stringify(points))
 	});
-	forgetExplored();
+	routeSaved(activityId);
 }
 
 export function getLine(activityId: string): LinePoint[] | null {

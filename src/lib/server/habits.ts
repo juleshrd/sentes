@@ -3,7 +3,7 @@ import { gradeOf } from '../map/habits.js';
 import { mercatorY, simplify } from '../route.js';
 import type { Habits } from '../types.js';
 import { DEGREE_M, Index, type Explored, type Kept } from './explored.js';
-import { findWays, knownPlaces, knownWays, tilesOf, type Way } from './places.js';
+import { findWays, knownPlaces, knownWays, placesVersion, tilesOf, type Way } from './places.js';
 
 const STEP_M = 10;
 /** Points each side to even out counts: crossing a path is not following it. */
@@ -105,10 +105,16 @@ function linesOf(points: Point[]): [number, number][][] {
 	return lines.filter((l) => l.length > 1).map((l) => simplify(l.map(lonLat), 4));
 }
 
+let memory: { explored: Explored; version: number; result: Habits } | undefined;
 export function habits(explored: Explored): Habits {
+	if (memory?.explored !== explored || memory.version !== placesVersion()) memory = { explored, version: placesVersion(), result: workOut(explored) };
+	void findWays(memory.result.favourites.flatMap((f) => f.lines));
+	return memory.result;
+}
+
+function workOut(explored: Explored): Habits {
 	const { paths, favourites } = readHabits(explored);
 	const lines = favourites.map((f) => linesOf(f.points));
-	void findWays(lines.flat());
 	const ways = knownWays(tilesOf(lines.flat(2))), places = knownPlaces();
 	return {
 		paths,
