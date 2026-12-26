@@ -22,8 +22,64 @@ const CELL = 60;
 export const DEGREE_M = 111_195;
 
 export interface Kept { x: number; y: number; stretch: number; outing: number; at: number; passes: number; last: number }
-interface Piece { outing: number; line: [number, number][]; /** The same path every ten metres, with how many outings took it. */ trail: Kept[] }
-export interface Explored { discoveries: Discovery[]; pieces: Piece[]; total_m: number }
+interface Piece { outing: number; line: [number, number][]; /** The same path every ten metres, with how many outings took it. */ trail: { start: number; count: number } }
+export interface Explored { discoveries: Discovery[]; pieces: Piece[]; total_m: number; store: PointStore }
+
+/**
+ * Points in growing typed arrays, about 32 bytes each instead of 150 to 180 as objects.
+ * `stretch` is worked out from `y`: on Mercator, cos(latitude) = sech(y), so stretch = cosh(y).
+ */
+export class PointStore {
+	private capacity = 0;
+	length = 0;
+	x!: Float64Array;
+	y!: Float64Array;
+	outing!: Uint32Array;
+	at!: Uint32Array;
+	passes!: Uint32Array;
+	last!: Uint32Array;
+
+	constructor(initial = 1024) {
+		this.capacity = initial;
+		this.x = new Float64Array(initial);
+		this.y = new Float64Array(initial);
+		this.outing = new Uint32Array(initial);
+		this.at = new Uint32Array(initial);
+		this.passes = new Uint32Array(initial);
+		this.last = new Uint32Array(initial);
+	}
+
+	private grow() {
+		this.capacity = this.capacity ? this.capacity * 2 : 1024;
+		const bigger = <T extends Float64Array | Uint32Array>(old: T, Ctor: new (length: number) => T): T => {
+			const next = new Ctor(this.capacity);
+			next.set(old);
+			return next;
+		};
+		this.x = bigger(this.x, Float64Array);
+		this.y = bigger(this.y, Float64Array);
+		this.outing = bigger(this.outing, Uint32Array);
+		this.at = bigger(this.at, Uint32Array);
+		this.passes = bigger(this.passes, Uint32Array);
+		this.last = bigger(this.last, Uint32Array);
+	}
+
+	add(x: number, y: number, outing: number, at: number): number {
+		if (this.length >= this.capacity) this.grow();
+		const i = this.length++;
+		this.x[i] = x;
+		this.y[i] = y;
+		this.outing[i] = outing;
+		this.at[i] = at;
+		this.passes[i] = 1;
+		this.last[i] = outing;
+		return i;
+	}
+
+	stretch(i: number): number {
+		return Math.cosh((this.y[i] / DEGREE_M) * (Math.PI / 180));
+	}
+}
 
 /** Points by cell, to find the ones around a place without going through all of them. */
 export class Index<T extends { x: number; y: number } = Kept> {
@@ -47,6 +103,34 @@ export class Index<T extends { x: number; y: number } = Kept> {
 	}
 }
 
+/** The same cell index, but holding numbers (positions in the store) instead of objects. */
+class StoreIndex {
+	private cells = new Map<number, number[]>();
+	private key = (i: number, j: number) => i * 2 ** 21 + j;
+
+	constructor(private store: PointStore) {}
+
+	add(index: number) {
+		const key = this.key(Math.floor(this.store.x[index] / CELL), Math.floor(this.store.y[index] / CELL));
+		const cell = this.cells.get(key);
+		if (cell) cell.push(index);
+		else this.cells.set(key, [index]);
+	}
+
+	around(x: number, y: number, radius: number): number[] {
+		const found: number[] = [], most = radius * radius;
+		const top = Math.floor((x + radius) / CELL), right = Math.floor((y + radius) / CELL);
+		for (let i = Math.floor((x - radius) / CELL); i <= top; i++) for (let j = Math.floor((y - radius) / CELL); j <= right; j++) {
+			const cell = this.cells.get(this.key(i, j));
+			if (cell) for (const index of cell) {
+				const dx = this.store.x[index] - x, dy = this.store.y[index] - y;
+				if (dx * dx + dy * dy < most) found.push(index);
+			}
+		}
+		return found;
+	}
+}
+
 /** Mercator keeps shapes: a metre on the ground is `stretch` units, the same way in every direction. */
 const flat = ([lon, lat]: readonly [number, number]) => ({ x: lon * DEGREE_M, y: mercatorY(lat) * DEGREE_M, stretch: 1 / Math.cos((lat * Math.PI) / 180) });
 
@@ -55,38 +139,41 @@ interface Route { id: string; date: string; line: LinePoint[] }
 /** The map as it grows, outing after outing. The next one costs a few milliseconds, whatever came before. */
 class Builder {
 	readonly ids: string[] = [];
-	private index = new Index();
+	readonly store = new PointStore();
+	private index = new StoreIndex(this.store);
 	private pieces: Piece[] = [];
 	private found: Discovery[] = [];
 
 	add({ id, date, line }: Route) {
-		const outing = this.found.length, { index, pieces } = this;
+		const outing = this.found.length, { index, pieces, store } = this;
 		this.ids.push(id);
 		const end = line.at(-1)?.[2] ?? 0;
 		const fresh: [number, number][] = [];
-		let from: number | null = null, trail: Kept[] = [];
+		let from: number | null = null, trailStart = -1, trailCount = 0;
 		const close = (to: number) => {
 			if (from === null) return;
 			if (to - from >= SHORTEST_M) fresh.push([from, to]);
 			// Drawn a little longer, to meet the path it leaves.
-			if (to - from >= SAME_PATH_M) pieces.push({ outing, line: simplify(slice(line, Math.max(0, from - STEP_M), Math.min(end, to + STEP_M)), 4), trail });
+			if (to - from >= SAME_PATH_M) pieces.push({ outing, line: simplify(slice(line, Math.max(0, from - STEP_M), Math.min(end, to + STEP_M)), 4), trail: { start: trailStart, count: trailCount } });
 			from = null;
-			trail = [];
+			trailStart = -1;
+			trailCount = 0;
 		};
 		for (let at = 0; line.length > 1 && at <= end; at += STEP_M) {
 			const { x, y, stretch } = flat(pointAt(line, at));
 			let known = false;
-			for (const p of index.around(x, y, SAME_PATH_M * stretch)) {
-				known ||= p.outing !== outing || at - p.at > LOOP_M;
+			for (const i of index.around(x, y, SAME_PATH_M * stretch)) {
+				known ||= store.outing[i] !== outing || at - store.at[i] > LOOP_M;
 				// Once per outing: laps of a stadium are one visit.
-				if (p.last !== outing) { p.last = outing; p.passes++; }
+				if (store.last[i] !== outing) { store.last[i] = outing; store.passes[i]++; }
 			}
 			if (known) { close(at); continue; }
 			from ??= at;
 			// Only new ground: otherwise a path would widen with each outing, up to the next street.
-			const point = { x, y, stretch, outing, at, passes: 1, last: outing };
-			index.add(point);
-			trail.push(point);
+			const i = store.add(x, y, outing, at);
+			index.add(i);
+			if (trailStart < 0) trailStart = i;
+			trailCount++;
 		}
 		close(end);
 		this.found.push({ id, date, fresh, fresh_m: fresh.reduce((sum, [a, b]) => sum + b - a, 0), places: [] });
@@ -102,14 +189,14 @@ class Builder {
 			const twins = found.get(place.name) ?? [];
 			if (twins.some((p) => Math.hypot(p.lon - place.lon, p.lat - place.lat) * DEGREE_M < 1500)) continue;
 			let first = Infinity;
-			for (const p of this.index.around(x, y, PLACE_M * stretch)) first = Math.min(first, p.outing);
+			for (const i of this.index.around(x, y, PLACE_M * stretch)) first = Math.min(first, this.store.outing[i]);
 			if (first === Infinity) continue;
 			found.set(place.name, [...twins, place]);
 			discoveries[first].places.push(place);
 		}
 		const rank = (p: Place) => ['summit', 'view', 'pass', 'castle', 'spot', 'park'].indexOf(p.kind);
 		for (const d of discoveries) d.places.sort((a, b) => rank(a) - rank(b) || (b.ele ?? 0) - (a.ele ?? 0));
-		return { discoveries, pieces: [...this.pieces], total_m: discoveries.reduce((sum, d) => sum + d.fresh_m, 0) };
+		return { discoveries, pieces: [...this.pieces], total_m: discoveries.reduce((sum, d) => sum + d.fresh_m, 0), store: this.store };
 	}
 }
 
@@ -125,7 +212,7 @@ const AT_ONCE = 3;
 const TURN_MS = 12;
 /** An import brings outings one by one: wait until they stop coming. */
 const QUIET_MS = 5000;
-const EMPTY: Explored = { discoveries: [], pieces: [], total_m: 0 };
+const EMPTY: Explored = { discoveries: [], pieces: [], total_m: 0, store: new PointStore(0) };
 
 let builder = new Builder(), result = EMPTY, named = placesVersion();
 /** Going through all paths for missing names takes a moment: only after a change, or later in case the network was down. */
