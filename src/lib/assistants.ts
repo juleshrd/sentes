@@ -39,7 +39,7 @@ export const SITUATIONS = {
 } as const satisfies Record<string, { label: Message; ask: Message }>;
 export type SituationKey = keyof typeof SITUATIONS;
 
-const SKILLS = ['sentes-demarrage', 'sentes-matin', 'sentes-seance', 'sentes-coach', 'sentes-renfo', 'sentes-nutrition'];
+const SKILLS = ['sentes-demarrage', 'sentes-matin', 'sentes-seance', 'sentes-coach', 'sentes-renfo', 'sentes-nutrition', 'sentes-course'];
 
 export const firstMessage = (situation: SituationKey) => `${t('Tu es mon coach de course à pied et de trail. Mes données et mon plan sont dans mon app Sentes, à laquelle tu es connecté.')}
 

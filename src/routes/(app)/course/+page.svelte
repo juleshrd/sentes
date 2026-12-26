@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { keepOffline } from '#lib/offline.js';
 	import { t, tn } from '#lib/i18n/index.js';
 	import { capitalize, fullDate, longDate, shortDate } from '#lib/dates.js';
 	import { levelText, SKILL_LABELS } from '#lib/rewards.js';
@@ -11,6 +13,8 @@
 	import Stats from '#lib/components/Stats.svelte';
 
 	let { data } = $props();
+	// The sheets of the coming races must open where there is no network.
+	onMount(() => void keepOffline([data.main, ...data.others].flatMap((r) => (r?.sheet ? `/course/${r.id}` : []))));
 	const main = $derived(data.main);
 	const has = (key: string) => data.skills.some((s) => s.key === key);
 	const passed = $derived(data.skills.reduce((n, s) => n + s.passed, 0));
@@ -42,17 +46,18 @@
 <div class="cols">
 	<div class="col">
 		{#if main}
-			{#if stats.length || main.goal || main.target_min || main.note}
-				<section class="card">
-					{#if stats.length}<Stats items={stats} />{/if}
-					{#if main.goal}<p>{main.goal}</p>{/if}
-					{#if main.target_min}<p class="muted">{main.distance_km
-						? t('Environ {time} visées, soit {pace} /km arrêts compris.', { time: duration(main.target_min * 60), pace: clock((main.target_min * 60) / main.distance_km) })
-						: t('Environ {time} visées.', { time: duration(main.target_min * 60) })}</p>{/if}
-					{#if main.note}<p class="muted">{main.note}</p>{/if}
-					{#if link(main.url)}<a class="btn plain" href={link(main.url)} target="_blank" rel="noreferrer">{t('Site de la course')}</a>{/if}
-				</section>
-			{/if}
+			<section class="card">
+				{#if stats.length}<Stats items={stats} />{/if}
+				{#if main.goal}<p>{main.goal}</p>{/if}
+				{#if main.target_min}<p class="muted">{main.distance_km
+					? t('Environ {time} visées, soit {pace} /km arrêts compris.', { time: duration(main.target_min * 60), pace: clock((main.target_min * 60) / main.distance_km) })
+					: t('Environ {time} visées.', { time: duration(main.target_min * 60) })}</p>{/if}
+				{#if main.note}<p class="muted">{main.note}</p>{/if}
+				<div class="rows sheet" data-sveltekit-reload>
+					<LinkRow href="/course/{main.id}" icon="route" tone="effort" title={t('Ma fiche de course')} sub={main.sheet ? t('Passages, ravitos et barrières') : t('À préparer avec le GPX et ton assistant')} />
+				</div>
+				{#if link(main.url)}<a class="btn plain" href={link(main.url)} target="_blank" rel="noreferrer">{t('Site de la course')}</a>{/if}
+			</section>
 		{/if}
 		{#if data.skills.length}
 			<section class="card" id="paliers">
@@ -101,15 +106,10 @@
 		{#if data.others.length}
 			<section class="card">
 				<h2>{t('Aussi au programme')}</h2>
-				<div class="rows lines">
+				<div class="rows lines" data-sveltekit-reload>
 					{#each data.others as r (r.id)}
-						<details>
-							<summary class="row">
-								<span><span class="strong">{r.name}</span><span class="small muted">{[shortDate(r.date), r.distance_km ? `${num(r.distance_km)} km` : '', r.gain_m ? t('{n} m D+', { n: num(r.gain_m) }) : '', r.status ?? ''].filter(Boolean).join(', ')}</span></span>
-								<span class="strong">{r.in_days} <span class="small muted">{t('j')}</span></span>
-							</summary>
-							{#if r.goal || r.note || r.place}<p class="small muted more">{[r.goal, r.place, r.note].filter(Boolean).join('. ')}</p>{/if}
-						</details>
+						<LinkRow href="/course/{r.id}" title={r.name} value="{r.in_days} {t('j')}"
+							sub={[shortDate(r.date), r.distance_km ? `${num(r.distance_km)} km` : '', r.gain_m ? t('{n} m D+', { n: num(r.gain_m) }) : '', r.sheet ? t('fiche prête') : r.status ?? ''].filter(Boolean).join(', ')} />
 					{/each}
 				</div>
 			</section>
@@ -129,8 +129,6 @@
 <style>
 	.hero .count { font-size: 44px; line-height: 1; font-weight: 660; letter-spacing: -0.05em; }
 	.count span { font-size: 17px; letter-spacing: -0.01em; font-weight: 550; }
+	.sheet { margin-bottom: -6px; }
 	.ladder { height: 330px; }
-	summary { list-style: none; cursor: pointer; }
-	summary::-webkit-details-marker { display: none; }
-	.more { padding-bottom: 12px; }
 </style>

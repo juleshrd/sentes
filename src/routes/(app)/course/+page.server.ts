@@ -2,11 +2,12 @@ import { addDays, daysBetween, today, weekStart } from '#lib/dates.js';
 import { all, get } from '#lib/server/db.js';
 import { bestRate, fuelGoal, fuelTests, nextLevel } from '#lib/server/nutrition.js';
 import { progressOn, weekToShare } from '#lib/server/rewards/index.js';
+import { hasSheet } from '#lib/server/race-sheet.js';
 import { listRaces } from '#lib/server/races.js';
 
 export const load = () => {
 	const date = today();
-	const races = listRaces().map((r) => ({ ...r, in_days: daysBetween(date, r.date) }));
+	const races = listRaces().map((r) => ({ ...r, in_days: daysBetween(date, r.date), sheet: hasSheet(r.id) }));
 	const coming = races.filter((r) => r.in_days >= 0);
 	const main = coming.find((r) => r.main) ?? coming.at(0) ?? null;
 	const tests = fuelTests();

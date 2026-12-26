@@ -187,6 +187,15 @@ const MIGRATIONS = [
 	create table week_review (
 		start text primary key, text text not null, adjust text, author text, written_at int not null
 	) strict;
+	`,
+	// Getting ready for a race: its course, and the sheet to follow on the day.
+	`
+	create table race_route (race_id integer primary key references race (id) on delete cascade, data text not null) strict;
+	create table race_sheet (
+		race_id integer primary key references race (id) on delete cascade,
+		start text, fade_pct real, planned_gh real,
+		points text not null default '[]', gear text not null default '[]', advice text not null default '[]', author text
+	) strict;
 	`
 ];
 

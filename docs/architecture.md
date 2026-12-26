@@ -11,6 +11,8 @@ One SvelteKit app, one SQLite file, one container. The MCP server and its OAuth 
 | `src/lib/server/plan.ts`, `sessions.ts` | Plan, proposals, session feedback |
 | `src/lib/server/companions.ts` | Who the runner trains with. Never in shared images or notifications |
 | `src/lib/server/nutrition.ts`, `recovery.ts` | Carb steps, recovery score |
+| `src/lib/server/race-sheet.ts`, `race-route.ts`, `gpx.ts` | Race sheet: passing times, fuelling and cut-offs, from the course and the nutrition tests |
+| `src/lib/server/download.ts` | Fetches a GPX file from a public address, never from the private network |
 | `src/lib/server/history.ts` | Steps, distance and sleep by week, month, 6 months and year |
 | `src/lib/server/week-review.ts` | A week next to the four before, and what the assistant makes of it |
 | `src/lib/server/zones.ts`, `wake.ts` | Heart-rate zones from the watch, wake-up target |
@@ -32,6 +34,8 @@ One SvelteKit app, one SQLite file, one container. The MCP server and its OAuth 
 - **Recovery**: overnight HRV (40%), sleep score (35%) and resting heart rate (25%), compared with the runner's previous 30 days. An average night gives about 65.
 - **Carb step**: 10 g/h more after a successful test, same step while the stomach score is under 6 out of 10.
 - **Easy endurance**: average heart rate of the run against one cap (`easyCap` in `effort.ts`): the one agreed with the assistant (`save_profile`, `easy_hr_cap`), else the top of zone 2 in the watch. The app only says to slow down once a cap was agreed.
+
+- **Passing times**: the target time, minus the stops, spread over the course by effort. Uphill, a metre costs what Minetti measured (2002); downhill, it helps by 12% at most. The assistant can plan a slower end.
 
 ## Sync
 
@@ -60,6 +64,12 @@ The key that identifies the instance to push services is made on first use and s
 The browser only talks to the app and the map providers. Any new one must be added to the content security policy in `vite.config.ts`.
 
 The server asks OpenFreeMap for the map squares around new and favourite paths (`places.ts`), to know the names of the places and streets there. It sends square numbers, never a track, and keeps the names.
+
+When an assistant gives the address of a GPX file, the server downloads it: https only, 8 MB at most, public addresses only, checked again at each redirect and at the moment of connecting.
+
+## Bringing in a race course
+
+A GPX file is too long for an assistant to copy, and custom connectors do not all pass files. So there are four ways in: a file attached in ChatGPT (`openai/fileParams`), the address of the file, a short text printed by a script of the `sentes-course` skill (at most 300 points and a check number), and the page of the race in the app. The last one works with any assistant.
 
 ## Demo data
 

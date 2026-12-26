@@ -6,6 +6,12 @@ const EARTH_M = 6_371_000;
 /** Latitude on the map's vertical axis, in the same unit as a degree of longitude. */
 export const mercatorY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * RAD) / 2)) / RAD;
 
+/** Metres between two positions. */
+export function distanceBetween(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+	const h = Math.sin(((b.lat - a.lat) * RAD) / 2) ** 2 + Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.sin(((b.lon - a.lon) * RAD) / 2) ** 2;
+	return 2 * EARTH_M * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
 /** Drops the points that stray less than `tolerance` metres from the line (Douglas-Peucker). */
 export function simplify<T extends readonly [number, number, ...unknown[]]>(points: T[], tolerance: number): T[] {
 	if (points.length < 3) return points;

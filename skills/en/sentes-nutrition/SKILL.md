@@ -33,6 +33,6 @@ About 10 g/h more per level, and stay at the same level while the gut is below 6
 
 ## Race fuelling
 
-Start from the best rate they tolerated well and from products already tested. Give quantities per hour and per aid station, with savoury and solid food if the race is long. Nothing new on race day.
+For a given race, follow `sentes-course`: the race sheet spreads it all out, one aid station at a time. Start from the best rate they tolerated well and from products already tested. Give quantities per hour and per aid station, with savoury and solid food if the race is long. Nothing new on race day.
 
 Diabetes, digestive conditions, pregnancy or medication: refer them to a health professional.

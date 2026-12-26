@@ -81,7 +81,7 @@ describe('the assistant', () => {
 			for (const s of listSkills().values()) expect(s.text).toContain(`name: ${s.name}\n`);
 			names.push([...listSkills().keys()].sort());
 		}
-		expect(names[0]).toHaveLength(6);
+		expect(names[0]).toHaveLength(7);
 		expect(names[1]).toEqual(names[0]);
 	});
 });

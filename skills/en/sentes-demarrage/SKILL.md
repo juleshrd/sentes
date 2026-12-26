@@ -15,7 +15,7 @@ If a plan exists, do not replace it. Ask what the runner wants to change.
 
 ## 2. Start from where they are
 
-- **They have a race**: name, date, distance, elevation gain, cut-off, what they want from it. If they give a link, read the page and have them confirm the figures. Save it with `save_race`.
+- **They have a race**: name, date, distance, elevation gain, cut-off, what they want from it. If they give a link, read the page and have them confirm the figures. Save it with `save_race`. If they have the GPX, `sentes-course` says how to bring it into Sentes.
 - **They are looking for a goal**: suggest two or three realistic formats based on their current volume and the time available. Do not make up race names or dates: look them up, or say they need checking.
 - **They just want to improve**: a block of 6 to 8 weeks without a race is enough.
 

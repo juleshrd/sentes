@@ -9,7 +9,7 @@
 		{ href: '/', label: t('Aujourd’hui'), icon: 'day' },
 		{ href: '/plan', label: t('Calendrier'), icon: 'plan', also: /^\/(plan|seances|seance|activite)\b/ },
 		{ href: '/forme', label: t('Forme'), icon: 'form', also: /^\/forme\b/ },
-		{ href: '/course', label: t('Course'), icon: 'race', also: /^\/(nutrition|paliers)\b/ }
+		{ href: '/course', label: t('Course'), icon: 'race', also: /^\/(course|nutrition|paliers)\b/ }
 	];
 	const SETTINGS = { href: '/reglages', label: t('Réglages'), icon: 'settings' as IconName, also: undefined };
 	const path = $derived(page.url.pathname);

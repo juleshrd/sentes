@@ -13,7 +13,11 @@ import { logIssue, openIssue } from './issues.js';
 import { saveFuel, saveProduct } from './nutrition.js';
 import { addSession, propose, saveWeek, type SessionInput } from './plan.js';
 import { remember } from './profile.js';
+import type { Course } from './gpx.js';
+import { buildRoute, saveRoute as saveRaceRoute } from './race-route.js';
+import { saveSheet } from './race-sheet.js';
 import { saveRace } from './races.js';
+import { distanceBetween } from '../route.js';
 import { saveRoute } from './routes.js';
 import { fillFromActivities, isRun } from './sessions.js';
 import { isEmpty } from './transfer.js';
@@ -53,6 +57,27 @@ function hillyRun(minutes: number, rand: () => number): Sample[] {
 		});
 	}
 	return samples;
+}
+
+/** The course of the main race: a made-up loop of 52 km over three ridges, back to where it starts. */
+function raceCourse(): Course {
+	const hills = [[7, 330, 3.2], [13, 210, 1.8], [20.5, 420, 3.4], [28, 180, 1.6], [35, 460, 3.6], [42, 200, 1.7], [47, 150, 1.4]];
+	const at = (share: number) => {
+		const angle = share * 2 * Math.PI;
+		const radius = 1 + 0.22 * Math.sin(3 * angle) + 0.09 * Math.sin(7 * angle + 1) + 0.03 * Math.sin(19 * angle);
+		return { lat: 48.05 + 0.056 * radius * Math.sin(angle), lon: 6.98 + 0.084 * radius * Math.cos(angle) };
+	};
+	const rough = Array.from({ length: 2601 }, (_, i) => at(i / 2600));
+	let length = 0;
+	const points = rough.map((p, i) => ({ ...p, distance: (length += i ? distanceBetween(rough[i - 1], p) : 0) }));
+	const scale = 52_000 / length;
+	return {
+		name: say('Trail des Trois Crêtes', 'Three Ridges Trail'), others: [], places: [],
+		points: points.map((p) => {
+			const km = (p.distance * scale) / 1000;
+			return { ...p, distance: p.distance * scale, ele: 610 + hills.reduce((sum, [top, height, width]) => sum + height * Math.exp(-(((km - top) / width) ** 2)), 0) };
+		})
+	};
 }
 
 /** Longer by a quarter of an hour each week, up to three hours. */
@@ -168,7 +193,21 @@ export async function seedDemo() {
 		const hike = addDays(start, 13);
 		saveActivity({ ...other, id: 'demo-hike', source_id: 'hike', date: hike, start: `${hike} 14:00`, name: say('Randonnée', 'Hiking'), sport: 'hiking', place: say('Démo', 'Demo'), distance_m: 13_600, duration_s: 11_300, moving_s: 9600, gain_m: 340, hr: 101, kcal: 840 });
 		saveRoute('demo-hike', hillyRun(190, random(7)));
-		saveRace({ name: say('Trail des Trois Crêtes', 'Three Ridges Trail'), date: addDays(start, 13 * 7 + 5), place: say('Course imaginaire', 'Made-up race'), distance_km: 52, gain_m: 1900, time_limit_min: 600, target_min: 420, goal: say('Finir en gardant de bonnes jambes.', 'Finish with good legs.'), main: true, status: say('Inscrit', 'Entered') });
+		const main = saveRace({ name: say('Trail des Trois Crêtes', 'Three Ridges Trail'), date: addDays(start, 13 * 7 + 5), place: say('Course imaginaire', 'Made-up race'), distance_km: 52, gain_m: 1900, time_limit_min: 600, target_min: 420, goal: say('Finir en gardant de bonnes jambes.', 'Finish with good legs.'), main: true, status: say('Inscrit', 'Entered') });
+		saveRaceRoute(main.id, buildRoute(raceCourse()));
+		const drink = say('Boisson 1:0.8 citron', 'Lemon drink 1:0.8'), gel = say('Gel cola', 'Cola gel'), crackers = say('Crackers salés', 'Salted crackers');
+		saveSheet(main.id, {
+			start: '08:00', fade_pct: 8, planned_gh: 50,
+			points: [
+				{ name: say('Départ', 'Start'), km: 0, kind: 'check', take: [{ product: drink, quantity: 1.5 }], fluid_ml: 750 },
+				{ name: say('Col du Hêtre', 'Beech Pass'), km: 10.4, kind: 'aid', stop_min: 3, offers: say('eau, sel, fruits', 'water, salt, fruit'), take: [{ product: drink, quantity: 1.5 }, { product: gel, quantity: 1 }], fluid_ml: 1000 },
+				{ name: say('Refuge du Lac', 'Lake Hut'), km: 24, kind: 'aid', cutoff: '12:15', stop_min: 6, offers: say('soupe, pain, fromage', 'soup, bread, cheese'), take: [{ product: drink, quantity: 1 }, { product: gel, quantity: 1 }], fluid_ml: 750, note: say('Remplir les deux flasques avant la grande montée.', 'Fill both flasks before the long climb.') },
+				{ name: say('Fontaine', 'Fountain'), km: 32.5, kind: 'water', stop_min: 1, take: [{ product: gel, quantity: 1 }, { product: crackers, quantity: 1, carbs_g: 15 }], fluid_ml: 500 },
+				{ name: say('Grande Crête', 'High Ridge'), km: 40, kind: 'aid', cutoff: '15:30', stop_min: 4, take: [{ product: drink, quantity: 1 }, { product: gel, quantity: 1 }], fluid_ml: 750 }
+			],
+			gear: say('Couverture de survie|Sifflet|1 L d’eau au départ|Veste imperméable|Téléphone chargé', 'Survival blanket|Whistle|1 L of water at the start|Waterproof jacket|Charged phone').split('|'),
+			advice: say('Jusqu’au col, reste sous 142 bpm, même si ça double.|Marche dès que la pente dépasse 15 %.|Bois avant la grande montée, pas pendant.', 'Stay under 142 bpm until the pass, even when others overtake.|Walk as soon as the slope goes over 15%.|Drink before the long climb, not during it.').split('|')
+		}, 'Claude');
 		saveRace({ name: say('Trail des Sapins', 'Fir Tree Trail'), date: addDays(start, 12), distance_km: 16, gain_m: 400, status: say('Terminé', 'Finished') });
 		saveRace({ name: say('La Ronde du Lac', 'Round the Lake'), date: addDays(start, 8 * 7 + 6), distance_km: 21, gain_m: 300, status: say('Inscrit', 'Entered') });
 		logIssue(openIssue('pain', say('Tendon d’Achille droit', 'Right Achilles tendon'), addDays(date, -2)), addDays(date, -1), 2, say('Raide au réveil, passe en marchant.', 'Stiff on waking, eases off when walking.'));

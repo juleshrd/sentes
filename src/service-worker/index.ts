@@ -14,6 +14,9 @@ const known = new Set([...immutable, ...assets].map((f) => `/${(f.path as string
 const PRIVATE = /^\/(connexion|accueil|oauth|mcp|skills|sante|reglages|\.well-known)(\/|$)|\/gpx$/;
 /** Fetched on installation, so that the main screens open without a network even if never visited. */
 const SHELL = ['/', '/plan', '/forme', '/course'];
+/** A race sheet is read in the middle of nowhere: a weak network must not hold it back. */
+const SHEET = /^\/course\/\d+$/;
+const SHEET_WAIT_MS = 2500;
 
 sw.addEventListener('install', (event) => {
 	event.waitUntil(
@@ -41,6 +44,10 @@ sw.addEventListener('fetch', (event) => {
 	if (known.has(url.pathname)) return event.respondWith(file(event.request));
 	if (url.pathname.startsWith('/_app/immutable/')) return event.respondWith(caches.match(event.request).then((saved) => saved ?? page(event.request)));
 	const fresh = page(event.request, event.preloadResponse);
+	if (event.request.mode === 'navigate' && SHEET.test(url.pathname)) {
+		event.waitUntil(fresh.catch(() => {}));
+		return event.respondWith(sheet(url.pathname, fresh));
+	}
 	if (event.request.mode !== 'navigate' || url.pathname !== '/') return event.respondWith(fresh);
 	event.waitUntil(fresh.catch(() => {}));
 	event.respondWith(launch().then((saved) => saved ?? fresh));
@@ -131,6 +138,12 @@ async function keep(request: Request | string, response: Response) {
 	// Right after an update, the copy that opens at once stays until the new worker has everything it needs.
 	if (new URL(response.url).pathname === '/' && !isOurs(await response.clone().text())) return;
 	await (await caches.open(PAGES)).put(request, copy);
+}
+
+/** The copy, when the network takes too long. */
+async function sheet(path: string, fresh: Promise<Response>): Promise<Response> {
+	const slow = new Promise<undefined>((resolve) => setTimeout(resolve, SHEET_WAIT_MS));
+	return (await Promise.race([fresh, slow])) ?? (await caches.match(path, { cacheName: PAGES })) ?? fresh;
 }
 
 /** Pages: network-first with cache fallback, so fresh data wins when online. */

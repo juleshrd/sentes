@@ -15,6 +15,10 @@ import { overview, viewSessions, wasWorn, weekSummary } from './overview.js';
 import { addSession, changeSchema, dateSchema, decide, getProposal, pendingProposals, PlanError, propose, refill, sessionSchema, timeSchema } from './plan.js';
 import { constraints, forget, listFacts, remember, signals } from './profile.js';
 import { viewProposal } from './proposal-view.js';
+import { checkAddress, download, DownloadError } from './download.js';
+import { CourseError } from './gpx.js';
+import { importGpx, importShort } from './race-route.js';
+import { hasSheet, saveSheet, sheetSchema, sheetWarnings, viewSheet } from './race-sheet.js';
 import { deleteRace, getRace, listRaces, raceSchema, saveRace } from './races.js';
 import { daysBetweenDates } from './recovery.js';
 import { getLine } from './routes.js';
@@ -58,6 +62,9 @@ const READ = { readOnlyHint: true, openWorldHint: false };
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const DELETE = { ...WRITE, destructiveHint: true };
 
+/** Longer than any race file seen so far, and within what the server accepts from the app. */
+export const GPX_MAX_BYTES = 8 * 1024 * 1024;
+
 const range = z.object({ from: dateSchema, to: dateSchema });
 const score = (what: string) => z.number().min(0).max(10).describe(what);
 const describeDay = ({ brief_by: _, steps_manual, worn_part, ...d }: Day, wakeSteps = listWakeSteps()) => ({
@@ -94,7 +101,7 @@ function build(author: string): McpServer {
 	/** Registers a tool whose expected errors reach the assistant as text it can act on. */
 	function tool<S extends z.ZodObject>(
 		name: string,
-		config: { title: string; description: string; annotations: object; input: S },
+		config: { title: string; description: string; annotations: object; input: S; _meta?: Record<string, unknown> },
 		handler: (input: z.infer<S>) => unknown
 	) {
 		const { input, ...rest } = config;
@@ -102,7 +109,7 @@ function build(author: string): McpServer {
 			try {
 				return ok(await handler(args as z.infer<S>));
 			} catch (error) {
-				if (error instanceof PlanError) return fail(error.message);
+				if (error instanceof PlanError || error instanceof CourseError || error instanceof DownloadError) return fail(error.message);
 				console.error(`[mcp] ${name}`, error);
 				return fail('Sentes could not do that because of an internal error.');
 			}
@@ -340,8 +347,8 @@ function build(author: string): McpServer {
 	});
 
 	tool('get_races', {
-		title: t('Courses'), description: 'All races, past and future.', annotations: READ, input: z.object({})
-	}, () => listRaces());
+		title: t('Courses'), description: 'All races, past and future. sheet: true when a course or a race sheet is saved, see get_race_sheet.', annotations: READ, input: z.object({})
+	}, () => listRaces().map((race) => ({ ...race, sheet: hasSheet(race.id) || null })));
 
 	tool('save_race', {
 		title: t('Enregistrer une course'),
@@ -358,6 +365,66 @@ function build(author: string): McpServer {
 		title: t('Supprimer une course'), description: 'Deletes a race. Only when the runner asks for it.',
 		annotations: DELETE, input: z.object({ race_id: z.number().int() })
 	}, ({ race_id }) => ({ deleted: deleteRace(race_id).changes > 0 }));
+
+	const raceSheet = (race_id: number) => {
+		const view = viewSheet(race_id);
+		if (!view) throw new PlanError(`No race ${race_id}.`);
+		const { route, race: { id, name, date, place, goal, note, time_limit_min, target_min, distance_km, gain_m }, points, ...sheet } = view;
+		const km = (metres: number) => Math.round(metres / 100) / 10;
+		return {
+			race: { id, name, date, place, goal, note, time_limit_min, target_min, distance_km, gain_m },
+			app_page: sheetPage(race_id),
+			course: route ? {
+				name: route.name, km: km(route.distance_m), gain_m: route.gain_m, loss_m: route.loss_m,
+				climbs: [...route.climbs].sort((a, b) => b.gain_m - a.gain_m).slice(0, 12).sort((a, b) => a.from_m - b.from_m).map((c) => ({ from_km: km(c.from_m), to_km: km(c.to_m), gain_m: c.gain_m, grade: c.grade })),
+				places: route.places.map((p) => ({ name: p.name, km: p.at_m.map(km) }))
+			} : `None yet. Call save_race_route, or ask the runner to drop the GPX file on ${sheetPage(race_id)}`,
+			...sheet, points, warnings: sheetWarnings(view)
+		};
+	};
+	const sheetPage = (id: number) => `${process.env.ORIGIN ?? ''}/course/${id}`;
+
+	tool('get_race_sheet', {
+		title: t('Fiche de course'),
+		description: 'Everything to prepare one race: its course (length, climbs, named places of the file with their km), and the sheet the runner follows on the day: passing times, aid stations, what to take, margin before each cut-off. fuel.tested is the best rate their gut took well, with how long it was held: when it is missing, no test backs any rate. warnings lists what to fix or tell the runner.',
+		annotations: READ, input: z.object({ race_id: z.number().int() })
+	}, ({ race_id }) => raceSheet(race_id));
+
+	tool('save_race_route', {
+		title: t('Enregistrer le tracé d’une course'),
+		description: 'Saves the course of a race from its GPX file, and returns what the elevation says. Never write the content of a GPX file yourself: it is far too long. Pass exactly one of: file, in ChatGPT, when the runner attached it; url, the direct https link to the GPX file on the organiser\'s site; trace, the short text printed by the script of the sentes-course skill, when you can run code on the attached file. If none works, ask the runner to drop the file on the page of the race in Sentes (app_page in get_race_sheet), then read get_race_sheet. Replaces the course already saved.',
+		annotations: { ...WRITE, openWorldHint: true },
+		_meta: { 'openai/fileParams': ['file'] },
+		input: z.object({
+			race_id: z.number().int(),
+			url: z.string().trim().max(2000).optional().describe('Public https address of the GPX file itself, not of the page around it'),
+			trace: z.string().max(60_000).optional().describe('Exactly what the script printed'),
+			file: z.object({
+				download_url: z.string().max(8000), file_id: z.string().max(300), mime_type: z.string().max(200).optional(), file_name: z.string().max(300).optional()
+			}).optional().describe('Filled in by ChatGPT from an attached file. Other assistants must leave it out.')
+		})
+	}, async ({ race_id, url, trace, file }) => {
+		const race = getRace(race_id);
+		if (!race) throw new PlanError(`No race ${race_id}.`);
+		if ([url, trace, file].filter((source) => source !== undefined).length !== 1) throw new PlanError(`Pass exactly one of url, trace or file. If you have none, ask the runner to drop the GPX file on ${sheetPage(race_id)}`);
+		const address = file?.download_url ?? url;
+		if (address) checkAddress(address);
+		const course = address ? importGpx(race, await download(address, GPX_MAX_BYTES)) : importShort(race, trace!);
+		return { ...raceSheet(race_id), ...(course.others.length && { other_tracks: course.others, check: 'The file holds several courses. The one closest to the distance of the race was kept: check with the runner.' }) };
+	});
+
+	tool('save_race_sheet', {
+		title: t('Enregistrer la fiche de course'),
+		description: 'Prepares the sheet the runner follows on race day, readable without a network. Send the start, the target, the aid stations and cut-offs as the organiser publishes them, and what to take between them: the app works out passing times from the slopes, carbs from the products, and margins. Only pass what changes; points, gear and advice each replace their whole list. Agree on the target time with the runner first. Read the warnings in the answer.',
+		annotations: WRITE,
+		input: sheetSchema.extend({
+			race_id: z.number().int(),
+			target_min: z.number().int().min(1).max(20_000).optional().describe('Target time in minutes, stops included. Same field as in save_race.')
+		})
+	}, ({ race_id, ...sheet }) => {
+		saveSheet(race_id, sheet, author);
+		return raceSheet(race_id);
+	});
 
 	tool('get_nutrition', {
 		title: t('Nutrition'),

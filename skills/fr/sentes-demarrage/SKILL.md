@@ -15,7 +15,7 @@ Si un plan existe, ne le remplace pas. Demande ce que le coureur veut changer.
 
 ## 2. Partir de sa situation
 
-- **Il a une course** : nom, date, distance, dénivelé, barrière horaire, ce qu'il en attend. S'il donne un lien, lis la page et fais-lui confirmer les chiffres. Enregistre avec `save_race`.
+- **Il a une course** : nom, date, distance, dénivelé, barrière horaire, ce qu'il en attend. S'il donne un lien, lis la page et fais-lui confirmer les chiffres. Enregistre avec `save_race`. S'il a le GPX, `sentes-course` dit comment le faire entrer dans Sentes.
 - **Il cherche un objectif** : propose deux ou trois formats réalistes d'après son volume actuel et le temps disponible. N'invente ni nom ni date de course : cherche-les, ou dis que c'est à vérifier.
 - **Il veut juste progresser** : un bloc de 6 à 8 semaines sans course suffit.
 

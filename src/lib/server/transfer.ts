@@ -8,6 +8,8 @@ import { closeIssue, listIssues, logIssue, openIssue } from './issues.js';
 import { fuelsBetween, listProducts, saveFuel, saveProduct, type ProductInput } from './nutrition.js';
 import { addSession, blockSchema, dateSchema, refill, saveWeek, sessionSchema, timeSchema, weekSchema } from './plan.js';
 import { listFacts, remember } from './profile.js';
+import { getRoute, saveRoute } from './race-route.js';
+import { getSheet, sheetSchema, writeSheet } from './race-sheet.js';
 import { listRaces, raceSchema } from './races.js';
 import { sessionsBetween } from './sessions.js';
 import { listWakeSteps, saveWakeSteps } from './wake.js';
@@ -42,6 +44,17 @@ const savedSession = sessionSchema.omit({ planned_gh: true, fuel_plan: true }).e
 	seen: z.object({ kinds: z.array(z.string().max(40)).max(40), at: z.number().int() }).nullish()
 });
 
+const metres = z.number().min(0).max(2_000_000);
+const height = z.number().min(-500).max(9000);
+const routeSchema = z.object({
+	name: z.string().max(120).nullable(),
+	line: z.array(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90), metres])).min(2).max(100_000),
+	profile: z.array(z.tuple([metres, height])).max(2000),
+	distance_m: metres.positive(), gain_m: metres.nullable(), loss_m: metres.nullable(),
+	climbs: z.array(z.object({ from_m: metres, to_m: metres, gain_m: metres, grade: z.number() })).max(2000),
+	places: z.array(z.object({ name: z.string().max(80), at_m: z.array(metres).max(20) })).max(60)
+});
+
 export const exportSchema = z.object({
 	sentes: z.literal(1),
 	profile: z.string().max(8000).nullish(),
@@ -57,7 +70,7 @@ export const exportSchema = z.object({
 		start: dateSchema, text: z.string().min(1).max(4000), adjust: str, author: str, written_at: z.number().int()
 	})).optional(),
 	sessions: z.array(savedSession).default([]),
-	races: z.array(raceSchema).default([]),
+	races: z.array(raceSchema.extend({ route: routeSchema.nullish(), sheet: sheetSchema.extend({ author: str }).nullish() })).default([]),
 	products: z.array(z.object({
 		name: z.string().min(1).max(120), brand: str, kind: z.enum(PRODUCT_KINDS), serving: str,
 		carbs_g: num, ratio: str, sodium_mg: num, caffeine_mg: num, stock: num, note: str
@@ -102,7 +115,10 @@ export function exportAll() {
 			const { session_id: __, ...fuel } = fuels.get(id) ?? { session_id: 0 };
 			return without({ ...s, fuel: Object.keys(fuel).length ? without(fuel) : null, seen: seen.get(id) });
 		}),
-		races: listRaces().map(({ id: _, main, ...r }) => without({ ...r, main: main === 1 })),
+		races: listRaces().map(({ id, main, ...r }) => {
+			const { race_id: _, ...sheet } = getSheet(id) ?? { race_id: 0 };
+			return without({ ...r, main: main === 1, route: getRoute(id), sheet: Object.keys(sheet).length ? without(sheet) : null });
+		}),
 		products: listProducts().map(({ id: _, ...p }) => without(p)),
 		circuits: listCircuits().map(without),
 		issues: listIssues().map(({ id: _, log, ...i }) => ({ ...without(i), log: log.map(without) })),
@@ -148,9 +164,14 @@ export function importAll(data: Export) {
 		}
 		// After the tests, whose use of products is already counted in the exported stock.
 		data.products.forEach((p) => saveProduct(p as ProductInput));
-		for (const { main, ...race } of data.races) {
+		for (const { main, route, sheet, ...race } of data.races) {
 			const row = { ...without(race), main: main ? 1 : 0 } as Record<string, string | number>;
-			run(`insert into race (${Object.keys(row).join(', ')}) values (${Object.keys(row).map(() => '?').join(', ')})`, ...Object.values(row));
+			const id = Number(run(`insert into race (${Object.keys(row).join(', ')}) values (${Object.keys(row).map(() => '?').join(', ')})`, ...Object.values(row)).lastInsertRowid);
+			if (route) saveRoute(id, route);
+			if (sheet) {
+				const { author, ...rest } = sheet;
+				writeSheet(id, rest, author ?? null);
+			}
 		}
 		data.facts.forEach((f) => remember(f));
 		data.circuits.forEach((c) => saveCircuit({ ...c, note: c.note ?? undefined }));

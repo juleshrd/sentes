@@ -263,6 +263,43 @@ export interface Race {
 	url: string | null;
 }
 
+/** The course of a race, from a GPX file. */
+export interface RaceRoute {
+	name: string | null;
+	line: LinePoint[];
+	/** Distance and height, both in metres, at even steps. Empty when the file has no heights. */
+	profile: [number, number][];
+	distance_m: number;
+	gain_m: number | null;
+	loss_m: number | null;
+	climbs: Pick<Climb, 'from_m' | 'to_m' | 'gain_m' | 'grade'>[];
+	/** Named places of the file, and where the course goes past them. */
+	places: { name: string; at_m: number[] }[];
+}
+export interface RacePoint {
+	name: string;
+	km: number;
+	kind: 'aid' | 'water' | 'crew' | 'check';
+	/** On the clock. */
+	cutoff?: string;
+	stop_min?: number;
+	offers?: string;
+	/** From here to the next point. */
+	take?: FuelItem[];
+	fluid_ml?: number;
+	note?: string;
+}
+export interface RaceSheet {
+	race_id: number;
+	start: string | null;
+	fade_pct: number | null;
+	planned_gh: number | null;
+	points: RacePoint[];
+	gear: string[];
+	advice: string[];
+	author: string | null;
+}
+
 export type PlaceKind = 'summit' | 'pass' | 'view' | 'spot' | 'castle' | 'park';
 export interface Place { name: string; kind: PlaceKind; lon: number; lat: number; ele: number | null }
 /** Ground an outing was the first to cover. */

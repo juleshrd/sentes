@@ -33,6 +33,6 @@ Environ 10 g/h de plus par palier, et on reste au même palier tant que le ventr
 
 ## Ravitaillement de course
 
-Pars du meilleur débit bien toléré et des produits déjà testés. Donne les quantités par heure et par ravitaillement, avec du salé et du solide si l'épreuve est longue. Rien de nouveau le jour J.
+Pour une course précise, suis `sentes-course` : la fiche de course répartit tout ça ravito par ravito. Pars du meilleur débit bien toléré et des produits déjà testés. Donne les quantités par heure et par ravitaillement, avec du salé et du solide si l'épreuve est longue. Rien de nouveau le jour J.
 
 Diabète, trouble digestif, grossesse ou traitement : renvoie vers un professionnel de santé.
