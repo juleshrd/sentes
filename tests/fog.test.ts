@@ -1,63 +1,39 @@
-import { expect, it } from 'vitest';
-import { screenMatrix, screenRefs } from '#lib/map/fog.js';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { flatMap, type Pixel } from '#lib/map/fog.js';
+import { mercatorY, projection } from '#lib/route.js';
 
-it('reads the geographic positions of three screen corners', () => {
-	const seen: [number, number][] = [];
-	const refs = screenRefs((x, y) => {
-		seen.push([x, y]);
-		return [7 + x / 1000, 48 + y / 1000];
-	});
-	expect(seen).toEqual([[0, 0], [1, 0], [0, 1]]);
-	expect(refs).toEqual([[7, 48], [7.001, 48], [7, 48.001]]);
+/** The points a path was made of: there is no canvas here. */
+class Path {
+	points: Pixel[] = [];
+	moveTo(x: number, y: number) { this.points.push([x, y]); }
+	lineTo(x: number, y: number) { this.points.push([x, y]); }
+}
+beforeEach(() => void vi.stubGlobal('Path2D', Path));
+afterEach(() => void vi.unstubAllGlobals());
+
+const HOME: [number, number][] = [[3.05, 50.63], [3.061, 50.641], [3.04, 50.6]];
+const AWAY: [number, number][] = [[6.86, 45.92], [6.9, 45.8]];
+/** Where a map centred on a place would show another, like MapLibre does. */
+const map = ([lon0, lat0]: [number, number], zoom: number) => {
+	const scale = (512 * 2 ** zoom) / 360;
+	return ([lon, lat]: readonly [number, number, ...unknown[]]): Pixel => [195 + (lon - lon0) * scale, 400 + (mercatorY(lat0) - mercatorY(lat)) * scale];
+};
+function gap(place: (position: readonly [number, number, ...unknown[]]) => Pixel) {
+	const flat = flatMap(HOME[0]);
+	const [a, b, c, d, e, f] = flat.matrix(place);
+	const drawn = (flat.pathOf([HOME, AWAY]) as unknown as Path).points.map(([x, y]) => [a * x + c * y + e, b * x + d * y + f]);
+	return Math.max(...[...HOME, ...AWAY].map(place).map(([x, y], i) => Math.hypot(x - drawn[i][0], y - drawn[i][1])));
+}
+
+it.each([
+	['at home', HOME[0], 12],
+	['dragged and closer', HOME[1], 17],
+	['far from where the paths start', AWAY[0], 16],
+	['on the whole country', AWAY[1], 4]
+] as [string, [number, number], number][])('puts paths built once where the map shows them: %s', (_, centre, zoom) => {
+	expect(gap(map(centre, zoom))).toBeLessThan(0.01);
 });
 
-it('leaves points where they are when the map has not moved', () => {
-	const project = (lon: number, lat: number): [number, number] => [(lon - 7) * 1000, (lat - 48) * 1000];
-	const refs = screenRefs((x, y) => [7 + x / 1000, 48 + y / 1000]);
-	const [a, b, c, d, e, f] = screenMatrix(refs, project);
-	expect(a).toBeCloseTo(1);
-	expect(b).toBeCloseTo(0);
-	expect(c).toBeCloseTo(0);
-	expect(d).toBeCloseTo(1);
-	expect(e).toBeCloseTo(0);
-	expect(f).toBeCloseTo(0);
-});
-
-it('moves points by the drag, without scaling them', () => {
-	// The map was dragged 30 px right and 20 px down: everything moved with it.
-	const refs = screenRefs((x, y) => [7 + x / 1000, 48 + y / 1000]);
-	const [a, b, c, d, e, f] = screenMatrix(refs, (lon, lat) => [(lon - 7) * 1000 + 30, (lat - 48) * 1000 + 20]);
-	expect(a).toBeCloseTo(1);
-	expect(b).toBeCloseTo(0);
-	expect(c).toBeCloseTo(0);
-	expect(d).toBeCloseTo(1);
-	expect(e).toBeCloseTo(30);
-	expect(f).toBeCloseTo(20);
-});
-
-it('scales points around the middle when the map zoomed in', () => {
-	// Zoomed in twice as close: distances from the centre double.
-	const refs = screenRefs((x, y) => [7 + x / 1000, 48 + y / 1000]);
-	const [a, b, c, d, e, f] = screenMatrix(refs, (lon, lat) => [(lon - 7) * 2000 - 500, (lat - 48) * 2000 - 400]);
-	expect(a).toBeCloseTo(2);
-	expect(b).toBeCloseTo(0);
-	expect(c).toBeCloseTo(0);
-	expect(d).toBeCloseTo(2);
-	// A point that was at screen (0, 0) is now at (-500, -400).
-	expect(e).toBeCloseTo(-500);
-	expect(f).toBeCloseTo(-400);
-	// A point that was at screen (250, 200) is now at (0, 0): 2 * 250 - 500, 2 * 200 - 400.
-	expect(a * 250 + c * 200 + e).toBeCloseTo(0);
-	expect(b * 250 + d * 200 + f).toBeCloseTo(0);
-});
-
-it('combines a drag and a zoom', () => {
-	const refs = screenRefs((x, y) => [7 + x / 1000, 48 + y / 1000]);
-	const [a, b, c, d, e, f] = screenMatrix(refs, (lon, lat) => [(lon - 7) * 3000 + 100, (lat - 48) * 3000 + 200]);
-	expect(a).toBeCloseTo(3);
-	expect(b).toBeCloseTo(0);
-	expect(c).toBeCloseTo(0);
-	expect(d).toBeCloseTo(3);
-	expect(e).toBeCloseTo(100);
-	expect(f).toBeCloseTo(200);
+it('does so without a map, where positions are rounded', () => {
+	expect(gap(projection(HOME.map(([lon, lat]) => [lon, lat, 0]), 390, 700, 40))).toBeLessThan(0.2);
 });

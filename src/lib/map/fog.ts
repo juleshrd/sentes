@@ -1,3 +1,5 @@
+import { mercatorY } from '../route.js';
+
 /** Draws the mist over the map, on screen and in shared pictures. */
 export type Pixel = [number, number];
 
@@ -33,29 +35,32 @@ export function pathOf(lines: Pixel[][]): Path2D {
 	return path;
 }
 
+type Position = readonly [number, number, ...unknown[]];
+/** Per degree: fine enough for the closest zoom. */
+const UNITS = 100_000;
 /**
- * The geographic positions of screen (0,0), (1,0) and (0,1), read when paths are built.
- * Kept so that a cached path can be moved to where the map stands now, without
- * projecting every point again: the map never turns or tilts, so the move is one matrix.
+ * Positions on a flat map around `origin`, north up. Paths are built once from it: as the map never turns or tilts,
+ * one matrix is then enough to draw them wherever it stands.
  */
-export function screenRefs(unproject: (x: number, y: number) => [number, number]): [number, number][] {
-	return [unproject(0, 0), unproject(1, 0), unproject(0, 1)];
+export function flatMap([lon0, lat0]: Position) {
+	const top = mercatorY(lat0);
+	const flat = ([lon, lat]: Position): Pixel => [(lon - lon0) * UNITS, (top - mercatorY(lat)) * UNITS];
+	return {
+		pathOf: (lines: Position[][]) => pathOf(lines.map((line) => line.map(flat))),
+		/** From the flat map to the screen, in the order of `DOMMatrix`. `place` tells where a position is on screen. */
+		matrix(place: (position: Position) => Pixel): [number, number, number, number, number, number] {
+			// A degree apart, a rounded position on screen does not matter.
+			const [x, y] = place([lon0, lat0]), scale = (place([lon0 + 1, lat0])[0] - x) / UNITS;
+			return [scale, 0, 0, scale, x, y];
+		}
+	};
 }
 
-/**
- * The matrix that moves points from where they were when `refs` was read to where
- * `project` puts them now, as [a, b, c, d, e, f] for `new DOMMatrix([a, b, c, d, e, f])`.
- */
-export function screenMatrix(refs: [number, number][], project: (lon: number, lat: number) => [number, number]): [number, number, number, number, number, number] {
-	const [s0, s1, s2] = refs.map(([lon, lat]) => project(lon, lat));
-	return [s1[0] - s0[0], s1[1] - s0[1], s2[0] - s0[0], s2[1] - s0[1], s0[0], s0[1]];
-}
-
-/** A copy of `path` moved by `matrix`, drawn without projecting a single point again. */
-export function movedPath(path: Path2D, matrix: [number, number, number, number, number, number]): Path2D {
-	const moved = new Path2D();
-	moved.addPath(path, new DOMMatrix(matrix));
-	return moved;
+/** Where the matrix puts a path, its lines still as wide as they are asked for. */
+export function movedBy(matrix: DOMMatrix, path: Path2D): Path2D {
+	const copy = new Path2D();
+	copy.addPath(path, matrix);
+	return copy;
 }
 
 /** Soft edges from strokes on top of each other: Safari has no blur on a canvas. */

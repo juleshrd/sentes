@@ -1,32 +1,48 @@
 <script lang="ts">
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
+	import { refreshAll } from '$app/navigation';
 	import { t } from '#lib/i18n/index.js';
+	import { shouldRefreshOnReturn } from '#lib/visibility.js';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
+	import { tabState } from '#lib/nav.js';
 
 	let { children } = $props();
 	/** `also`: the screens that belong to a tab without being its own address. */
-	const TABS: { href: string; label: string; icon: IconName; also?: RegExp }[] = [
+	type Tab = { href: string; label: string; icon: IconName; also?: RegExp };
+	const TABS: Tab[] = [
 		{ href: '/', label: t('Aujourd’hui'), icon: 'day' },
 		{ href: '/plan', label: t('Calendrier'), icon: 'plan', also: /^\/(plan|seances|seance|activite)\b/ },
 		{ href: '/forme', label: t('Forme'), icon: 'form', also: /^\/forme\b/ },
 		{ href: '/course', label: t('Course'), icon: 'race', also: /^\/(course|nutrition|paliers)\b/ }
 	];
-	const SETTINGS = { href: '/reglages', label: t('Réglages'), icon: 'settings' as IconName, also: undefined };
 	const path = $derived(page.url.pathname);
+	const to = $derived(navigating.to?.url.pathname ?? path);
+
+	let hiddenAt = 0;
+	async function onVisibilityChange() {
+		if (document.hidden) return void (hiddenAt = Date.now());
+		// An open dialog, like the end of a session, keeps the screen as it is.
+		if (!shouldRefreshOnReturn(hiddenAt, Date.now(), path === '/') || document.querySelector('dialog[open]')) return;
+		// Without an answer, a refresh would replace the screen by an error, and lose what is being typed.
+		if ((await fetch('/sante').catch(() => null))?.ok) await refreshAll();
+	}
 </script>
 
-{#snippet link(item: (typeof TABS)[number])}
-	<a href={item.href} aria-current={path === item.href ? 'page' : item.also?.test(path) ? 'true' : undefined}>
-		<Icon name={item.icon} size={21} />{item.label}
+<svelte:document onvisibilitychange={onVisibilityChange} />
+
+{#snippet link({ href, label, icon, also }: Tab)}
+	{const { lit, current } = $derived(tabState(path, to, href, also))}
+	<a {href} aria-current={current} class={{ lit }}>
+		<Icon name={icon} size={21} />{label}
 	</a>
 {/snippet}
 
 <div class="app">
 	<main>{@render children()}</main>
-	<nav aria-label={t('Navigation principale')}>
+	<nav aria-label={t('Navigation principale')} class={{ pending: navigating.to }}>
 		<a class="brand" href="/" aria-label={t('Sentes, accueil')}><img src="/icon.svg" alt="" width="31" height="31" /><span>Sentes</span></a>
 		{#each TABS as item (item.href)}{@render link(item)}{/each}
-		<div class="low">{@render link(SETTINGS)}</div>
+		<div class="low">{@render link({ href: '/reglages', label: t('Réglages'), icon: 'settings' })}</div>
 	</nav>
 </div>
 
@@ -55,8 +71,10 @@
 	}
 	nav a { flex: 1; flex-direction: column; max-width: 130px; min-height: 54px; gap: 4px; font-size: 13px; }
 	@media (max-width: 359px) { nav a { font-size: 12px; } }
-	[aria-current] { color: var(--ink); font-weight: 650; }
-	[aria-current] :global(svg) { color: var(--effort); stroke-width: 2.2; }
+	.lit { color: var(--ink); font-weight: 650; }
+	.lit :global(svg) { color: var(--effort); stroke-width: 2.2; }
+	/* A sign of waiting, only when it lasts. */
+	.pending .lit :global(svg) { opacity: 0.4; transition: opacity 0.2s 0.4s; }
 	.brand, .low { display: none; }
 	@media (min-width: 760px) and (min-height: 500px) {
 		.app { flex-direction: row-reverse; }
@@ -68,7 +86,7 @@
 		.brand { margin-bottom: 12px; }
 		.brand img { border-radius: 9px; }
 		.low { display: block; margin-top: auto; }
-		nav [aria-current] { background: var(--soft); }
+		nav .lit { background: var(--soft); }
 	}
 	@media (min-width: 1180px) and (min-height: 500px) {
 		main { padding: 36px clamp(32px, 3.5vw, 56px); }
