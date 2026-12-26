@@ -216,9 +216,11 @@ describe('proposals', () => {
 		const id = run('2030-01-07');
 		activity({ id: 'a', date: '2030-01-07' });
 		fillFromActivities('2030-01-07');
+		markSeen(`s${id}`, []);
 		expect(weekSummary('2030-01-07')).toMatchObject({ km: 8, done_min: 45 });
 		decide(propose('x', [{ op: 'update', session_id: id, set: { date: '2030-01-09' } }], 'Claude').id, true);
 		expect(getSession(id)).toMatchObject({ date: '2030-01-09', done: 0, actual_min: null, km: null, gain_m: null });
+		expect(all('select key from reward')).toEqual([]);
 		expect(weekSummary('2030-01-07')).toMatchObject({ km: 8, done_min: 45 });
 	});
 
@@ -238,7 +240,29 @@ describe('proposals', () => {
 		fillFromActivities('2030-01-07');
 		logFeedback(getSession(id)!, { rating: 7 }, 'Claude');
 		decide(propose('x', [{ op: 'update', session_id: id, set: { date: '2030-01-09' } }], 'Claude').id, true);
-		expect(getSession(id)).toMatchObject({ date: '2030-01-09', done: 1, actual_min: 45, km: 8, rating: 7 });
+		expect(getSession(id)).toMatchObject({ date: '2030-01-09', done: 1, actual_min: null, km: null, rating: 7 });
+		expect(weekSummary('2030-01-07')).toMatchObject({ km: 8, done_min: 45 });
+	});
+
+	it('keeps figures the runner typed when their session moves', () => {
+		const id = run('2030-01-07');
+		logFeedback(getSession(id)!, { km: 9, actual_min: 50 }, 'Claude');
+		decide(propose('x', [{ op: 'update', session_id: id, set: { date: '2030-01-09' } }], 'Claude').id, true);
+		expect(getSession(id)).toMatchObject({ date: '2030-01-09', done: 1, actual_min: 50, km: 9 });
+	});
+
+	it('swaps two done sessions with their recordings', () => {
+		const [first, second] = [run('2030-01-07'), run('2030-01-09')];
+		activity({ id: 'a', date: '2030-01-07' });
+		activity({ id: 'b', date: '2030-01-09', distance_m: 10_000, duration_s: 3000 });
+		for (const date of ['2030-01-07', '2030-01-09']) fillFromActivities(date);
+		decide(propose('x', [
+			{ op: 'update', session_id: first, set: { date: '2030-01-09' } },
+			{ op: 'update', session_id: second, set: { date: '2030-01-07' } }
+		], 'Claude').id, true);
+		expect(getSession(first)).toMatchObject({ done: 1, km: 10 });
+		expect(getSession(second)).toMatchObject({ done: 1, km: 8 });
+		expect(weekSummary('2030-01-07')).toMatchObject({ km: 18, done_min: 95 });
 	});
 
 	it('drops the nutrition target of a session that becomes a rest, not what was taken', () => {

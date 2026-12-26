@@ -113,12 +113,19 @@ export function removeActivity({ id, date }: Pick<Activity, 'id' | 'date'>) {
 	fillFromActivities(date);
 }
 
-/** A session moved to another day: the new day is matched again, and what the watch alone had ticked is to do again when nothing there matches, so the old day's recording counts once. What the runner told stays. */
+/**
+ * After a session moved to another day. Its recording stays on the old one, and counts there: without another
+ * on the new day, the watch's figures go. What the runner told stays, and so does a session they said was done.
+ */
 export function sessionMoved(id: number, to: string) {
 	fillFromActivities(to);
-	const moved = getSession(id)!;
-	if (!moved.done || wasTold(moved)) return;
-	if (!matchActivities(moved, sessionsBetween(to, to), activitiesBetween(to, to)).length) untick(moved);
+	const session = getSession(id)!;
+	if (!session.done || !session.auto) return;
+	if (matchActivities(session, sessionsBetween(to, to), activitiesBetween(to, to)).length) return;
+	if (wasTold(session)) return void run('update session set actual_min = null, km = null, gain_m = null where id = ?', id);
+	untick(session);
+	// Done for good later, it deserves its ending.
+	run('delete from reward where key = ?', `s${id}`);
 }
 
 export interface Feedback {
