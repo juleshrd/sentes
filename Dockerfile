@@ -35,4 +35,6 @@ VOLUME /data
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s CMD wget -qO- http://127.0.0.1:3000/sante || exit 1
 # Small young generation: a quarter less memory at rest, for the same speed.
-CMD ["node", "--max-semi-space-size=2", "--disable-warning=ExperimentalWarning", "build"]
+# Capped old generation: five years of outings peaked at 575 MB uncapped, 287 MB with this
+# cap, and 128 MB crashed on the habits map. A FIT import unzips up to 64 MB on top.
+CMD ["node", "--max-old-space-size=256", "--max-semi-space-size=2", "--disable-warning=ExperimentalWarning", "build"]
