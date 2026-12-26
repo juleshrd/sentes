@@ -38,7 +38,7 @@ Garmin Connect is a maze: menus inside menus, and hundreds of numbers that never
 
 - **Today**: recovery, sleep, the day’s session
 - **Plan**: week by week up to race day, with strength circuits to follow on screen
-- **Sessions**: GPS maps, climb by climb, GPX export, images to share
+- **Sessions**: GPS maps, climb by climb, GPX export, a map that uncovers itself as you run, images to share
 - **Nutrition**: carbs per hour, test after test, until your stomach is ready for race day
 - **Rewards**: levels taken from your own plan (longer, steeper, better fuelled) to pass on the way to race day, and planned rest never breaks a streak
 
@@ -128,7 +128,7 @@ Keep a copy of `.env` too, but somewhere else: with both, anyone could use your 
 - **Language.** The app speaks English and French. You choose during setup, and can switch later in Settings.
 - **Not medical advice.** The recovery score is [a simple formula](docs/architecture.md#formulas), not a diagnosis.
 
-**Your data** stays on your server, with no analytics. What leaves it: whatever your assistant reads goes to its provider, and the map providers ([OpenFreeMap](https://openfreemap.org), or IGN in France) see your IP address and the area on screen, never your track. If you turn notifications on, they go through your browser’s push service (Apple, Google or Mozilla), encrypted so that it cannot read them. Once a day the server asks GitHub for the latest version number, which you can turn off in the settings.
+**Your data** stays on your server, with no analytics. What leaves it: whatever your assistant reads goes to its provider, and the map providers ([OpenFreeMap](https://openfreemap.org), or IGN in France) see your IP address and the area on screen, never your track. To name the places you ran past, the server also asks OpenFreeMap for the map squares around your new paths, about 2 km wide. If you turn notifications on, they go through your browser’s push service (Apple, Google or Mozilla), encrypted so that it cannot read them. Once a day the server asks GitHub for the latest version number, which you can turn off in the settings.
 
 ## Contributing
 

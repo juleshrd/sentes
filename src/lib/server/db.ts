@@ -158,6 +158,10 @@ const MIGRATIONS = [
 	alter table day add column run_s int;
 	alter table day add column climb_m int;
 	delete from setting where key in ('past_day', 'past_tries');
+	`,
+	// Names of the places in each square of the map the runner went through.
+	`
+	create table place_tile (tile text primary key, places text not null) strict;
 	`
 ];
 

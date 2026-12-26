@@ -4,16 +4,19 @@ import { t } from '../i18n/index.js';
 import { buildBackdrop, groundColour } from '../map/style.js';
 import { levelsInView, SKILL_LABELS, type Skill } from '../rewards.js';
 import { mercatorY } from '../route.js';
-import type { LinePoint, SessionType, Track } from '../types.js';
+import { clearing, createMist, INK, pathOf } from '../map/fog.js';
+import type { SessionType, Track } from '../types.js';
 import type { Figure } from './figures.js';
 import { frame } from './privacy.js';
 
 export type Look =
-	| 'map' | 'night' | 'poster' | 'relief' | 'landscape' | 'photo'
+	| 'map' | 'night' | 'fog' | 'fog-night' | 'poster' | 'relief' | 'landscape' | 'photo'
 	| 'sticker' | 'sticker-route' | 'sticker-figures' | 'sticker-card' | 'sticker-relief'
 	| 'levels' | 'levels-photo' | 'levels-sticker';
 export const isSticker = (look: Look) => look.includes('sticker');
+export const isMap = (look: Look) => ['map', 'night', 'fog', 'fog-night'].includes(look);
 export const usesPhoto = (look: Look) => look.includes('photo');
+type Line = (readonly [number, number, ...unknown[]])[];
 export interface Story {
 	look: Look;
 	title: string;
@@ -21,7 +24,9 @@ export interface Story {
 	when: string;
 	figures: Figure[];
 	/** The parts of the route to show. */
-	route: LinePoint[][];
+	route: Line[];
+	/** The map that uncovers itself: paths known before, and those this outing was the first to follow. */
+	explored: { known: Line[]; fresh: Line[]; places: { name: string; lon: number; lat: number }[] } | null;
 	/** Mark the start and the finish. */
 	ends: boolean;
 	/** The recorded elevations, when there are some. */
@@ -138,14 +143,74 @@ function row(ctx: Ctx, figures: Figure[], x: number, y: number, width: number, s
 	return y + 50;
 }
 
+const placed = (view: View) => (p: Line[number]): [number, number] => [view.cx + (p[0] - view.x) * view.scale, view.cy - (mercatorY(p[1]) - view.y) * view.scale];
+
+/** Mist over the map, open along the paths, with the new ones and the places found. */
+function drawExplored(ctx: Ctx, story: Story, view: View, bottom: number, dark: boolean) {
+	const { known, fresh, places } = story.explored!;
+	const c = INK[dark ? 'dark' : 'light'], xy = placed(view);
+	const lines = (list: Line[]) => pathOf(list.map((line) => line.map(xy)));
+	const old = lines([...known, ...story.route]), added = lines(fresh);
+	const latitude = 2 * Math.atan(Math.exp((view.y * Math.PI) / 180)) - Math.PI / 2;
+	const metres = (111_195 * Math.cos(latitude)) / view.scale;
+	const mist = document.createElement('canvas');
+	[mist.width, mist.height] = [WIDTH, HEIGHT];
+	createMist()(mist.getContext('2d')!, WIDTH, HEIGHT, dark, [old], clearing(metres * MAP_RATIO) * MAP_RATIO);
+	ctx.drawImage(mist, 0, 0);
+	ctx.lineJoin = ctx.lineCap = 'round';
+	const stroke = (path: Path2D, colour: string, size: number) => { ctx.strokeStyle = colour; ctx.lineWidth = size; ctx.stroke(path); };
+	ctx.globalAlpha = fresh.length ? 0.45 : 0.75;
+	stroke(old, c.path, 5);
+	ctx.globalAlpha = 1;
+	stroke(added, c.casing, 23);
+	stroke(added, c.fresh, 12);
+	// A name keeps clear of the others, and of what Instagram and the card cover.
+	const taken: { name: string; x: number; y: number }[] = [];
+	font(ctx, 34, 620, 0.02);
+	for (const place of places) {
+		const [x, y] = xy([place.lon, place.lat]);
+		if (x < 40 || x > WIDTH - 40 || y < TOP - 60 || y > bottom - 40) continue;
+		const named = taken.length < 5 && !taken.some((n) => Math.abs(n.x - x) < 380 && Math.abs(n.y - y) < 70);
+		ctx.beginPath();
+		ctx.arc(x, y, named ? 15 : 10, 0, 7);
+		ctx.fillStyle = dark ? CARD.night.card : '#ffffff';
+		ctx.fill();
+		ctx.strokeStyle = fresh.length ? c.fresh : c.path;
+		ctx.lineWidth = named ? 10 : 7;
+		ctx.stroke();
+		if (named) taken.push({ name: place.name, x, y });
+	}
+	for (const { name: full, x, y } of taken) {
+		const [name] = wrap(ctx, full, 400, 1), width = ctx.measureText(name).width + 36;
+		const left = x + 34 + width > WIDTH - 30 ? x - 34 - width : x + 34;
+		ctx.fillStyle = dark ? CARD.night.card : '#ffffff';
+		ctx.beginPath();
+		ctx.roundRect(left, y - 30, width, 60, 18);
+		ctx.fill();
+		ctx.fillStyle = c.path;
+		ctx.fillText(name, left + 18, y + 12);
+	}
+}
+
 function drawRoute(ctx: Ctx, story: Story, view: View, width: number, colour: string, casing: string | null) {
-	const xy = (p: LinePoint): [number, number] => [view.cx + (p[0] - view.x) * view.scale, view.cy - (mercatorY(p[1]) - view.y) * view.scale];
-	const path = new Path2D();
-	for (const part of story.route) part.forEach((p, i) => (i ? path.lineTo(...xy(p)) : path.moveTo(...xy(p))));
+	const xy = placed(view);
+	const path = pathOf(story.route.map((part) => part.map(xy)));
 	ctx.lineJoin = ctx.lineCap = 'round';
 	const stroke = (style: string, size: number) => { ctx.strokeStyle = style; ctx.lineWidth = size; ctx.stroke(path); };
-	if (casing) stroke(casing, width * 1.9);
-	stroke(colour, width);
+	if (story.explored) {
+		// Known paths stay thin, for the new ones to stand out.
+		const { fresh } = story.explored;
+		ctx.globalAlpha = fresh.length ? 0.6 : 1;
+		stroke(colour, width * 0.42);
+		ctx.globalAlpha = 1;
+		const added = pathOf(fresh.map((part) => part.map(xy)));
+		ctx.strokeStyle = colour;
+		ctx.lineWidth = width;
+		ctx.stroke(added);
+	} else {
+		if (casing) stroke(casing, width * 1.9);
+		stroke(colour, width);
+	}
 	if (!story.ends) return;
 	const dot = ([x, y]: [number, number], fill: string) => {
 		ctx.beginPath();
@@ -224,23 +289,24 @@ function brand(ctx: Ctx, image: HTMLImageElement, x: number, y: number, ink: str
 
 let lastMap: { key: string; canvas: Promise<HTMLCanvasElement> } | undefined;
 /** The map behind the route, as a picture. */
-function mapBehind(view: View, dark: boolean): Promise<HTMLCanvasElement> {
-	const key = JSON.stringify([view, dark]);
+function mapBehind(view: View, dark: boolean, names: boolean): Promise<HTMLCanvasElement> {
+	const key = JSON.stringify([view, dark, names]);
 	if (lastMap?.key === key) return lastMap.canvas;
-	const canvas = drawMap(view, dark);
+	const canvas = drawMap(view, dark, names);
 	lastMap = { key, canvas };
 	canvas.catch(() => { if (lastMap?.key === key) lastMap = undefined; });
 	return canvas;
 }
-async function drawMap(view: View, dark: boolean): Promise<HTMLCanvasElement> {
+async function drawMap(view: View, dark: boolean, names: boolean): Promise<HTMLCanvasElement> {
 	const engine = await loadMapLibre();
 	const box = document.createElement('div');
 	box.style.cssText = `position:fixed;left:-9999px;top:0;width:${WIDTH / MAP_RATIO}px;height:${HEIGHT / MAP_RATIO}px;`;
 	document.body.append(box);
 	const north = view.y + (view.cy - HEIGHT / 2) / view.scale;
+	const style = buildBackdrop(dark);
 	const map = new engine.Map({
 		container: box, interactive: false, attributionControl: false, fadeDuration: 0, pixelRatio: MAP_RATIO,
-		canvasContextAttributes: { preserveDrawingBuffer: true }, style: buildBackdrop(dark),
+		canvasContextAttributes: { preserveDrawingBuffer: true }, style: names ? style : { ...style, layers: style.layers.filter((l) => l.type !== 'symbol') },
 		center: [view.x + (WIDTH / 2 - view.cx) / view.scale, (360 / Math.PI) * Math.atan(Math.exp((north * Math.PI) / 180)) - 90],
 		zoom: Math.log2((view.scale * 360) / (MAP_RATIO * 512))
 	});
@@ -262,7 +328,7 @@ async function drawMap(view: View, dark: boolean): Promise<HTMLCanvasElement> {
 }
 
 function onMap(ctx: Ctx, story: Story, logo: HTMLImageElement): { view: View; paint: (map: HTMLCanvasElement | null) => void } {
-	const dark = story.look === 'night';
+	const dark = story.look.includes('night');
 	const c = CARD[dark ? 'night' : 'map'];
 	const pad = 52, inner = WIDTH - 2 * EDGE - 2 * pad;
 	font(ctx, 60, 680, 0.04);
@@ -280,7 +346,8 @@ function onMap(ctx: Ctx, story: Story, logo: HTMLImageElement): { view: View; pa
 		ctx.fillStyle = groundColour(dark);
 		ctx.fillRect(0, 0, WIDTH, HEIGHT);
 		if (map) ctx.drawImage(map, 0, 0);
-		drawRoute(ctx, story, view, 13, ACCENT[dark ? 'night' : 'map'], c.casing);
+		if (story.explored) drawExplored(ctx, story, view, top, dark);
+		else drawRoute(ctx, story, view, 13, ACCENT[dark ? 'night' : 'map'], c.casing);
 
 		ctx.save();
 		ctx.shadowColor = dark ? '#00000080' : '#172f472e';
@@ -686,11 +753,11 @@ export async function drawStory(canvas: HTMLCanvasElement, story: Story, current
 	const ctx = canvas.getContext('2d')!;
 	// Also clears the canvas and its settings.
 	[canvas.width, canvas.height] = [WIDTH, HEIGHT];
-	if (story.look === 'map' || story.look === 'night') {
+	if (isMap(story.look)) {
 		const scene = onMap(ctx, story, logo);
 		scene.paint(null);
 		if (sketch) return { type: 'image/png', missingMap: true };
-		const map = await mapBehind(scene.view, story.look === 'night').catch((error) => { console.warn('[map]', error); return null; });
+		const map = await mapBehind(scene.view, story.look.includes('night'), !story.explored).catch((error) => { console.warn('[map]', error); return null; });
 		if (!current()) return null;
 		if (map) scene.paint(map);
 		return { type: 'image/png', missingMap: !map };

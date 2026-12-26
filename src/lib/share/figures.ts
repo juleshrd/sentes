@@ -1,9 +1,9 @@
 import { capitalize } from '../dates.js';
 import { t, tn } from '../i18n/index.js';
 import { clock, duration, num, pace } from '../format.js';
-import type { Activity } from '../types.js';
+import type { Activity, LinePoint } from '../types.js';
 
-export interface Figure { key: 'sessions' | 'distance' | 'duration' | 'gain' | 'pace' | 'hr'; value: string; unit: string; label: string }
+export interface Figure { key: 'sessions' | 'distance' | 'duration' | 'gain' | 'pace' | 'hr' | 'fresh' | 'found' | 'total'; value: string; unit: string; label: string }
 /** More would crowd a story. */
 export const MOST_FIGURES = 3;
 /** Metres climbed per kilometre from which the climbing says more than the pace. */
@@ -33,3 +33,15 @@ export const figuresOfWeek = (week: Total): Figure[] => [
 	{ key: 'duration', value: duration(week.seconds), unit: '', label: t('Durée') },
 	...(week.gain_m ? [{ key: 'gain', value: num(week.gain_m), unit: 'm', label: t('Dénivelé +') } as const] : [])
 ];
+
+/** What the map says: an outing's share of it, or all of it. */
+export const figuresOfMap = ({ outing, total_m, places }: { outing: { fresh_m: number; places: unknown[]; line: LinePoint[] } | null; total_m: number; places: unknown[] }): Figure[] => {
+	const total = { key: 'total', value: num(total_m / 1000, total_m < 100_000 ? 1 : 0), unit: 'km', label: outing ? t('Sur ma carte') : t('Chemins découverts') } as const;
+	const found = outing ? outing.places.length : places.length;
+	return [
+		...(outing ? [] : [total]),
+		...(outing?.fresh_m ? [{ key: 'fresh', value: num(outing.fresh_m / 1000, 1), unit: 'km', label: t('Chemins nouveaux') } as const] : []),
+		...(found ? [{ key: 'found', value: num(found), unit: '', label: tn(found, 'Lieu trouvé', 'Lieux trouvés') } as const] : []),
+		...(outing ? [{ key: 'distance', value: num(outing.line.at(-1)![2] / 1000, 1), unit: 'km', label: t('Distance') } as const, total] : [])
+	];
+};

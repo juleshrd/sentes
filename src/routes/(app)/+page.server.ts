@@ -1,6 +1,7 @@
 import { addDays } from '#lib/dates.js';
 import { clockTime, morningMinutes, toMinutes } from '#lib/history.js';
 import { bedtime, momentOf } from '#lib/moment.js';
+import { discoveryOf, nameNewPaths } from '#lib/server/explored.js';
 import { get } from '#lib/server/db.js';
 import { syncIfStale, syncStatus } from '#lib/server/watch/sync.js';
 import { connectedClients } from '#lib/server/oauth.js';
@@ -36,7 +37,8 @@ function latestOf(sessions: ReturnType<typeof overview>['sessions'], extra: Acti
 	const shapes = shapesOf(activities);
 	return {
 		...rest, activityId: activities[0]?.id ?? null, hr: activities[0]?.hr ?? null,
-		path: activities.map((a) => shapes.get(a.id)?.path).find(Boolean) ?? null
+		path: activities.map((a) => shapes.get(a.id)?.path).find(Boolean) ?? null,
+		discovery: discoveryOf(activities.map((a) => a.id))
 	};
 }
 
@@ -49,6 +51,7 @@ export const load = () => {
 		 and date between ? and ? order by date desc, position desc, id desc limit 1`, addDays(date, -7), date
 	);
 	const latest = latestOf(sessions, extra);
+	if (latest?.discovery) nameNewPaths();
 	const tomorrow = addDays(date, 1);
 	const wake = wakeTarget(tomorrow);
 	const moment = momentOf({

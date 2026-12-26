@@ -6,6 +6,7 @@
 	import { duration, num } from '#lib/format.js';
 	import { FILTERS, type Filter, type JournalMonth } from '#lib/journal.js';
 	import CalendarTabs from '#lib/components/CalendarTabs.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import Header from '#lib/components/Header.svelte';
 	import JournalCard from '#lib/components/JournalCard.svelte';
 	let { data } = $props();
@@ -45,6 +46,13 @@
 
 <Header title={t('Calendrier')} gear />
 <CalendarTabs />
+{#if data.map}
+	<a class="card atlas" href="/carte">
+		<svg viewBox="0 0 88 60" aria-hidden="true"><path class="mist" d={data.map.path} /><path d={data.map.path} /></svg>
+		<span><span class="strong">{t('Ma carte')}</span><span class="small muted">{t('{n} km de chemins découverts', { n: num(data.map.total_m / 1000) })}</span></span>
+		<Icon name="next" size={19} />
+	</a>
+{/if}
 
 {#if data.total}
 	<nav class="filters" aria-label={t('Filtrer les séances')}>
@@ -83,6 +91,12 @@
 {#if data.next}<a class="btn plain" href={address(data.filter, data.next, data.companion)} data-sveltekit-noscroll data-sveltekit-replacestate>{t('Voir plus')}</a>{/if}
 
 <style>
+	.atlas { flex-direction: row; align-items: center; gap: 14px; padding: 8px 14px 8px 8px; text-decoration: none; }
+	.atlas > span { flex: 1; min-width: 0; }
+	.atlas span span { display: block; }
+	.atlas svg:first-child { flex: none; width: 88px; border-radius: 10px; background: light-dark(#dde5ed, #12151a); }
+	.atlas path { fill: none; stroke: var(--ink); stroke-width: 1; stroke-linejoin: round; stroke-linecap: round; }
+	.atlas .mist { stroke: light-dark(#d9e4d0, #1d2f26); stroke-width: 9; }
 	.note { background: var(--cs); }
 	.filters { position: relative; display: flex; gap: 8px; margin: 0 -16px; padding: 3px 16px; overflow-x: auto; scrollbar-width: none; }
 	.filters::-webkit-scrollbar { display: none; }

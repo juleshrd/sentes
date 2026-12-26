@@ -1,4 +1,5 @@
 import { isFilter } from '#lib/journal.js';
+import { mapSummary } from '#lib/server/explored.js';
 import { syncIfStale, syncStatus } from '#lib/server/watch/sync.js';
 import { listCompanions, samePerson } from '#lib/server/companions.js';
 import { journal } from '#lib/server/journal.js';
@@ -13,5 +14,5 @@ export const load = ({ url }) => {
 	const companion = asked ? (listCompanions().find((c) => samePerson(c.name, asked))?.name ?? null) : null;
 	const filter = !companion && isFilter(type) ? type : null;
 	const { more, ...rest } = journal(pages * PAGE, filter, companion);
-	return { ...rest, filter, companion, next: more ? pages + 1 : null, sync: syncStatus() };
+	return { ...rest, map: mapSummary(), filter, companion, next: more ? pages + 1 : null, sync: syncStatus() };
 };

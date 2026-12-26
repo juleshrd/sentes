@@ -1,10 +1,11 @@
 <script lang="ts">
 	/** After training: enjoy it, tell it, then see what is next. */
 	import type { Snippet } from 'svelte';
-	import { t } from '#lib/i18n/index.js';
+	import { t, tn } from '#lib/i18n/index.js';
 	import { duration, list, num } from '#lib/format.js';
 	import { typeLabel } from '#lib/labels.js';
 	import type { Reward } from '#lib/rewards.js';
+	import Icon from '#lib/components/Icon.svelte';
 	import LinkRow from '#lib/components/LinkRow.svelte';
 	import Stats from '#lib/components/Stats.svelte';
 	import Planned from './Planned.svelte';
@@ -43,6 +44,14 @@
 			{#if reward}<button type="button" class="btn" onclick={() => open(reward)}>{reward.raceReplay ? t('Revivre ma course') : reward.skills.some((s) => s.levels.some((l) => l.fresh)) ? t('Découvrir mes paliers') : t('Découvrir mon bilan')}</button>
 			{:else}<a class="btn" href={latest.sessionId ? `/seance/${latest.sessionId}` : `/activite/${latest.activityId}`}>{t('Voir la séance')}</a>{/if}
 		</section>
+		{#if latest.discovery}
+			{const d = $derived(latest.discovery)}
+			<a class="card found" href="/carte?sortie={encodeURIComponent(d.id)}">
+				<svg viewBox="0 0 104 84" aria-hidden="true"><path class="mist" d={d.path} /><path class="old" d={d.path} /><path d={d.fresh} /></svg>
+				<span><span class="strong">{t('{n} km de chemins nouveaux', { n: num(d.fresh_m / 1000, 1) })}</span><span class="small muted">{!d.place ? t('Ta carte s’agrandit') : d.others ? tn(d.others, '{place} et {n} autre lieu', '{place} et {n} autres lieux', { place: d.place }) : d.place}</span></span>
+				<Icon name="next" size={19} />
+			</a>
+		{/if}
 		{@render tell()}
 		{#if coach}<a class="card coach" href="/seance/{coach.id}"><h2>{t('Le mot du coach')}</h2><p>{coach.coach}</p></a>{/if}
 		{#each left as session (session.id)}<Planned label={t('Encore au programme')} {session} quiet={reward !== null} stake={data.stakes[session.id]} />{/each}
@@ -69,15 +78,21 @@
 </div>
 
 <style>
+	.found { flex-direction: row; align-items: center; gap: 14px; padding: 10px 14px 10px 10px; text-decoration: none; }
+	.found > span { flex: 1; min-width: 0; }
+	.found span span { display: block; }
+	.found svg:first-child { width: 104px; border-radius: 11px; background: light-dark(#dde5ed, #12151a); }
+	.found .mist { stroke: light-dark(#d9e4d0, #17241d); stroke-width: 15; }
+	.found .old { stroke: var(--muted); stroke-width: 1.5; }
 	.coach { text-decoration: none; }
 	.top { display: flex; align-items: center; gap: 12px; }
 	.top h2 { flex: 1; min-width: 0; }
-	svg { flex: none; width: 112px; }
+	.top svg { flex: none; width: 112px; }
 	path { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
 	.figures { --muted: color-mix(in srgb, currentColor 80%, transparent); }
 	@media (min-width: 760px) and (min-height: 500px) {
 		/* Clear of the ridges. */
 		.hero > * { max-width: 47%; }
-		svg { width: 84px; }
+		.top svg { width: 84px; }
 	}
 </style>

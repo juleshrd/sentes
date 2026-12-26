@@ -2,20 +2,24 @@
 	import { t, tn } from '#lib/i18n/index.js';
 	import { afterNavigate } from '$app/navigation';
 	import Icon from '#lib/components/Icon.svelte';
-	import { capitalize, dayMonth, longDate } from '#lib/dates.js';
+	import { capitalize, dayMonth, longDate, monthYear } from '#lib/dates.js';
 	import type { Skill } from '#lib/rewards.js';
-	import type { Activity, LinePoint, SessionType, Track } from '#lib/types.js';
-	import { defaultFigures, figuresOf, figuresOfWeek, isHilly, MOST_FIGURES, type Total } from './figures.js';
-	import { withoutEnds } from './privacy.js';
-	import { drawStory, HEIGHT, isSticker, usesPhoto, WIDTH, type Look, type Story } from './story.js';
+	import { busiest } from '#lib/map/fog.js';
+	import { slice } from '#lib/route.js';
+	import type { Activity, ExploredMap, LinePoint, SessionType, Track } from '#lib/types.js';
+	import { defaultFigures, figuresOf, figuresOfMap, figuresOfWeek, isHilly, MOST_FIGURES, type Total } from './figures.js';
+	import { hiddenNear, withoutEnds, withoutPlaces } from './privacy.js';
+	import { drawStory, HEIGHT, isMap, isSticker, usesPhoto, WIDTH, type Look, type Story } from './story.js';
 
 	interface Props {
 		outing?: { activity: Activity; title: string; type: SessionType | null; line: LinePoint[] | null; track: Track | null } | null;
 		week?: { start: string; skills: Skill[]; total: Total } | null;
+		/** The map that uncovers itself, all of it or one outing's share. */
+		explored?: ExploredMap | null;
 		/** Where to go back to when the page was opened directly. */
 		back: string;
 	}
-	let { outing = null, week = null, back }: Props = $props();
+	let { outing = null, week = null, explored = null, back }: Props = $props();
 	type Tab = 'story' | 'sticker' | 'levels';
 
 	let canvas: HTMLCanvasElement;
@@ -26,14 +30,14 @@
 		return passed ? tn(passed, '{n} palier de plus', '{n} paliers de plus') : t('Mes paliers');
 	};
 	// svelte-ignore state_referenced_locally -- starting points the runner then edits
-	const titles = $state({ outing: outing?.title ?? '', levels: weekTitle() });
+	const titles = $state({ outing: outing?.title ?? explored?.outing?.title ?? t('Ma carte'), levels: weekTitle() });
 	// svelte-ignore state_referenced_locally
 	const chosen = $state<{ outing: string[]; levels: string[] }>({
-		outing: outing ? defaultFigures(outing.activity) : [],
+		outing: outing ? defaultFigures(outing.activity) : ['fresh', 'found', 'total'],
 		levels: ['sessions', week?.total.distance_m ? 'distance' : 'gain', 'duration']
 	});
 	// svelte-ignore state_referenced_locally
-	let tab = $state<Tab>(outing ? 'story' : 'levels');
+	let tab = $state<Tab>(outing || explored ? 'story' : 'levels');
 	const picked = $state<Partial<Record<Tab, Look>>>({});
 	let hideEnds = $state(true);
 	let dark = $state(false);
@@ -48,7 +52,20 @@
 	afterNavigate(({ from }) => (fromApp = from !== null));
 
 	const line = $derived(outing?.line ?? null);
-	const route = $derived(!line ? [] : hideEnds ? withoutEnds(line) : [line]);
+	const parts = (lines: [number, number][][]) => (hideEnds && explored ? lines.flatMap((l) => withoutPlaces(l, explored.ends)) : lines);
+	const route = $derived<(readonly [number, number, ...unknown[]])[][]>(
+		explored ? (explored.outing ? parts([explored.outing.line.map(([lon, lat]) => [lon, lat])]) : parts(busiest(explored.known)))
+		: !line ? [] : hideEnds ? withoutEnds(line) : [line]
+	);
+	const mapped = $derived.by((): Story['explored'] => {
+		if (!explored) return null;
+		const { outing: run, known, places, ends } = explored;
+		const hidden = hideEnds ? hiddenNear(ends) : () => false;
+		return {
+			known: parts(known), fresh: run ? parts(run.fresh.map(([from, to]) => slice(run.line, from, to))) : [],
+			places: (run ? run.places : places).filter((p) => !hidden([p.lon, p.lat]))
+		};
+	});
 	/** Enough up and down to make a skyline. */
 	const relief = $derived.by(() => {
 		const heights = outing?.track?.points.map((p) => p[1]) ?? [];
@@ -58,6 +75,10 @@
 	/** A short outing can stay entirely within the hidden area: then there is no map to show. */
 	const looks = $derived.by((): [Look, string][] => {
 		const routed = route.length > 0;
+		if (explored) return ((tab === 'story'
+			? [['fog', t('Brume'), routed], ['fog-night', t('Nuit'), routed], ['poster', t('Affiche'), routed], ['landscape', t('Paysage'), true], ['photo', t('Photo'), true]]
+			: [['sticker', routed ? t('Complet') : t('Ligne'), true], ['sticker-card', t('Étiquette'), true], ['sticker-route', t('Tracé'), routed], ['sticker-figures', t('Chiffres'), true]]
+		) as [Look, string, boolean][]).filter(([, , fits]) => fits).map(([key, label]) => [key, label]);
 		const list: [Look, string, boolean][] = {
 			story: [['map', t('Carte'), routed], ['poster', t('Affiche'), true], ['relief', t('Relief'), relief], ['landscape', t('Paysage'), true], ['night', t('Nuit'), routed], ['photo', t('Photo'), true]],
 			sticker: [['sticker', routed ? t('Complet') : t('Ligne'), true], ['sticker-card', t('Étiquette'), true], ['sticker-route', t('Tracé'), routed], ['sticker-figures', t('Chiffres'), true], ['sticker-relief', t('Relief'), relief]],
@@ -67,14 +88,16 @@
 	});
 	const shown = $derived(looks.find(([key]) => key === picked[tab])?.[0] ?? looks[0][0]);
 	const subject = $derived(tab === 'levels' ? 'levels' : 'outing');
-	const available = $derived(tab === 'levels' ? (week ? figuresOfWeek(week.total) : []) : outing ? figuresOf(outing.activity) : []);
+	const available = $derived(tab === 'levels' ? (week ? figuresOfWeek(week.total) : []) : outing ? figuresOf(outing.activity) : explored ? figuresOfMap(explored) : []);
 	const figures = $derived(available.filter((f) => chosen[subject].includes(f.key)));
 	const titled = $derived(!isSticker(shown) || shown === 'sticker-card');
 	const when = $derived(subject === 'levels' && week
 		? t('Semaine du {date}', { date: dayMonth(week.start) })
-		: outing ? [capitalize(longDate(outing.activity.date)), outing.activity.place].filter(Boolean).join(' · ') : '');
+		: outing ? [capitalize(longDate(outing.activity.date)), outing.activity.place].filter(Boolean).join(' · ')
+		: explored?.outing ? capitalize(longDate(explored.outing.date))
+		: explored?.months.length ? t('Depuis {date}', { date: monthYear(`${explored.months.at(-1)!.month}-01`) }) : '');
 	const story = $derived<Omit<Story, 'look'>>({
-		title: titles[subject], when, figures, route, photo, focus, dark, ends: !hideEnds && route.length > 0,
+		title: titles[subject], when, figures, route, explored: mapped, photo, focus, dark, ends: !hideEnds && route.length > 0 && !(explored && !explored.outing),
 		track: outing?.track ?? null, hilly: outing ? isHilly(outing.activity) : false, type: outing?.type ?? null, skills: week?.skills ?? []
 	});
 
@@ -87,7 +110,7 @@
 
 	$effect(() => {
 		const wanted = { ...story, look: shown };
-		const name = `sentes-${subject === 'levels' ? `${t('paliers')}-${week?.start}` : outing?.activity.date}`;
+		const name = `sentes-${subject === 'levels' ? `${t('paliers')}-${week?.start}` : outing?.activity.date ?? [t('carte'), explored?.outing?.date].filter(Boolean).join('-')}`;
 		let stale = false;
 		file = null;
 		message = '';
@@ -203,7 +226,7 @@
 	</div>
 
 	<main>
-		{#if outing}
+		{#if outing || explored}
 			<div class="tabs" role="group" aria-label={t('Quoi partager')}>
 				{#each tabs as [key, label] (key)}<button type="button" aria-pressed={tab === key} onclick={() => (tab = key)}>{label}</button>{/each}
 			</div>
@@ -229,7 +252,7 @@
 					<button type="button" class="chip" aria-pressed={dark} onclick={() => (dark = true)}>{t('Foncé')}</button>
 				</div>
 			</div>
-		{:else if missingMap && (shown === 'map' || shown === 'night')}
+		{:else if missingMap && isMap(shown)}
 			<p class="small muted" role="status">{t('Le fond de carte n’a pas répondu. Ton tracé reste visible.')}</p>
 		{/if}
 
@@ -244,12 +267,12 @@
 				{/each}
 			</fieldset>
 		{/if}
-		{#if line && tab !== 'levels'}
+		{#if (line || explored) && tab !== 'levels'}
 			<label class="switch">
-				<span>{t('Masquer le départ et l’arrivée')}<span class="small muted">{t('Pour ne pas montrer où tu habites.')}</span></span>
+				<span>{explored && !explored.outing ? t('Masquer les départs et les arrivées') : t('Masquer le départ et l’arrivée')}<span class="small muted">{t('Pour ne pas montrer où tu habites.')}</span></span>
 				<input type="checkbox" role="switch" bind:checked={hideEnds} />
 			</label>
-			{#if !route.length}<p class="small muted">{t('Cette sortie reste trop près de son départ pour montrer son tracé.')}</p>{/if}
+			{#if !route.length}<p class="small muted">{explored && !explored.outing ? t('Ta carte reste trop près de tes départs pour montrer ses chemins.') : t('Cette sortie reste trop près de son départ pour montrer son tracé.')}</p>{/if}
 		{/if}
 
 		<footer>

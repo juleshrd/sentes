@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { defaultFigures, figuresOf } from '#lib/share/figures.js';
-import { withoutEnds } from '#lib/share/privacy.js';
+import { hiddenNear, withoutEnds, withoutPlaces } from '#lib/share/privacy.js';
 import type { LinePoint } from '#lib/types.js';
 
 const M = 111_200;
@@ -20,6 +20,14 @@ it('hides the start when the route passes by it again', () => {
 	const parts = withoutEnds([north(0), north(3000), back]);
 	expect(parts).toHaveLength(2);
 	for (const point of parts.flat()) expect(away(point, north(0))).toBeGreaterThan(125);
+});
+it('hides every start of the map on every path, not only on the one that leaves from it', () => {
+	const home = north(3000), line = [north(0), north(6000)];
+	const parts = withoutPlaces(line, [home, [9, 40]]);
+	expect(parts).toHaveLength(2);
+	for (const point of parts.flat()) expect(away(point, home)).toBeGreaterThan(125);
+	expect(hiddenNear([home])(home)).toBe(true);
+	expect(hiddenNear([home])(north(0))).toBe(false);
 });
 it('shows nothing of an outing that stays around its start', () => {
 	expect(withoutEnds([north(0), north(100), [7, 48, 200]])).toEqual([]);

@@ -1,0 +1,171 @@
+/**
+ * The map that uncovers itself: which paths each outing was the first to follow.
+ * Everything is worked out from the routes, so an older outing that arrives late falls into place.
+ */
+import { mercatorY, pointAt, simplify, slice, projection } from '../route.js';
+import type { Discovery, ExploredMap, LinePoint, Place } from '../types.js';
+import { all, get } from './db.js';
+import { viewSessions } from './overview.js';
+import { findPlaces, knownPlaces } from './places.js';
+
+/** Metres. Two recordings of the same path drift apart by less than this. */
+const SAME_PATH_M = 35;
+/** Shorter stretches are drift, or the other pavement. */
+const SHORTEST_M = 100;
+const STEP_M = 10;
+/** An outing meets itself again only after this many metres. */
+const LOOP_M = 200;
+const PLACE_M = 150;
+/** Side of a cell of the index, in metres at the equator. */
+const CELL = 60;
+const DEGREE_M = 111_195;
+
+interface Kept { x: number; y: number; outing: number; at: number }
+interface Piece { outing: number; line: [number, number][] }
+interface Explored { discoveries: Discovery[]; pieces: Piece[]; total_m: number }
+
+/** Points by cell, to find the ones around a place without going through all of them. */
+class Index {
+	private cells = new Map<string, Kept[]>();
+	add(point: Kept) {
+		const key = `${Math.floor(point.x / CELL)},${Math.floor(point.y / CELL)}`;
+		const cell = this.cells.get(key);
+		if (cell) cell.push(point);
+		else this.cells.set(key, [point]);
+	}
+	*around(x: number, y: number, radius: number) {
+		const reach = Math.ceil(radius / CELL), i = Math.floor(x / CELL), j = Math.floor(y / CELL);
+		for (let a = i - reach; a <= i + reach; a++) for (let b = j - reach; b <= j + reach; b++) {
+			for (const p of this.cells.get(`${a},${b}`) ?? []) {
+				if (Math.hypot(p.x - x, p.y - y) < radius) yield p;
+			}
+		}
+	}
+}
+
+/** Mercator keeps shapes: a metre on the ground is `stretch` units, the same way in every direction. */
+const flat = ([lon, lat]: readonly [number, number]) => ({ x: lon * DEGREE_M, y: mercatorY(lat) * DEGREE_M, stretch: 1 / Math.cos((lat * Math.PI) / 180) });
+
+export function exploreRoutes(routes: { id: string; date: string; line: LinePoint[] }[], places: Place[]): Explored {
+	const index = new Index();
+	const pieces: Piece[] = [];
+	const discoveries = routes.map(({ id, date, line }, outing): Discovery => {
+		const end = line.at(-1)![2];
+		const fresh: [number, number][] = [];
+		let from: number | null = null;
+		const close = (to: number) => {
+			if (from === null) return;
+			if (to - from >= SHORTEST_M) fresh.push([from, to]);
+			// Drawn a little longer, to meet the path it leaves.
+			if (to - from >= SAME_PATH_M) pieces.push({ outing, line: simplify(slice(line, Math.max(0, from - STEP_M), Math.min(end, to + STEP_M)), 4) });
+			from = null;
+		};
+		for (let at = 0; at <= end; at += STEP_M) {
+			const { x, y, stretch } = flat(pointAt(line, at));
+			let known = false;
+			for (const p of index.around(x, y, SAME_PATH_M * stretch)) {
+				known = p.outing !== outing || at - p.at > LOOP_M;
+				if (known) break;
+			}
+			if (known) { close(at); continue; }
+			from ??= at;
+			// Only new ground: otherwise a path would widen with each outing, up to the next street.
+			index.add({ x, y, outing, at });
+		}
+		close(end);
+		return { id, date, fresh, fresh_m: fresh.reduce((sum, [a, b]) => sum + b - a, 0), places: [] };
+	});
+	const found = new Map<string, Place[]>();
+	for (const place of places) {
+		const { x, y, stretch } = flat([place.lon, place.lat]);
+		// A square's edge, or a viewpoint on its summit, gives the same name twice.
+		const twins = found.get(place.name) ?? [];
+		if (twins.some((p) => Math.hypot(p.lon - place.lon, p.lat - place.lat) * DEGREE_M < 1500)) continue;
+		let first = Infinity;
+		for (const p of index.around(x, y, PLACE_M * stretch)) first = Math.min(first, p.outing);
+		if (first === Infinity) continue;
+		found.set(place.name, [...twins, place]);
+		discoveries[first].places.push(place);
+	}
+	const rank = (p: Place) => ['summit', 'view', 'pass', 'castle', 'spot', 'park'].indexOf(p.kind);
+	for (const d of discoveries) d.places.sort((a, b) => rank(a) - rank(b) || (b.ele ?? 0) - (a.ele ?? 0));
+	return { discoveries, pieces, total_m: discoveries.reduce((sum, d) => sum + d.fresh_m, 0) };
+}
+
+let memory: { key: string; result: Explored } | undefined;
+export const forgetExplored = () => { memory = undefined; };
+
+/** On foot only: a bike would uncover the map too fast. */
+export function explored(): Explored {
+	const { routes, tiles } = get<{ routes: number; tiles: number }>('select (select count(*) from route) as routes, (select count(*) from place_tile) as tiles')!;
+	const key = `${routes},${tiles}`;
+	if (memory?.key !== key) {
+		const lines = all<{ id: string; date: string; line: string }>(
+			`select id, date, line from activity join route on activity_id = id
+			 where sport like '%running' or sport like '%run' or sport in ('hiking', 'walking', 'mountaineering') order by start, id`
+		).map((r) => ({ ...r, line: JSON.parse(r.line) as LinePoint[] })).filter((r) => r.line.length > 1);
+		memory = { key, result: exploreRoutes(lines, knownPlaces()) };
+	}
+	return memory.result;
+}
+
+/** Asks for the names around new paths. Nothing waits for them: the next visit shows them. */
+export const nameNewPaths = () => void findPlaces(explored().pieces.map((p) => p.line));
+
+const THUMB = { width: 104, height: 84, padding: 9 };
+
+/** What today's outing uncovered, small enough for Today: null when it only followed known paths. */
+export function discoveryOf(activityIds: string[]) {
+	const { discoveries } = explored();
+	const found = discoveries.filter((d) => activityIds.includes(d.id) && d.fresh_m > 0).sort((a, b) => b.fresh_m - a.fresh_m)[0];
+	if (!found) return null;
+	const line = JSON.parse(get<{ line: string }>('select line from route where activity_id = ?', found.id)!.line) as LinePoint[];
+	const small = simplify(line, Math.max(3, line.at(-1)![2] / 500));
+	const project = projection(small, THUMB.width, THUMB.height, THUMB.padding);
+	const path = (points: readonly (readonly [number, number, ...unknown[]])[]) => `M${points.map((p) => project(p).join(' ')).join('L')}`;
+	return {
+		id: found.id, fresh_m: found.fresh_m, place: found.places[0]?.name ?? null, others: Math.max(0, found.places.length - 1),
+		path: path(small), fresh: found.fresh.map(([a, b]) => path(slice(small, a, b))).join('')
+	};
+}
+
+/** The way into the whole map, with a drawing of where the runner goes most. */
+export function mapSummary() {
+	const { pieces, total_m } = explored();
+	if (!pieces.length) return null;
+	// Holidays far away would shrink everything to dots: the drawing keeps to the busiest area.
+	const area = (p: Piece) => `${Math.round(p.line[0][0] * 4)},${Math.round(p.line[0][1] * 4)}`;
+	const busiest = [...Map.groupBy(pieces, area).values()].sort((a, b) => b.length - a.length)[0];
+	const points = busiest.flatMap((p) => p.line).map(([lon, lat]): LinePoint => [lon, lat, 0]);
+	const project = projection(points, 88, 60, 6);
+	const path = busiest.map((p) => `M${simplify(p.line, 60).map((q) => project([...q, 0]).join(' ')).join('L')}`).join('');
+	return { total_m, path };
+}
+
+/** The whole map, or as it stood when an outing ended, with what that one added. */
+export function mapUpTo(activityId: string | null): ExploredMap | null {
+	nameNewPaths();
+	const { discoveries, pieces } = explored();
+	const last = activityId === null ? discoveries.length : discoveries.findIndex((d) => d.id === activityId);
+	if (last < 0) return null;
+	const now = activityId === null ? null : discoveries[last];
+	const until = now ? discoveries.slice(0, last + 1) : discoveries;
+	const session = now && viewSessions(now.date, now.date).sessions.find((s) => s.activities.some((a) => a.id === now.id));
+	const row = now && get<{ name: string; line: string }>('select name, line from activity join route on activity_id = id where id = ?', now.id)!;
+	return {
+		known: pieces.filter((p) => p.outing < last).map((p) => p.line),
+		/** Starts and finishes, rounded to a few metres: what to hide in a shared picture. */
+		ends: endsOf(until.map((d) => d.id)),
+		total_m: until.reduce((sum, d) => sum + d.fresh_m, 0),
+		places: until.flatMap((d) => d.places.map((p) => ({ ...p, outing: d.id }))).reverse(),
+		months: [...Map.groupBy(until, (d) => d.date.slice(0, 7))].map(([month, list]) => ({ month, fresh_m: list.reduce((sum, d) => sum + d.fresh_m, 0) })).reverse(),
+		outing: now && row ? { ...now, title: session?.title ?? row.name, line: JSON.parse(row.line) as LinePoint[] } : null
+	};
+}
+
+function endsOf(ids: string[]): [number, number][] {
+	const ends = all<{ a: string; b: string }>(
+		`select json_extract(line, '$[0]') as a, json_extract(line, '$[#-1]') as b from route where activity_id in (select value from json_each(?))`, JSON.stringify(ids)
+	).flatMap(({ a, b }) => [a, b].map((p) => (JSON.parse(p) as LinePoint).slice(0, 2).map((v) => Number(v.toFixed(4))) as [number, number]));
+	return [...new Map(ends.map((p) => [p.join(), p])).values()];
+}

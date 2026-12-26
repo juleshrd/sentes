@@ -252,3 +252,27 @@ export interface Race {
 	note: string | null;
 	url: string | null;
 }
+
+export type PlaceKind = 'summit' | 'pass' | 'view' | 'spot' | 'castle' | 'park';
+export interface Place { name: string; kind: PlaceKind; lon: number; lat: number; ele: number | null }
+/** Ground an outing was the first to cover. */
+export interface Discovery {
+	id: string;
+	date: string;
+	/** Stretches of its route, in metres from the start. */
+	fresh: [number, number][];
+	fresh_m: number;
+	places: Place[];
+}
+
+/** The whole map, or as it stood after `outing`, with what that one added. */
+export interface ExploredMap {
+	/** Paths followed before the outing, or all of them. */
+	known: [number, number][][];
+	/** Where outings start and finish: what a shared picture must hide. */
+	ends: [number, number][];
+	total_m: number;
+	places: (Place & { outing: string })[];
+	months: { month: string; fresh_m: number }[];
+	outing: (Discovery & { title: string; line: LinePoint[] }) | null;
+}
