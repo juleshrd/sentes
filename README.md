@@ -40,6 +40,7 @@ Garmin Connect is a maze: menus inside menus, and hundreds of numbers that never
 - **Plan**: week by week up to race day, with strength circuits to follow on screen
 - **Sessions**: GPS maps, climb by climb, GPX export, a map that uncovers itself as you run, images to share
 - **Nutrition**: carbs per hour, test after test, until your stomach is ready for race day
+- **Race times**: how long each planned race would take you today, as an honest range that narrows as you train, and how it changed
 - **Race sheet**: give the GPX to your assistant and get passing times, aid stations, cut-offs and what to eat between them, based on your own tests. It opens without a network
 - **Rewards**: levels taken from your own plan (longer, steeper, better fuelled) to pass on the way to race day, and planned rest never breaks a streak
 

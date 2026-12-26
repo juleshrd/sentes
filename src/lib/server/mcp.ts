@@ -18,7 +18,8 @@ import { viewProposal } from './proposal-view.js';
 import { checkAddress, download, DownloadError } from './download.js';
 import { CourseError } from './gpx.js';
 import { importGpx, importShort } from './race-route.js';
-import { hasSheet, saveSheet, sheetSchema, sheetWarnings, viewSheet } from './race-sheet.js';
+import type { RaceEstimate } from './race-estimate.js';
+import { estimateFor, hasSheet, saveSheet, sheetSchema, sheetWarnings, viewSheet } from './race-sheet.js';
 import { deleteRace, getRace, listRaces, raceSchema, saveRace } from './races.js';
 import { daysBetweenDates } from './recovery.js';
 import { getLine } from './routes.js';
@@ -346,9 +347,10 @@ function build(author: string): McpServer {
 		return { proposal_id: id, status, changes: changes.length };
 	});
 
+	const brief = (estimate: RaceEstimate | null) => estimate && { low: estimate.low, mid: estimate.mid, high: estimate.high, gain_known: estimate.gain_known };
 	tool('get_races', {
-		title: t('Courses'), description: 'All races, past and future. sheet: true when a course or a race sheet is saved, see get_race_sheet.', annotations: READ, input: z.object({})
-	}, () => listRaces().map((race) => ({ ...race, sheet: hasSheet(race.id) || null })));
+		title: t('Courses'), description: 'All races, past and future. sheet: true when a course or a race sheet is saved, see get_race_sheet. estimate: minutes a race to come would take them today, stops included, from their own outings. Always tell it as a range.', annotations: READ, input: z.object({})
+	}, () => listRaces().map((race) => ({ ...race, sheet: hasSheet(race.id) || null, estimate: brief(estimateFor(race)) })));
 
 	tool('save_race', {
 		title: t('Enregistrer une course'),
@@ -386,7 +388,7 @@ function build(author: string): McpServer {
 
 	tool('get_race_sheet', {
 		title: t('Fiche de course'),
-		description: 'Everything to prepare one race: its course (length, climbs, named places of the file with their km), and the sheet the runner follows on the day: passing times, aid stations, what to take, margin before each cut-off. fuel.tested is the best rate their gut took well, with how long it was held: when it is missing, no test backs any rate. warnings lists what to fix or tell the runner.',
+		description: 'Everything to prepare one race: its course (length, climbs, named places of the file with their km), and the sheet the runner follows on the day: passing times, aid stations, what to take, margin before each cut-off. fuel.tested is the best rate their gut took well, with how long it was held: when it is missing, no test backs any rate. estimate is the time they would take today, stops included, in minutes: low to high holds four times out of five, mid is the middle, before is the same four weeks ago, change_min the minutes gained (below zero) or lost since, moved lists the recent outings that changed it most. target says whether the chosen time fits: too_fast, bold, realistic or safe. warnings lists what to fix or tell the runner.',
 		annotations: READ, input: z.object({ race_id: z.number().int() })
 	}, ({ race_id }) => raceSheet(race_id));
 

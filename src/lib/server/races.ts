@@ -16,6 +16,7 @@ export const raceSchema = z.object({
 	main: z.boolean().optional().describe('True for the main goal of the season'),
 	status: z.string().trim().max(60).optional().describe('E.g. entered, to be confirmed'),
 	result: z.string().trim().max(120).optional().describe('Once run: time, place'),
+	result_min: minutes.describe('Once run: official time in minutes, stops included. Past races with a distance and this time feed the estimates of the next ones, even those the watch never saw: save them when the runner tells about them.'),
 	note: z.string().trim().max(2000).optional(),
 	url: z.url({ protocol: /^https?$/ }).max(500).optional()
 });
@@ -24,6 +25,9 @@ export type RaceInput = z.infer<typeof raceSchema>;
 export const listRaces = () => all<Race>('select * from race order by date');
 export const getRace = (id: number) => get<Race>('select * from race where id = ?', id);
 export const deleteRace = (id: number) => run('delete from race where id = ?', id);
+
+/** Null takes the target away: the estimate then sets the passing times. */
+export const setTarget = (id: number, target_min: number | null) => run('update race set target_min = ? where id = ?', target_min, id);
 
 export function saveRace(input: Partial<RaceInput>, id?: number): Race {
 	const { main, ...rest } = input;

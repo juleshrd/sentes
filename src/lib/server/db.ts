@@ -196,6 +196,11 @@ const MIGRATIONS = [
 		start text, fade_pct real, planned_gh real,
 		points text not null default '[]', gear text not null default '[]', advice text not null default '[]', author text
 	) strict;
+	`,
+	// The time a race took, for the estimates of the next ones, and the usual stop at an aid station.
+	`
+	alter table race add column result_min int;
+	alter table race_sheet add column aid_stop_min real;
 	`
 ];
 

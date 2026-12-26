@@ -76,16 +76,27 @@ Vérifie ensuite avec lui la distance et le dénivelé trouvés : bon parcours, 
 
 Cherche le règlement et la page des ravitos : heure de départ, km et contenu de chaque ravito, barrières, matériel obligatoire. Les lieux nommés du GPX (`places`) aident à placer les points. Ce que tu ne trouves pas, demande-le ou laisse-le vide. Ne devine jamais une barrière.
 
-## 4. Choisir le temps visé
+## 4. Estimer son temps, puis choisir un temps visé
 
-Propose une fourchette à partir de ses sorties longues et de ses courses comparables, en disant sur quoi tu t'appuies, puis laisse-le choisir. `fade_pct` sert à prévoir une fin plus lente : sur ultra, demande-lui comment se sont finies ses dernières courses longues.
+`estimate` (dans `get_race_sheet` et `get_races`) est le temps qu'il ferait **aujourd'hui**, arrêts compris, calculé par l'app sur ses vraies sorties. Ne refais pas ce calcul.
+
+- Donne toujours la fourchette, `low` à `high`, et le temps le plus probable, `mid`. Pour une course lointaine ou bien plus longue que `longest`, dis qu'elle est large et qu'elle se resserrera avec les sorties longues.
+- Raconte l'évolution avec `change_min` (minutes gagnées, en négatif, ou perdues en 4 semaines) et `moved` (les sorties qui l'ont fait changer, en minutes).
+- `gain_known: false` : le D+ manque et le temps est trop optimiste. Cherche-le sur la page officielle et enregistre-le.
+- Aucune estimation : la course dure moins d'une heure et demie, ou il y a trop peu de sorties. Dis-le, n'invente pas de temps.
+- Il parle d'une ancienne course que sa montre n'a pas vue : enregistre-la avec `save_race` (date passée, distance, D+, `result_min`). Elle comptera comme repère.
+- Il fixe un temps : passe `target_min` et dis franchement ce que vaut `target` : `too_fast` (plus rapide que toute la fourchette), `bold` (possible un bon jour), `realistic`, `safe`. Sans temps visé, les passages suivent `mid`.
+- Chaleur, boue, nuit : l'estimation ne les compte pas. Dis-le si la course s'y prête.
+- `aid_stop_min` règle l'arrêt à chaque ravito (4 minutes par défaut), `stop_min` celui d'un ravito précis.
+
+`fade_pct` sert à prévoir une fin plus lente : sur ultra, demande-lui comment se sont finies ses dernières courses longues.
 
 ## 5. Préparer les ravitos
 
-- Le débit (`planned_gh`) vient de `fuel.tested` : le meilleur débit que son ventre a bien passé, et pendant combien de temps.
+- Le jour de la course, on reste sur ce que son ventre a déjà bien passé. Laisse `planned_gh` vide : l'app prend `fuel.tested`, le meilleur débit réussi en test, et suit ses progrès.
 - **Aucun test réussi** : n'invente pas de débit. Laisse `planned_gh` vide, dis-le-lui, et propose des tests sur ses prochaines sorties longues.
 - **Tests bien plus courts que la course** : dis que la suite est inconnue, et prévois du salé et du solide.
-- Pour viser plus haut que le testé, il faut qu'il le décide, et des tests d'ici là. La fiche affichera « au-dessus de tes tests ».
+- Ne propose jamais un débit plus haut que le testé pour la course. Pour monter, il faut d'abord un test réussi en sortie longue.
 - Remplis `take` pour chaque tronçon, départ compris (point au km 0) : produits enregistrés, en portions, déjà testés. Compare avec `aim_g`. Rien de nouveau le jour J.
 - Ne recharge que là où c'est possible : entre deux ravitos, il porte tout.
 

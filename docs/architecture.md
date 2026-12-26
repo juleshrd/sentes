@@ -12,6 +12,7 @@ One SvelteKit app, one SQLite file, one container. The MCP server and its OAuth 
 | `src/lib/server/companions.ts` | Who the runner trains with. Never in shared images or notifications |
 | `src/lib/server/nutrition.ts`, `recovery.ts` | Carb steps, recovery score |
 | `src/lib/server/race-sheet.ts`, `race-route.ts`, `gpx.ts` | Race sheet: passing times, fuelling and cut-offs, from the course and the nutrition tests |
+| `src/lib/server/race-estimate.ts`, `race-times.ts` | The time a race would take today, as a range, from past outings; nothing stored, any past day can be worked out again |
 | `src/lib/server/download.ts` | Fetches a GPX file from a public address, never from the private network |
 | `src/lib/server/history.ts` | Steps, distance and sleep by week, month, 6 months and year |
 | `src/lib/server/week-review.ts` | A week next to the four before, and what the assistant makes of it |

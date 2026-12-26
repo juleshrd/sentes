@@ -160,11 +160,12 @@ export async function seedDemo() {
 				const running = s.type !== 'Renfo';
 				const easy = s.type !== 'Qualité' && s.type !== 'Escaliers';
 				const seconds = minutes * 60;
+				const speed = (easy ? 2.45 : 2.75) + w * 0.02;
 				const activity: Activity = {
 					id: `demo-${id}`, source: 'demo', source_id: String(id), date: s.date, start: `${s.date} 12:10`,
 					name: running ? say('Course à pied', 'Running') : say('Musculation', 'Strength'), sport: treadmill ? 'treadmill_running' : running ? 'running' : 'strength_training', place: running && !treadmill ? say('Démo', 'Demo') : null,
-					distance_m: running ? seconds * 2.6 : null, duration_s: seconds, moving_s: seconds, gain_m: running ? wobble(110, 70) : null, loss_m: running ? 100 : null,
-					hr: running ? wobble(easy ? 138 : 156, 5) : 88, hr_max: running ? wobble(easy ? 152 : 178, 4) : 120, speed: running ? 2.6 : null, gap_speed: running ? 2.5 + w * 0.025 + rand() * 0.12 : null,
+					distance_m: running ? seconds * speed : null, duration_s: seconds, moving_s: seconds, gain_m: running ? wobble(110, 70) : null, loss_m: running ? 100 : null,
+					hr: running ? wobble(easy ? 138 : 156, 5) : 88, hr_max: running ? wobble(easy ? 152 : 178, 4) : 120, speed: running ? speed : null, gap_speed: running ? 2.5 + w * 0.025 + rand() * 0.12 : null,
 					cadence: running ? 168 : null, power: null, kcal: minutes * 11, te: easy ? 2.8 : 3.6, te_anaerobic: easy ? 0 : 1.4,
 					z1: seconds * 0.1, z2: seconds * (easy ? 0.35 + w * 0.1 : 0.2), z3: seconds * (easy ? 0.5 - w * 0.1 : 0.3), z4: seconds * (easy ? 0.05 : 0.35), z5: easy ? 0 : seconds * 0.05
 				};
@@ -197,7 +198,7 @@ export async function seedDemo() {
 		saveRaceRoute(main.id, buildRoute(raceCourse()));
 		const drink = say('Boisson 1:0.8 citron', 'Lemon drink 1:0.8'), gel = say('Gel cola', 'Cola gel'), crackers = say('Crackers salés', 'Salted crackers');
 		saveSheet(main.id, {
-			start: '08:00', fade_pct: 8, planned_gh: 50,
+			start: '08:00', fade_pct: 8,
 			points: [
 				{ name: say('Départ', 'Start'), km: 0, kind: 'check', take: [{ product: drink, quantity: 1.5 }], fluid_ml: 750 },
 				{ name: say('Col du Hêtre', 'Beech Pass'), km: 10.4, kind: 'aid', stop_min: 3, offers: say('eau, sel, fruits', 'water, salt, fruit'), take: [{ product: drink, quantity: 1.5 }, { product: gel, quantity: 1 }], fluid_ml: 1000 },

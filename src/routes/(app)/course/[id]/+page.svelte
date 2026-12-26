@@ -7,6 +7,7 @@
 	import { keepOffline } from '#lib/offline.js';
 	import Ask from '#lib/components/Ask.svelte';
 	import Header from '#lib/components/Header.svelte';
+	import RaceCurves from '#lib/components/RaceCurves.svelte';
 	import RaceProfile from '#lib/components/RaceProfile.svelte';
 	import RouteMap from '#lib/components/RouteMap.svelte';
 	import Stats from '#lib/components/Stats.svelte';
@@ -29,13 +30,19 @@
 		...(data.length_km ? [{ value: num(data.length_km, data.length_km % 1 >= 0.05 ? 1 : 0), unit: 'km', label: t('distance') }] : []),
 		...(gain ? [{ value: num(gain), unit: 'm', label: t('D+') }] : []),
 		...(data.start ? [{ value: data.start, label: t('départ') }] : []),
-		...(race.target_min ? [{ value: min(race.target_min), label: t('objectif') }] : []),
 		...(race.time_limit_min ? [{ value: min(race.time_limit_min), label: t('barrière') }] : [])
 	]);
 	const climbs = $derived((route?.climbs ?? []).map((c) => ({ ...c, hr: null, duration_s: 0 })));
 	const tested = $derived(fuel.tested && t('Ton meilleur test : {n} g/h pendant {time}, le {date}.', { n: fuel.tested.gh, time: min(fuel.tested.minutes), date: dayMonth(fuel.tested.date) }));
 	/** A rate held for an hour says little about the seventh. */
-	const beyond = $derived(fuel.tested && race.target_min && race.target_min > fuel.tested.longest_min * 2 ? t('Ta course est prévue pour {time} : au-delà de ce test, c’est l’inconnu.', { time: min(race.target_min) }) : '');
+	const beyond = $derived(fuel.tested && data.goal_min && data.goal_min > fuel.tested.longest_min * 2 ? t('Ta course est prévue pour {time} : au-delà de ce test, c’est l’inconnu.', { time: min(data.goal_min) }) : '');
+
+	const estimate = $derived(data.estimate);
+	const VERDICTS = $derived({
+		too_fast: { tone: 'effort', label: t('trop rapide aujourd’hui') }, bold: { tone: 'food', label: t('ambitieux') },
+		realistic: { tone: 'rec', label: t('réaliste') }, safe: { tone: 'rec', label: t('prudent') }
+	});
+	const signed = (minutes: number) => `${minutes > 0 ? '+' : '−'}${min(Math.abs(minutes))}`;
 
 	let input: HTMLInputElement;
 	let sending = $state(false);
@@ -46,7 +53,7 @@
 </script>
 
 {#snippet deposit(label: string, style: string)}
-	<form method="post" enctype="multipart/form-data" {@attach enhance(() => {
+	<form method="post" action="?/gpx" enctype="multipart/form-data" {@attach enhance(() => {
 		sending = true;
 		return async ({ update }) => {
 			await update();
@@ -60,8 +67,8 @@
 			<!-- No accept filter: phones do not know the GPX type, and would grey the file out. -->
 			<input bind:this={input} class="hidden" name="file" type="file" disabled={sending} onchange={() => input.files?.length && input.form?.requestSubmit()} />
 		</label>
-		{#if form?.message}<p class="error" role="alert">{form.message}</p>{/if}
-		{#if form?.others}<p class="small muted" role="status">{t('Ce fichier contient plusieurs parcours : le plus proche de la distance de ta course a été gardé.')}</p>{/if}
+		{#if form && 'message' in form}<p class="error" role="alert">{form.message}</p>{/if}
+		{#if form && 'others' in form && form.others}<p class="small muted" role="status">{t('Ce fichier contient plusieurs parcours : le plus proche de la distance de ta course a été gardé.')}</p>{/if}
 	</form>
 {/snippet}
 
@@ -76,10 +83,38 @@
 			{#if kept && data.prepared}<p class="small muted">{t('Fiche gardée sur cet appareil : elle s’ouvre aussi sans réseau.')}</p>{/if}
 		</section>
 
+		{#if estimate || race.target_min}
+			<section class="card" style="--o: 2">
+				{#if estimate}
+					<div class="head"><h2>{t('Ton temps aujourd’hui')}</h2><a href="/course/temps">{t('Toutes mes courses')}</a></div>
+					<p class="big">{t('{low} à {high}', { low: min(estimate.low), high: min(estimate.high) })}</p>
+					<p class="muted">{estimate.stops_min ? t('Le plus probable : environ {time}, dont {stops} d’arrêts.', { time: min(estimate.mid), stops: min(estimate.stops_min) }) : t('Le plus probable : environ {time}.', { time: min(estimate.mid) })}</p>
+					{#if !estimate.gain_known}<p class="pill effort">{t('D+ inconnu : compté à plat, donc trop optimiste')}</p>{/if}
+					{#if data.curve.line.length > 1}
+						<RaceCurves lines={[{ tone: 'effort', points: data.curve.line.map((p) => ({ date: p.date, value: p.mid, low: p.low, high: p.high })) }]} to={data.curve.to} format={min} step={[30, 60, 120, 180, 300, 600]} label={t('Ton temps estimé pour cette course sur six mois')} />
+					{/if}
+					{#if estimate.moved.length}
+						<h3>{t('Ce qui a compté depuis 4 semaines')}</h3>
+						<div class="rows lines">
+							{#each estimate.moved as o (o.id)}<div class="row"><span><span class="strong">{o.name}</span><span class="small muted">{dayMonth(o.date)} · {num(o.km, 1)} km</span></span><span class="shift">{signed(o.min)}</span></div>{/each}
+						</div>
+					{/if}
+				{/if}
+				<form method="post" action="?/target" {@attach enhance(() => async ({ update }) => {
+					await update({ reset: false });
+					kept = await keepOffline([`/course/${race.id}`]);
+				})}>
+					<div class="head"><label for="target">{t('Mon temps visé')}</label>{#if data.target}<span class="pill {VERDICTS[data.target].tone}">{VERDICTS[data.target].label}</span>{/if}</div>
+					<div class="aim"><input id="target" name="target" autocomplete="off" placeholder={min(estimate?.mid ?? 450)} value={race.target_min ? min(race.target_min) : ''} /><button class="btn plain">{t('Enregistrer')}</button></div>
+					{#if form && 'target' in form}<p class="error" role="alert">{form.target}</p>{/if}
+				</form>
+			</section>
+		{/if}
+
 		{#if data.prepared}
 			<section class="card" style="--o: 3">
-				<div class="head"><h2>{t('Passages et ravitos')}</h2>{#if race.target_min && data.length_km}<span>{data.stops_min ? t('dont {time} d’arrêts', { time: min(data.stops_min) }) : t('sans arrêt prévu')}</span>{/if}</div>
-				{#if !race.target_min}<p class="muted">{t('Choisis un temps visé avec ton assistant pour voir tes heures de passage.')}</p>{/if}
+				<div class="head"><h2>{t('Passages et ravitos')}</h2>{#if data.times_from && data.length_km}<span>{data.stops_min ? t('dont {time} d’arrêts', { time: min(data.stops_min) }) : t('sans arrêt prévu')}</span>{/if}</div>
+				{#if !data.times_from}<p class="muted">{t('Choisis un temps visé avec ton assistant pour voir tes heures de passage.')}</p>{:else if data.times_from === 'estimate'}<p class="muted">{t('Calculés sur ton temps le plus probable, {time}, tant que tu n’as pas de temps visé.', { time: min(data.goal_min!) })}</p>{/if}
 				<ol>
 					{#each data.points as p, i (i)}
 						<li class={p.role === 'point' ? undefined : 'end'}>
@@ -118,7 +153,7 @@
 						</li>
 					{/each}
 				</ol>
-				{#if race.target_min && data.length_km}
+				{#if data.times_from && data.length_km}
 					<p class="small muted">{[
 						route?.profile.length ? t('Heures estimées d’après les pentes du tracé.') : t('Sans relief connu, les heures sont estimées comme sur du plat.'),
 						data.fade_pct ? t('Allure prévue {n} % plus lente à la fin qu’au départ.', { n: exact(data.fade_pct) }) : t('Effort supposé égal du début à la fin.')
@@ -182,9 +217,15 @@
 </div>
 
 <style>
+	.big { font-size: 30px; line-height: 1.15; font-weight: 680; letter-spacing: -0.045em; }
+	h3 { font-size: 15px; font-weight: 600; }
+	.shift { font-weight: 620; }
+	.aim { display: flex; gap: 8px; margin-top: 8px; }
+	.aim input { flex: 1; min-width: 0; }
+	.head label { font-weight: 600; }
 	.hidden { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-	label { position: relative; }
-	label:focus-within { outline: 3px solid var(--sleep); outline-offset: 2px; }
+	label.btn { position: relative; }
+	label.btn:focus-within { outline: 3px solid var(--sleep); outline-offset: 2px; }
 	.map { height: 210px; border-radius: 12px; overflow: hidden; }
 	ol { list-style: none; padding: 0; }
 	ol > li { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 0 0 20px 38px; }

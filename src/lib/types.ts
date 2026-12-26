@@ -259,6 +259,8 @@ export interface Race {
 	main: 0 | 1;
 	status: string | null;
 	result: string | null;
+	/** Official time, stops included. */
+	result_min: number | null;
 	note: string | null;
 	url: string | null;
 }
@@ -294,6 +296,7 @@ export interface RaceSheet {
 	start: string | null;
 	fade_pct: number | null;
 	planned_gh: number | null;
+	aid_stop_min: number | null;
 	points: RacePoint[];
 	gear: string[];
 	advice: string[];

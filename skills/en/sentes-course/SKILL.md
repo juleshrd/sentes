@@ -76,16 +76,27 @@ Then check the distance and climb found with them: right course, right year?
 
 Look for the rules and the aid station page: start time, km and content of each aid station, cut-offs, mandatory kit. The named places of the GPX (`places`) help to place the points. What you cannot find, ask for or leave out. Never guess a cut-off.
 
-## 4. Choose the target time
+## 4. Estimate their time, then choose a target
 
-Suggest a range from their long runs and comparable races, say what it rests on, then let them choose. `fade_pct` plans for a slower end: for an ultra, ask how their last long races finished.
+`estimate` (in `get_race_sheet` and `get_races`) is the time they would take **today**, stops included, worked out by the app from their real outings. Do not redo this maths.
+
+- Always give the range, `low` to `high`, and the most likely time, `mid`. For a race far ahead or much longer than `longest`, say that it is wide and will narrow with the long runs.
+- Tell how it changed with `change_min` (minutes gained, below zero, or lost in 4 weeks) and `moved` (the outings that changed it, in minutes).
+- `gain_known: false`: the climb is missing and the time is too optimistic. Look it up on the official page and save it.
+- No estimate: the race takes under an hour and a half, or there are too few outings. Say so, do not make a time up.
+- They mention an old race their watch never saw: save it with `save_race` (past date, distance, climb, `result_min`). It will count as a reference.
+- They set a time: pass `target_min` and say frankly what `target` means: `too_fast` (faster than the whole range), `bold` (possible on a good day), `realistic`, `safe`. Without a target, passing times follow `mid`.
+- Heat, mud, night: the estimate does not count them. Say so when the race calls for it.
+- `aid_stop_min` sets the stop at each aid station (4 minutes by default), `stop_min` that of a single one.
+
+`fade_pct` plans for a slower end: for an ultra, ask how their last long races finished.
 
 ## 5. Plan the fuelling
 
-- The rate (`planned_gh`) comes from `fuel.tested`: the best rate their gut took well, and for how long.
+- On race day, stay at what their gut already took well. Leave `planned_gh` out: the app uses `fuel.tested`, the best rate that went well in a test, and follows their progress.
 - **No successful test**: do not make a rate up. Leave `planned_gh` out, tell them, and suggest tests on their next long runs.
 - **Tests much shorter than the race**: say that what comes later is unknown, and plan savoury and solid food.
-- Aiming higher than tested takes their decision, and tests before race day. The sheet will show “above your tests”.
+- Never suggest a rate above the tested one for the race. Going higher first takes a test that goes well on a long run.
 - Fill in `take` for every stretch, the start included (point at km 0): saved products, in servings, already tested. Compare with `aim_g`. Nothing new on race day.
 - They only restock where they can: between two aid stations, they carry everything.
 

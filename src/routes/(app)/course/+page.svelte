@@ -47,6 +47,7 @@
 					: t('Environ {time} visées.', { time: duration(main.target_min * 60) })}</p>{/if}
 				{#if main.note}<p class="muted">{main.note}</p>{/if}
 				<div class="rows sheet" data-sveltekit-reload>
+					<LinkRow href="/course/temps" icon="form" tone="sleep" title={t('Mes temps de course')} sub={data.estimate ? t('Aujourd’hui : {low} à {high}', { low: duration(data.estimate.low * 60), high: duration(data.estimate.high * 60) }) : t('Ce que tu ferais aujourd’hui sur tes courses prévues')} />
 					<LinkRow href="/course/{main.id}" icon="route" tone="effort" title={t('Ma fiche de course')} sub={main.sheet ? t('Passages, ravitos et barrières') : t('À préparer avec le GPX et ton assistant')} />
 				</div>
 				{#if link(main.url)}<a class="btn plain" href={link(main.url)} target="_blank" rel="noreferrer">{t('Site de la course')}</a>{/if}

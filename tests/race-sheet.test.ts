@@ -121,7 +121,7 @@ describe('passing times', () => {
 	it('go on the clock, past midnight, with stops and margins', () => {
 		const { id } = race({ distance_km: 100, time_limit_min: 1500, target_min: 1230 });
 		saveSheet(id, { start: '20:00', points: [
-			{ name: 'Un', km: 25, cutoff: '02:30', stop_min: 10 }, { name: 'Deux', km: 50, cutoff: '06:00', stop_min: 20 }, { name: 'Trois', km: 75, cutoff: '23:00' }
+			{ name: 'Un', km: 25, cutoff: '02:30', stop_min: 10 }, { name: 'Deux', km: 50, cutoff: '06:00', stop_min: 20 }, { name: 'Trois', km: 75, cutoff: '23:00', stop_min: 0 }
 		] }, 'Claude');
 		const view = viewSheet(id)!;
 		expect(view.points.map((p) => [p.name, p.arrive_min, p.arrive?.time, p.arrive?.day, p.margin_min])).toEqual([
@@ -149,7 +149,7 @@ describe('fuel for the race', () => {
 	};
 	const prepare = (planned_gh?: number) => {
 		const { id } = race({ target_min: 120 });
-		saveSheet(id, { planned_gh, points: [{ name: 'Départ', km: 0, take: [{ product: 'gel', quantity: 2 }] }, { name: 'Ravito', km: 10, take: [{ product: 'Gel', quantity: 1 }, { product: 'Soupe', quantity: 1 }] }] }, null);
+		saveSheet(id, { planned_gh, aid_stop_min: 0, points: [{ name: 'Départ', km: 0, take: [{ product: 'gel', quantity: 2 }] }, { name: 'Ravito', km: 10, take: [{ product: 'Gel', quantity: 1 }, { product: 'Soupe', quantity: 1 }] }] }, null);
 		return viewSheet(id)!;
 	};
 	beforeEach(() => void saveProduct({ name: 'Gel', kind: 'gel', carbs_g: 25, stock: 100 }));
@@ -166,6 +166,10 @@ describe('fuel for the race', () => {
 		test(70, 4);
 		expect(prepare(40).fuel).toMatchObject({ verdict: 'tested', tested: { gh: 40, minutes: 90 } });
 		expect(prepare(60).fuel.verdict).toBe('above');
+	});
+	it('stays at the tested rate when none is asked for', () => {
+		test(40, 8);
+		expect(prepare().fuel).toMatchObject({ planned_gh: 40, verdict: 'tested' });
 	});
 	it('counts carbs from saved products only, and leaves the rest unknown', () => {
 		const view = prepare(50);
@@ -212,7 +216,7 @@ describe('for the assistant', () => {
 		expect(await call('save_race_route', { race_id })).toMatch(/drop the GPX/);
 		expect(await call('save_race_route', { race_id, url: 'https://192.168.1.1/a.gpx' })).toMatch(/public internet/);
 		importGpx({ id: race_id, distance_km: 20 }, bytes(gpx(20)));
-		const sheet = await call('save_race_sheet', { race_id, start: '09:10', target_min: 150, points: [{ name: 'Ravito', km: 10 }] });
+		const sheet = await call('save_race_sheet', { race_id, start: '09:10', aid_stop_min: 0, target_min: 150, points: [{ name: 'Ravito', km: 10 }] });
 		expect(sheet).toMatchObject({ race: { target_min: 150 }, course: { km: 20 }, prepared: true });
 		expect(sheet.points[1].arrive).toEqual({ time: '10:25', day: 0 });
 		expect(sheet).not.toHaveProperty('route');
