@@ -41,7 +41,7 @@ export const isTraining = (sport: string) => isRun(sport) || isStrength(sport) |
  * The activities of a day that belong to one of its sessions. Strength never goes into a run, nor a run into strength.
  * Without a run that day, a hike can stand for a long run or a race, and any gentle sport for a recovery session.
  */
-export function matchActivities(session: Session, siblings: Session[], activities: Activity[]): Activity[] {
+export function matchActivities<A extends Pick<Activity, 'sport'>>(session: Pick<Session, 'id' | 'type'>, siblings: Pick<Session, 'id' | 'type'>[], activities: A[]): A[] {
 	const training = activities.filter((a) => isTraining(a.sport));
 	const active = siblings.filter((s) => s.type !== 'Repos');
 	if (session.type === 'Repos') return [];

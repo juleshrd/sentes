@@ -12,8 +12,8 @@ import { fuelTests } from '../nutrition.js';
 import { viewSessions } from '../overview.js';
 import { flatRuns } from '../recording.js';
 import { listRaces } from '../races.js';
-import { getActivity, isRated, isRun, isStrength, isTraining } from '../sessions.js';
-import { isDone, isPlanned, type Entry, type Pause } from './entry.js';
+import { getActivity, isRated, isRun, isStrength, isTraining, matchActivities } from '../sessions.js';
+import { isDone, isPlanned, type Entry, type Pause, type PlanEntry } from './entry.js';
 import { pickFacts, pickTip } from './facts.js';
 import { raceReplay } from './race.js';
 import { computeSkills, goalsOf } from './skills.js';
@@ -27,6 +27,8 @@ const PROFILE_POINTS = 60;
 export interface RecordedEntry extends Entry { session: Session | null; activities: Activity[] }
 export interface Source { entries: RecordedEntry[]; pauses: Pause[] }
 
+const readPauses = (): Pause[] => listIssues().filter((i) => i.kind === 'illness' || i.kind === 'pain');
+
 /** The whole plan, with what was done outside it. */
 export function readEntries(date: string): Source {
 	// The plan's first day, or the watch's for someone who has no plan yet.
@@ -34,7 +36,7 @@ export function readEntries(date: string): Source {
 	const last = get<{ date: string | null }>('select max(date) date from session')!.date ?? date;
 	const end = addDays(weekStart(date), 6);
 	const source: Source = { entries: [], pauses: [] };
-	source.pauses = listIssues().filter((i) => i.kind === 'illness' || i.kind === 'pain');
+	source.pauses = readPauses();
 	if (!first) return source;
 
 	const { sessions, extra } = viewSessions(first, last > end ? last : end);
@@ -68,6 +70,32 @@ export function readEntries(date: string): Source {
 	return source;
 }
 
+/** The same, with only what levels, streak and week look at: Today opens often, and each year makes the plan longer. */
+function readPlan(since = ''): (PlanEntry & { recorded: boolean })[] {
+	const sessions = all<Pick<Session, 'id' | 'date' | 'position' | 'type' | 'planned_min' | 'actual_min' | 'done'> & { blocks: string }>(
+		'select id, date, position, type, planned_min, actual_min, done, blocks from session where date >= ? order by date, position, id', since
+	);
+	const activities = all<Pick<Activity, 'id' | 'date' | 'start' | 'sport' | 'duration_s'>>(
+		'select id, date, start, sport, duration_s from activity where date >= max(?, coalesce((select min(date) from session), \'\')) order by start', since
+	);
+	const sessionsByDay = Map.groupBy(sessions, (s) => s.date), activitiesByDay = Map.groupBy(activities, (a) => a.date);
+	const fuels = new Map(fuelTests().map((f) => [f.session_id, f]));
+	const used = new Set<string>();
+	const planned = sessions.map((s) => {
+		const matched = matchActivities(s, sessionsByDay.get(s.date)!, activitiesByDay.get(s.date) ?? []);
+		matched.forEach((a) => used.add(a.id));
+		return {
+			key: `s${s.id}`, date: s.date, at: matched[0]?.start ?? `${s.date} 12:0${s.position}`, type: s.type,
+			done: Boolean(s.done), minutes: s.actual_min, recorded: matched.length > 0,
+			goals: goalsOf({ ...s, blocks: s.blocks === '[]' ? [] : JSON.parse(s.blocks) }, fuels.get(s.id) ?? null)
+		};
+	});
+	const outside = activities.filter((a) => !used.has(a.id) && isTraining(a.sport)).map((a) => (
+		{ key: `a${a.id}`, date: a.date, at: a.start, type: null, done: true, minutes: Math.round(a.duration_s / 60), recorded: true, goals: [] }
+	));
+	return [...planned, ...outside];
+}
+
 function recording(activities: Activity[]) {
 	for (const a of activities) {
 		const track = JSON.parse(getActivity(a.id)?.track ?? 'null') as Track | null;
@@ -85,7 +113,7 @@ const lastKinds = (key: string) =>
 	JSON.parse(get<{ kinds: string }>('select kinds from reward where key != ? order by seen_at desc limit 1', key)?.kinds ?? '[]') as FactKind[];
 
 /** The preparation `date` belongs to: after the last main race, up to the next one. */
-function skillsOn(entries: Entry[], pauses: Pause[], date: string): Skill[] {
+function skillsOn(entries: PlanEntry[], pauses: Pause[], date: string): Skill[] {
 	const races = listRaces();
 	const main = races.filter((r) => r.main).map((r) => r.date).sort();
 	const from = main.filter((d) => d < date).at(-1) ?? '';
@@ -135,20 +163,24 @@ function buildReward(entry: RecordedEntry, { entries, pauses }: Source): Reward 
 
 /** For the Day screen: the levels, the streak, and a recent session not celebrated yet. */
 export function rewardsOn(date: string): { skills: Skill[]; count: WeekCount; streak: Streak | null; reward: Reward | null } {
-	const source = readEntries(date);
+	const from = addDays(date, -FRESH_DAYS);
+	const recent = readPlan(from);
 	const seen = new Set(all<{ key: string }>('select key from reward').map((r) => r.key));
 	// Told to the assistant before the watch synced: the figures will be here in a moment.
 	const { connected } = syncStatus();
-	const waiting = (e: RecordedEntry) => connected && e.date === date && !e.activities.length;
-	const from = addDays(date, -FRESH_DAYS);
-	const pending = source.entries.filter(e => e.date >= from && e.date <= date && isDone(e) && !seen.has(e.key) && !waiting(e));
+	const waiting = (e: (typeof recent)[number]) => connected && e.date === date && !e.recorded;
+	const pending = recent.filter(e => e.date <= date && isDone(e) && !seen.has(e.key) && !waiting(e))
+		.sort((a, b) => a.at.localeCompare(b.at));
 	// Start with the latest day, preserving the order of multiple sessions on that day.
 	const fresh = pending.find(e => e.date === pending.at(-1)?.date);
+	// A recap needs the whole history in full, records included: it is then read once, for everything.
+	const source = fresh && readEntries(date);
+	const entries = source?.entries ?? readPlan(), pauses = source?.pauses ?? readPauses();
 	return {
-		skills: skillsOn(source.entries, source.pauses, date),
-		count: countWeek(source.entries, source.pauses, date, date),
-		streak: computeStreak(source.entries, source.pauses, date),
-		reward: fresh ? buildReward(fresh, source) : null
+		skills: skillsOn(entries, pauses, date),
+		count: countWeek(entries, pauses, date, date),
+		streak: computeStreak(entries, pauses, date),
+		reward: source ? buildReward(source.entries.find((e) => e.key === fresh.key)!, source) : null
 	};
 }
 
