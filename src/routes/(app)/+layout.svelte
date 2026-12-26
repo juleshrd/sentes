@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { page } from '$app/state';
+	import { page, navigating } from '$app/state';
 	import { t } from '#lib/i18n/index.js';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
+	import { tabState } from '#lib/nav.js';
 
 	let { children } = $props();
 	/** `also`: the screens that belong to a tab without being its own address. */
@@ -13,10 +14,11 @@
 	];
 	const SETTINGS = { href: '/reglages', label: t('Réglages'), icon: 'settings' as IconName, also: undefined };
 	const path = $derived(page.url.pathname);
+	const to = $derived(navigating?.to?.url.pathname ?? path);
 </script>
 
-{#snippet link(item: (typeof TABS)[number])}
-	<a href={item.href} aria-current={path === item.href ? 'page' : item.also?.test(path) ? 'true' : undefined}>
+{#snippet link(item: (typeof TABS)[number], state: ReturnType<typeof tabState>)}
+	<a href={item.href} aria-current={state.current} class={{ lit: state.lit, pending: state.pending }}>
 		<Icon name={item.icon} size={21} />{item.label}
 	</a>
 {/snippet}
@@ -25,8 +27,8 @@
 	<main>{@render children()}</main>
 	<nav aria-label={t('Navigation principale')}>
 		<a class="brand" href="/" aria-label={t('Sentes, accueil')}><img src="/icon.svg" alt="" width="31" height="31" /><span>Sentes</span></a>
-		{#each TABS as item (item.href)}{@render link(item)}{/each}
-		<div class="low">{@render link(SETTINGS)}</div>
+		{#each TABS as item (item.href)}{@render link(item, tabState(path, to, item.href, item.also))}{/each}
+		<div class="low">{@render link(SETTINGS, tabState(path, to, SETTINGS.href, SETTINGS.also))}</div>
 	</nav>
 </div>
 
@@ -55,8 +57,11 @@
 	}
 	nav a { flex: 1; flex-direction: column; max-width: 130px; min-height: 54px; gap: 4px; font-size: 13px; }
 	@media (max-width: 359px) { nav a { font-size: 12px; } }
-	[aria-current] { color: var(--ink); font-weight: 650; }
-	[aria-current] :global(svg) { color: var(--effort); stroke-width: 2.2; }
+	.lit { color: var(--ink); font-weight: 650; }
+	.lit :global(svg) { color: var(--effort); stroke-width: 2.2; }
+	/* The wait sign only shows when the network is slow: the delay skips quick navigations. */
+	@media (prefers-reduced-motion: no-preference) { .pending :global(svg) { animation: tab-wait 1s 0.4s infinite; } }
+	@keyframes tab-wait { 50% { opacity: 0.35; } }
 	.brand, .low { display: none; }
 	@media (min-width: 760px) and (min-height: 500px) {
 		.app { flex-direction: row-reverse; }
@@ -68,7 +73,7 @@
 		.brand { margin-bottom: 12px; }
 		.brand img { border-radius: 9px; }
 		.low { display: block; margin-top: auto; }
-		nav [aria-current] { background: var(--soft); }
+		nav .lit { background: var(--soft); }
 	}
 	@media (min-width: 1180px) and (min-height: 500px) {
 		main { padding: 36px clamp(32px, 3.5vw, 56px); }
