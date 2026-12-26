@@ -2,7 +2,7 @@ import { t } from '#lib/i18n/index.js';
 import { fail } from '@sveltejs/kit';
 import { addDays, isDate, today, weekStart } from '#lib/dates.js';
 import { weekSummary } from '#lib/server/overview.js';
-import { decide, describeChange, pendingProposals, PlanError, type Proposal } from '#lib/server/plan.js';
+import { decide, describeChange, pendingProposals, PlanError, proposalWarnings, type Proposal } from '#lib/server/plan.js';
 import { DETAIL_LIMIT, viewProposal } from '#lib/server/proposal-view.js';
 import { listRaces } from '#lib/server/races.js';
 import { seasonWeeks } from '#lib/server/season.js';
@@ -20,7 +20,7 @@ export const load = ({ url }) => {
 		proposals: pendingProposals().map((proposal) => {
 			const { id, summary, author, adapted_to, changes } = proposal;
 			const outline = shape(proposal);
-			return { id, summary, author, adapted_to, outline, total: changes.length, lines: outline ? [] : changes.slice(0, 12).flatMap(describeChange) };
+			return { id, summary, author, adapted_to, outline, total: changes.length, lines: outline ? [] : changes.slice(0, 12).flatMap(describeChange), warnings: proposalWarnings(changes) };
 		})
 	};
 };

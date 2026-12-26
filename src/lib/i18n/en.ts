@@ -206,6 +206,8 @@ export default {
 	'Ton assistant': 'Your assistant',
 	'{name} propose un changement': '{name} suggests a change',
 	'Adapté à toi.': 'Tailored to you.',
+	'Jour à éviter.': 'Day to avoid.',
+	'{title}, le {date} : {fact}': '{title}, on {date}: {fact}',
 	'{n} séance': '{n} session',
 	'{n} séances': '{n} sessions',
 	'du {from} au {to}': 'from {from} to {to}',

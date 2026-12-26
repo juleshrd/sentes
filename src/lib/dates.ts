@@ -30,6 +30,8 @@ export const daysBetween = (from: string, to: string) => Math.round((utc(to) - u
 export const weekStart = (date: string) => addDays(date, -((new Date(utc(date)).getUTCDay() + 6) % 7));
 
 export const isWeekend = (date: string) => new Date(utc(date)).getUTCDay() % 6 === 0;
+/** ISO weekday: 1 is Monday, 7 Sunday. */
+export const isoWeekday = (date: string) => new Date(utc(date)).getUTCDay() || 7;
 
 const format = (options: Intl.DateTimeFormatOptions) => {
 	const formatters = new Map<string, Intl.DateTimeFormat>();

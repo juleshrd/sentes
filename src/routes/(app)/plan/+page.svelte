@@ -34,6 +34,9 @@
 			<h2>{t('{name} propose un changement', { name: p.author ?? t('Ton assistant') })}</h2>
 			<p>{p.summary}</p>
 			{#if p.adapted_to}<p class="adapted"><strong>{t('Adapté à toi.')}</strong> {p.adapted_to}</p>{/if}
+			{#each p.warnings as warning (warning.date + warning.title + warning.fact_id)}
+				<p class="adapted"><strong>{t('Jour à éviter.')}</strong> {t('{title}, le {date} : {fact}', { title: warning.title, date: shortDate(warning.date), fact: warning.fact })}</p>
+			{/each}
 		</div>
 		{#if p.outline}
 			{const top = $derived(Math.max(1, ...p.outline.weeks.map((w) => w.minutes)))}

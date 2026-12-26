@@ -188,6 +188,8 @@ export interface Fact {
 	text: string;
 	/** When it dates from, as told: `2021`, `mars 2024`… */
 	since: string | null;
+	/** ISO weekdays, 1 Monday to 7 Sunday. Availability facts only. */
+	avoid_days: number[];
 	created_at: string;
 }
 

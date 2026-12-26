@@ -1,10 +1,11 @@
 /** The training plan: its shape, how it changes, and the proposals an assistant makes. */
 import { t, tn } from '../i18n/index.js';
 import * as z from 'zod';
-import { addDays, isDate, longDate, weekStart } from '../dates.js';
+import { addDays, isDate, isoWeekday, longDate, weekStart } from '../dates.js';
 import { BLOCK_KINDS, SESSION_TYPES, type Block, type Session } from '../types.js';
 import { all, get, run, transaction, upsert } from './db.js';
 import { deleteFuel, dropFuelTarget, saveFuel } from './nutrition.js';
+import { listFacts } from './profile.js';
 import { fillFromActivities, getSession, sessionsBetween, sessionMoved } from './sessions.js';
 
 export const dateSchema = z.string().refine(isDate, 'Expected YYYY-MM-DD').describe('YYYY-MM-DD');
@@ -172,6 +173,45 @@ export function propose(summary: string, asked: Change[], author: string, { addT
 		Date.now(), summary, JSON.stringify(changes), author, adaptedTo ?? null
 	);
 	return getProposal(Number(lastInsertRowid))!;
+}
+
+export interface PlanWarning { date: string; title: string; fact_id: number; fact: string }
+
+/** Sessions that would land on an avoided weekday. These warn, but never refuse the proposal. */
+export function proposalWarnings(changes: Change[]): PlanWarning[] {
+	const facts = listFacts().filter((fact) => fact.kind === 'availability' && fact.avoid_days.length);
+	if (!facts.length) return [];
+	const warnings: PlanWarning[] = [];
+	const check = (date: string, type: Session['type'], title: string) => {
+		if (type === 'Repos') return;
+		const weekday = isoWeekday(date);
+		for (const fact of facts) {
+			if (fact.avoid_days.includes(weekday)) warnings.push({ date, title, fact_id: fact.id, fact: fact.text });
+		}
+	};
+	for (const change of changes) {
+		switch (change.op) {
+			case 'add':
+				check(change.session.date, change.session.type, change.session.title);
+				break;
+			case 'update': {
+				if (change.set.date === undefined) break;
+				const session = getSession(change.session_id);
+				if (session) check(change.set.date, change.set.type ?? session.type, change.set.title ?? session.title);
+				break;
+			}
+			case 'shift':
+				for (const session of sessionsBetween(change.from, change.to)) {
+					if (!session.done) check(addDays(session.date, change.days), session.type, session.title);
+				}
+				break;
+			case 'delete':
+			case 'week':
+				break;
+		}
+	}
+	return [...new Map(warnings.map((warning) => [`${warning.date}\0${warning.title}\0${warning.fact_id}`, warning])).values()]
+		.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title) || a.fact_id - b.fact_id);
 }
 
 export function decide(id: number, accept: boolean): Proposal {

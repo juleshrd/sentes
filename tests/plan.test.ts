@@ -5,8 +5,8 @@ import { all, resetForTests, run as sql } from '#lib/server/db.js';
 import { openIssue } from '#lib/server/issues.js';
 import { fuelTests, getFuel, saveFuel } from '#lib/server/nutrition.js';
 import { viewSessions, weekSummary } from '#lib/server/overview.js';
-import { addSession, decide, PlanError, propose, pendingProposals } from '#lib/server/plan.js';
-import { constraints, remember, signals } from '#lib/server/profile.js';
+import { addSession, decide, PlanError, propose, pendingProposals, proposalWarnings, type Change } from '#lib/server/plan.js';
+import { constraints, listFacts, remember, signals } from '#lib/server/profile.js';
 import { markSeen } from '#lib/server/rewards/index.js';
 import { fillFromActivities, getSession, logFeedback, saveRounds } from '#lib/server/sessions.js';
 import { exportAll, exportSchema, importAll } from '#lib/server/transfer.js';
@@ -356,6 +356,47 @@ it('counts strength rounds without touching the rating', () => {
 	saveRounds(getSession(id)!, [{ index: 0, done_reps: 2 }]);
 	expect(getSession(id)).toMatchObject({ done: 1, rating: null, logged_by: null });
 	expect(circuitsOf(getSession(id)!.blocks)[0].done).toBe(2);
+});
+
+describe('days the runner cannot train', () => {
+	it('keeps, clears and exports avoid_days only on availability facts', () => {
+		expect(() => remember({ kind: 'history', text: 'Old injury', avoid_days: [2] })).toThrow('only for availability');
+		const fact = remember({ kind: 'availability', text: 'Never on Tuesdays', avoid_days: [2, 2, 1] })!;
+		expect(fact.avoid_days).toEqual([1, 2]);
+		expect(remember({ kind: 'availability', text: 'Never on Tuesdays' }, fact.id)!.avoid_days).toEqual([1, 2]);
+		expect(remember({ kind: 'availability', text: 'Never on Tuesdays', avoid_days: [] }, fact.id)!.avoid_days).toEqual([]);
+		remember({ kind: 'availability', text: 'Never on Tuesdays', avoid_days: [2] }, fact.id);
+		remember({ kind: 'history', text: 'Old injury' });
+		const file = JSON.parse(JSON.stringify(exportAll()));
+		resetForTests();
+		importAll(exportSchema.parse(file));
+		expect(listFacts()).toMatchObject([
+			{ kind: 'availability', avoid_days: [2] },
+			{ kind: 'history', avoid_days: [] }
+		]);
+		for (const fact of file.facts) delete fact.avoid_days;
+		resetForTests();
+		importAll(exportSchema.parse(file));
+		expect(listFacts().every((fact) => fact.avoid_days.length === 0)).toBe(true);
+	});
+
+	it('warns for adds, moved updates and every shifted session, but never rest days', () => {
+		const fact = remember({ kind: 'availability', text: 'Never on Tuesdays', avoid_days: [2] })!;
+		const monday = run('2030-01-07', { title: 'Monday' });
+		run('2030-01-08', { title: 'Tuesday' });
+		addSession({ date: '2030-01-08', type: 'Repos', title: 'Rest' });
+		const changes: Change[] = [
+			{ op: 'add', session: { date: '2030-01-08', type: 'EF', title: 'Added' } },
+			{ op: 'update', session_id: monday, set: { date: '2030-01-08', title: 'Moved update' } },
+			{ op: 'shift', from: '2030-01-07', to: '2030-01-08', days: 1 }
+		];
+		expect(proposalWarnings(changes)).toEqual([
+			{ date: '2030-01-08', title: 'Added', fact_id: fact.id, fact: 'Never on Tuesdays' },
+			{ date: '2030-01-08', title: 'Monday', fact_id: fact.id, fact: 'Never on Tuesdays' },
+			{ date: '2030-01-08', title: 'Moved update', fact_id: fact.id, fact: 'Never on Tuesdays' }
+		]);
+		expect(proposalWarnings([{ op: 'update', session_id: monday, set: { planned_min: 20 } }])).toEqual([]);
+	});
 });
 
 describe('signals', () => {

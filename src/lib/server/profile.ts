@@ -7,21 +7,26 @@ import { listIssues } from './issues.js';
 import { viewSessions } from './overview.js';
 import { isRun } from './sessions.js';
 
-export const listFacts = () => all<Fact>('select * from fact order by kind, id');
+type FactRow = Omit<Fact, 'avoid_days'> & { avoid_days: string };
+const parseFact = (row: FactRow): Fact => ({ ...row, avoid_days: JSON.parse(row.avoid_days) });
+export const listFacts = () => all<FactRow>('select * from fact order by kind, id').map(parseFact);
 export const forget = (id: number) => run('delete from fact where id = ?', id).changes > 0;
 
-export function remember(fact: { kind: Fact['kind']; text: string; since?: string | null }, id?: number): Fact | undefined {
+export function remember(fact: { kind: Fact['kind']; text: string; since?: string | null; avoid_days?: number[] }, id?: number): Fact | undefined {
+	if (fact.avoid_days !== undefined && fact.kind !== 'availability') throw new Error('avoid_days is only for availability facts.');
+	const days = fact.avoid_days === undefined ? null : JSON.stringify([...new Set(fact.avoid_days)].sort((a, b) => a - b));
 	if (id === undefined) {
 		id = Number(
-			run('insert into fact (kind, text, since, created_at) values (?, ?, ?, ?)', fact.kind, fact.text, fact.since ?? null, today()).lastInsertRowid
+			run('insert into fact (kind, text, since, avoid_days, created_at) values (?, ?, ?, ?, ?)', fact.kind, fact.text, fact.since ?? null, days ?? '[]', today()).lastInsertRowid
 		);
-	} else run('update fact set kind = ?, text = ?, since = ? where id = ?', fact.kind, fact.text, fact.since ?? null, id);
-	return get<Fact>('select * from fact where id = ?', id);
+	} else run('update fact set kind = ?, text = ?, since = ?, avoid_days = coalesce(?, avoid_days) where id = ?', fact.kind, fact.text, fact.since ?? null, days, id);
+	const row = get<FactRow>('select * from fact where id = ?', id);
+	return row && parseFact(row);
 }
 
 /** What any plan or circuit has to take into account. Sent back with every proposal, so it cannot be overlooked. */
 export const constraints = () => ({
-	facts: listFacts().map(({ id, kind, text, since }) => ({ id, kind, text, since })),
+	facts: listFacts().map(({ id, kind, text, since, avoid_days }) => ({ id, kind, text, since, avoid_days })),
 	open_issues: listIssues(true),
 	profile: getSetting('profile') ?? null
 });

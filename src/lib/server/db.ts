@@ -224,6 +224,10 @@ export const MIGRATIONS = [
 	`
 	alter table issue add column body_part text;
 	alter table issue add column side text;
+	`,
+	// Weekdays when this runner cannot train, on availability facts only.
+	`
+	alter table fact add column avoid_days text not null default '[]';
 	`
 ];
 

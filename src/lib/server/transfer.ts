@@ -67,7 +67,10 @@ export const exportSchema = z.object({
 	days: z.array(z.object({
 		date: dateSchema, nap_min: z.number().int().nullish(), steps_manual: z.number().int().nullish(), worn_part: z.union([z.literal(0), z.literal(1)]).nullish()
 	})).optional(),
-	facts: z.array(z.object({ kind: z.enum(FACT_KINDS), text: z.string().min(1).max(500), since: z.string().max(40).nullish() })).default([]),
+	facts: z.array(z.object({
+		kind: z.enum(FACT_KINDS), text: z.string().min(1).max(500), since: z.string().max(40).nullish(),
+		avoid_days: z.array(z.number().int().min(1).max(7)).max(7).optional()
+	})).default([]),
 	weeks: z.array(weekSchema).default([]),
 	week_reviews: z.array(z.object({
 		start: dateSchema, text: z.string().min(1).max(4000), adjust: str, author: str, written_at: z.number().int()
@@ -112,7 +115,7 @@ export function exportAll() {
 			`select date, nap_min, steps_manual, worn_part from day
 			 where nap_min is not null or steps_manual is not null or worn_part is not null order by date`
 		).map(without),
-		facts: listFacts().map(({ kind, text, since }) => without({ kind, text, since })),
+		facts: listFacts().map(({ kind, text, since, avoid_days }) => without({ kind, text, since, avoid_days: avoid_days.length ? avoid_days : undefined })),
 		weeks: all<object>('select * from week order by start').map(without),
 		week_reviews: listWeekReviews().map(without),
 		sessions: sessionsBetween('0000-01-01', '9999-12-31').map(({ id, position: _, ...s }) => {

@@ -370,6 +370,45 @@ describe('pain that comes back', () => {
 	});
 });
 
+describe('days the runner cannot train', () => {
+	it('validates avoid_days, keeps or clears them, and warns without refusing the proposal', async () => {
+		expect(await call('remember', { kind: 'history', text: 'Old injury', avoid_days: [2] })).toContain('only for availability');
+		expect(await call('remember', { kind: 'availability', text: 'Never on Tuesdays', avoid_days: [8] })).toContain('Invalid');
+		const saved = await call('remember', { kind: 'availability', text: 'Never on Tuesdays', avoid_days: [2, 2] });
+		const fact_id = saved.saved.id;
+		expect(saved.saved.avoid_days).toEqual([2]);
+		expect((await call('remember', { fact_id, kind: 'availability', text: 'Never on Tuesdays' })).saved.avoid_days).toEqual([2]);
+		expect((await call('remember', { fact_id, kind: 'availability', text: 'Never on Tuesdays', avoid_days: [] })).saved.avoid_days ?? []).toEqual([]);
+		await call('remember', { fact_id, kind: 'availability', text: 'Never on Tuesdays', avoid_days: [2] });
+		const proposed = await call('propose_plan_change', {
+			summary: 'Two sessions', changes: [
+				{ op: 'add', session: { date: '2030-01-08', type: 'EF', title: 'Tuesday run' } },
+				{ op: 'add', session: { date: '2030-01-08', type: 'Repos', title: 'Rest' } }
+			]
+		});
+		const warnings = [{ date: '2030-01-08', title: 'Tuesday run', fact_id, fact: 'Never on Tuesdays' }];
+		expect(proposed.warnings).toEqual(warnings);
+		expect((await call('get_plan_proposal', { proposal_id: proposed.proposal_id })).warnings).toEqual(warnings);
+		expect(await call('decide_plan_change', { proposal_id: proposed.proposal_id, decision: 'apply' })).toMatchObject({ status: 'applied' });
+		expect((await call('get_plan', { from: '2030-01-08', to: '2030-01-08' })).sessions).toHaveLength(2);
+	});
+
+	it('checks the whole proposal when a later call adds to it', async () => {
+		const saved = await call('remember', { kind: 'availability', text: 'Never on Tuesdays', avoid_days: [] });
+		const first = await call('propose_plan_change', {
+			summary: 'First batch',
+			changes: [{ op: 'add', session: { date: '2030-01-08', type: 'EF', title: 'Tuesday run' } }]
+		});
+		expect(first.warnings ?? []).toEqual([]);
+		await call('remember', { fact_id: saved.saved.id, kind: 'availability', text: 'Never on Tuesdays', avoid_days: [2] });
+		const second = await call('propose_plan_change', {
+			summary: 'Second batch', proposal_id: first.proposal_id,
+			changes: [{ op: 'add', session: { date: '2030-01-07', type: 'EF', title: 'Monday run' } }]
+		});
+		expect(second.warnings).toEqual([{ date: '2030-01-08', title: 'Tuesday run', fact_id: saved.saved.id, fact: 'Never on Tuesdays' }]);
+	});
+});
+
 describe('log_session refused call', () => {
 	it('leaves the plan unchanged when a block does not exist', async () => {
 		const args = { unplanned: { date: '2030-01-07', type: 'EF', title: 'Run' }, blocks: [{ index: 0, done_reps: 3 }] };

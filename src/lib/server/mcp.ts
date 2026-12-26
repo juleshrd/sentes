@@ -14,7 +14,7 @@ import { pastImport, syncNow, syncStatus } from './watch/sync.js';
 import { closeIssue, compatibleArea, listIssues, logIssue, openIssue, reopenIssue, setIssueArea } from './issues.js';
 import { bestRate, deleteProduct, fuelGoal, fuelsBetween, fuelTests, getFuel, nextLevel, productRecords, saveFuel, saveProduct } from './nutrition.js';
 import { overview, viewSessions, wasWorn, weekSummary } from './overview.js';
-import { addSession, changeSchema, dateSchema, decide, getProposal, pendingProposals, PlanError, propose, refill, sessionSchema, timeSchema } from './plan.js';
+import { addSession, changeSchema, dateSchema, decide, getProposal, pendingProposals, PlanError, propose, proposalWarnings, refill, sessionSchema, timeSchema } from './plan.js';
 import { constraints, forget, listFacts, remember, signals } from './profile.js';
 import { viewProposal } from './proposal-view.js';
 import { checkAddress, download, DownloadError } from './download.js';
@@ -339,7 +339,7 @@ function build(author: string): McpServer {
 
 	tool('propose_plan_change', {
 		title: t('Proposer un changement de plan'),
-		description: 'Prepares changes to the plan. Nothing moves until the runner agrees, in the app or by telling you. For a long plan, send several calls with the same proposal_id.',
+		description: 'Prepares changes to the plan. Nothing moves until the runner agrees, in the app or by telling you. For a long plan, send several calls with the same proposal_id. warnings lists sessions landing on a weekday saved in availability.avoid_days, with their date and fact; it warns, never refuses, and the runner may allow an exception.',
 		annotations: { ...WRITE, idempotentHint: false },
 		input: z.object({
 			summary: z.string().trim().min(1).max(300).describe('Why, in one sentence in the runner\'s language. It is kept with each changed session.'),
@@ -349,12 +349,12 @@ function build(author: string): McpServer {
 		})
 	}, ({ summary, changes, adapted_to, proposal_id }) => {
 		const { id, changes: stored } = propose(summary, changes, author, { addTo: proposal_id, adaptedTo: adapted_to });
-		return { proposal_id: id, changes: stored.length, status: 'pending', next: 'Check the changes against the constraints below, and correct them if needed. Then ask the runner for a yes before calling decide_plan_change.', constraints: constraints() };
+		return { proposal_id: id, changes: stored.length, status: 'pending', next: 'Check the changes against the constraints and warnings below, and correct them if needed. Then ask the runner for a yes before calling decide_plan_change.', constraints: constraints(), warnings: proposalWarnings(stored) };
 	});
 
 	tool('get_plan_proposal', {
 		title: t('Relire une proposition'),
-		description: 'What a proposal holds, whoever made it. A short one comes whole, with the current version of each session it changes. A long one comes as an outline by week: pass from and to for the sessions of a period. Changes nothing.',
+		description: 'What a proposal holds, whoever made it, including avoid_days warnings. A short one comes whole, with the current version of each session it changes. A long one comes as an outline by week: pass from and to for the sessions of a period. Changes nothing.',
 		annotations: READ,
 		input: z.object({
 			proposal_id: z.number().int().describe('Listed by get_today under pending_proposals'),
@@ -363,10 +363,11 @@ function build(author: string): McpServer {
 	}, ({ proposal_id, from, to }) => {
 		const proposal = getProposal(proposal_id);
 		if (!proposal) throw new PlanError(`No proposal ${proposal_id}.`);
-		if (!from && !to) return viewProposal(proposal);
+		const warnings = proposalWarnings(proposal.changes);
+		if (!from && !to) return { ...viewProposal(proposal), warnings };
 		if (!from || !to) throw new PlanError('Pass both from and to.');
 		checkRange({ from, to }, 70);
-		return viewProposal(proposal, { from, to });
+		return { ...viewProposal(proposal, { from, to }), warnings };
 	});
 
 	tool('decide_plan_change', {
@@ -553,15 +554,17 @@ function build(author: string): McpServer {
 
 	tool('remember', {
 		title: t('Retenir une information sur le coureur'),
-		description: 'Saves one lasting fact, in the runner\'s words: a past injury even years old (body part, side, what triggers it), equipment, terrain nearby, available days, tastes. One fact per call. Pass fact_id to correct one. A current pain goes in log_issue.',
+		description: 'Saves one lasting fact, in the runner\'s words: a past injury even years old (body part, side, what triggers it), equipment, terrain nearby, available days, tastes. One fact per call. Pass fact_id to correct one. A current pain goes in log_issue. For availability only, avoid_days lists weekdays when the runner cannot train: 1 is Monday, 7 Sunday.',
 		annotations: { ...WRITE, idempotentHint: false },
 		input: z.object({
 			kind: z.enum(FACT_KINDS).describe('history = past injuries and operations, health = lasting conditions, life = work, family, constraints'),
 			text: z.string().trim().min(1).max(500),
 			since: z.string().trim().max(40).optional().describe('When it dates from. Turn "5 years ago" into a year.'),
+			avoid_days: z.array(z.number().int().min(1).max(7)).max(7).optional().describe('Availability only. With fact_id, leave it out to keep the current days; [] clears them.'),
 			fact_id: z.number().int().optional()
 		})
 	}, ({ fact_id, ...fact }) => {
+		if (fact.avoid_days !== undefined && fact.kind !== 'availability') throw new PlanError('avoid_days is only for availability facts.');
 		const saved = remember(fact, fact_id);
 		if (!saved) throw new PlanError(`No fact ${fact_id}.`);
 		return { saved, next: 'Does this change the coming sessions or strength circuits? If so, propose it.' };
