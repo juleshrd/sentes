@@ -3,6 +3,7 @@
  * really taken, and how the gut took it. The rules: climb by about 10 g/h at a time up
  * to the goal, and hold while the gut scores under 6 out of 10.
  */
+import { addDays } from '../dates.js';
 import { t } from '../i18n/index.js';
 import { exact } from '../format.js';
 import type { Fuel, Product } from '../types.js';
@@ -113,6 +114,14 @@ export function fuelTests(): FuelTest[] {
 }
 
 export const fuelGoal = () => Number(getSetting('fuel_goal') ?? DEFAULT_GOAL);
+
+/** Below this, eating on the way brings little: no level to suggest. */
+const FUEL_FROM_MIN = 75;
+/** Whether an effort long enough to eat during was done lately, or is coming in the plan. */
+export const needsFuel = (day: string) =>
+	get(`select 1 from session where date >= ? and type not in ('Renfo', 'Repos') and max(coalesce(planned_min, 0), coalesce(actual_min, 0)) >= ?
+		union all select 1 from activity where date >= ? and is_run(sport) and duration_s >= ? limit 1`,
+	addDays(day, -60), FUEL_FROM_MIN, addDays(day, -60), FUEL_FROM_MIN * 60) !== undefined;
 
 export interface NextLevel { gh: number; verdict: 'start' | 'up' | 'hold' | 'goal'; why: string }
 

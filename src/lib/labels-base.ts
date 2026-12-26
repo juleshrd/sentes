@@ -36,7 +36,7 @@ export function blockFigures(b: Block): string {
 		b.kind === 'climbs' ? tn(reps, '{n} montée', '{n} montées') : b.kind === 'strength' ? tn(reps, '{n} tour', '{n} tours') : t('{n} fois', { n: reps });
 	const each = b.metres ? metres(b.metres) : b.minutes ? length(b.minutes) : '';
 	const work = b.reps && b.reps > 1 ? (each ? `${b.reps} × ${each}` : times(b.reps)) : each || (b.reps ? times(b.reps) : '');
-	return [work, b.pace ? `${b.pace} /km` : '', b.rest_min ? t('récup {time}', { time: length(b.rest_min) }) : '', b.intensity ?? ''].filter(Boolean).join(', ');
+	return [work, b.pace ? `${b.pace} /km` : '', b.rest_min ? t(b.kind === 'run_walk' ? 'marche {time}' : 'récup {time}', { time: length(b.rest_min) }) : '', b.intensity ?? ''].filter(Boolean).join(', ');
 }
 
 /** How long until a race: `J−12`. */

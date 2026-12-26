@@ -21,7 +21,7 @@ Tout est recalculé depuis les données : une maladie déclarée en retard ou un
 
 | Qualité | Séances | Mesure |
 | --- | --- | --- |
-| Durer | EF, sortie longue | minutes prévues |
+| Durer | EF, sortie longue | minutes prévues. En course et marche (bloc `run_walk`), minutes courues d'affilée |
 | Manger | séances avec un débit prévu | g/h, avec un ventre à 6 ou plus et sans symptôme |
 | Grimper | blocs `climbs` | nombre de montées |
 | Tenir l'allure | blocs `interval` avec répétitions | répétitions × minutes |

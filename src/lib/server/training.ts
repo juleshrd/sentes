@@ -9,7 +9,7 @@ import { all, get } from './db.js';
 import { easyCap, isEasyType } from './effort.js';
 import { readPeriod } from './history.js';
 import { type SessionView, viewSessions } from './overview.js';
-import { countsAsRun, isRun, isStrength, sessionsBetween } from './sessions.js';
+import { countsAsRun, isRun, isRunWalk, isStrength, sessionsBetween } from './sessions.js';
 import { heartZones } from './zones.js';
 
 const PERIOD = 28;
@@ -39,7 +39,7 @@ function open(params: URLSearchParams) {
 function volume({ sessions, extra }: Views, from: string, to: string) {
 	const done = within(sessions, from, to).filter((s) => s.done && s.type !== 'Repos');
 	/** A recovery session done on a bike or walking takes time, but is no run. */
-	const isRide = (s: SessionView) => s.type !== 'Renfo' && s.activities.length > 0 && !s.activities.some((a) => countsAsRun(s.type, a.sport));
+	const isRide = (s: SessionView) => s.type !== 'Renfo' && s.activities.length > 0 && !s.activities.some((a) => countsAsRun(s, a.sport));
 	const rides = sum(done.filter(isRide).map((s) => s.actual_min));
 	const outings = [
 		...done.filter((s) => s.type !== 'Renfo' && !isRide(s)).map((s) => ({ km: s.km ?? 0, min: s.actual_min ?? 0, gain: s.gain_m ?? 0 })),
@@ -103,8 +103,9 @@ const MIN_RUNS = 3;
 const isSteady = (a: Activity) => a.hr !== null && (a.hr_max ?? a.hr) - a.hr <= 26 && (a.te_anaerobic ?? 0) < 0.5;
 const isHilly = (a: Activity) => (a.gain_m ?? 0) > ((a.distance_m ?? 0) / 1000) * 15;
 
+/** Runs broken up by walking are left out: their averages mix the two. */
 function easyRuns({ sessions, extra }: Views) {
-	const planned = sessions.filter((s) => isEasyType(s.type)).flatMap((s) => s.activities.map((a) => ({ a, session: s as SessionView | null })));
+	const planned = sessions.filter((s) => isEasyType(s.type) && !isRunWalk(s)).flatMap((s) => s.activities.map((a) => ({ a, session: s as SessionView | null })));
 	const others = extra.filter(isSteady).map((a) => ({ a, session: null }));
 	return [...planned, ...others].filter(({ a }) => isRun(a.sport) && a.hr !== null).sort((x, y) => x.a.date.localeCompare(y.a.date));
 }

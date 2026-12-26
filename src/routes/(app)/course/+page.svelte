@@ -38,7 +38,7 @@
 </script>
 
 {#snippet nutrition()}
-	<LinkRow href="/nutrition" icon="food" tone="food" title={t('Nutrition')} sub={t('Prochain palier : {n} g/h.', { n: data.next.gh })} value={data.best ? `${data.best} g/h` : undefined} />
+	<LinkRow href="/nutrition" icon="food" tone="food" title={t('Nutrition')} sub={data.next ? t('Prochain palier : {n} g/h.', { n: data.next.gh }) : t('Utile à partir d’environ 1 h 15 d’effort')} value={data.best ? `${data.best} g/h` : undefined} />
 {/snippet}
 
 <Header title={t('Course')} sub={main ? undefined : t('Aucune course à venir')} gear />

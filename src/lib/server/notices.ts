@@ -47,7 +47,7 @@ export function messageFor(activity: Activity): Message | null {
 
 	const name = session ? typeLabel(session.type) : (sportLabel(activity.sport) ?? t('Activité'));
 	const counts = session?.done && (session.actual_min === null || session.actual_min >= MIN_MINUTES);
-	const tell = isTraining(activity.sport) && connectedClients().length;
+	const tell = (session || isTraining(activity.sport)) && connectedClients().length;
 	return {
 		title: counts ? t('Activité chargée, viens voir tes paliers !') : t('Activité chargée, viens la voir !'),
 		body: tell ? t('{name} : raconte-la à ton assistant tant que c’est frais.', { name }) : t('{name} : elle t’attend dans Sentes.', { name }),

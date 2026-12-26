@@ -81,13 +81,14 @@ function readPlan(since = ''): (PlanEntry & { recorded: boolean })[] {
 	const sessionsByDay = Map.groupBy(sessions, (s) => s.date), activitiesByDay = Map.groupBy(activities, (a) => a.date);
 	const fuels = new Map(fuelTests().map((f) => [f.session_id, f]));
 	const used = new Set<string>();
-	const planned = sessions.map((s) => {
+	const planned = sessions.map((row) => {
+		const s = { ...row, blocks: (row.blocks === '[]' ? [] : JSON.parse(row.blocks)) as Session['blocks'] };
 		const matched = matchActivities(s, sessionsByDay.get(s.date)!, activitiesByDay.get(s.date) ?? []);
 		matched.forEach((a) => used.add(a.id));
 		return {
 			key: `s${s.id}`, date: s.date, at: matched[0]?.start ?? `${s.date} 12:0${s.position}`, type: s.type,
 			done: Boolean(s.done), minutes: s.actual_min, recorded: matched.length > 0,
-			goals: goalsOf({ ...s, blocks: s.blocks === '[]' ? [] : JSON.parse(s.blocks) }, fuels.get(s.id) ?? null)
+			goals: goalsOf(s, fuels.get(s.id) ?? null)
 		};
 	});
 	const outside = activities.filter((a) => !used.has(a.id) && isTraining(a.sport)).map((a) => (

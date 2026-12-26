@@ -10,7 +10,7 @@
 import { addDays, daysBetween, today } from '../dates.js';
 import { CLASSICS, HALF_KM, isRoadRace, MARATHON_KM, type Surface } from '../terrain.js';
 import type { Race } from '../types.js';
-import { all, getSetting, setSetting } from './db.js';
+import { all, get, getSetting, setSetting } from './db.js';
 import { BEST_M, flatRuns, type FlatRun } from './recording.js';
 import { heartZones } from './zones.js';
 
@@ -69,6 +69,10 @@ export function roadHistory(day = today()): RoadHistory {
 	);
 	return { efforts, days };
 }
+
+/** Whether the runner covered 5 km in one outing lately. Before that, asking for a fast 5 km makes no sense. */
+export const ranFiveKm = (day = today()) =>
+	get('select 1 from activity where date between ? and ? and is_run(sport) and distance_m >= 4900 limit 1', addDays(day, -FRESH), day) !== undefined;
 
 /** Weekly mileage as the formula wants it: the six biggest of the last ten weeks, so that a taper does not count. */
 export function weeklyKm(day: string, { days }: Pick<RoadHistory, 'days'>): number {

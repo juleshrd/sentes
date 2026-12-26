@@ -12,6 +12,8 @@ import { isDone, isPaused, isPlanned, type Pause, type PlanEntry } from './entry
 export const SKILLS: SkillKey[] = ['endurance', 'fuel', 'climb', 'pace', 'strength'];
 /** The smallest rise worth a level: minutes, g/h, climbs, minutes of effort, rounds. */
 const RISE: Record<SkillKey, number> = { endurance: 5, fuel: 5, climb: 1, pace: 2, strength: 1 };
+/** For someone who starts running, going from 3 to 5 minutes without walking is a level. */
+const riseFrom = (key: SkillKey, before: number) => (key === 'endurance' ? Math.min(RISE.endurance, Math.max(1, before / 2)) : RISE[key]);
 /** A session cut by less than this still did what was planned. */
 const CLOSE = 0.9;
 /** Rates are planned in steps of 10 g/h: being closer to this step than to the one below is enough. */
@@ -39,7 +41,12 @@ export function goalsOf(session: Pick<Session, 'type' | 'planned_min' | 'actual_
 	/** The share of the session that was run. Without a watch, the runner's word is enough. */
 	const share = planned && actual !== null ? (actual >= planned * CLOSE ? 1 : actual / planned) : 1;
 
-	if ((type === 'Sortie longue' || type === 'EF') && planned) {
+	// Broken up by walking, what grows is the time run in one go. It then leads to whole runs, in the same column.
+	const runWalk = blocks.filter((b) => b.kind === 'run_walk');
+	const inOneGo = Math.max(0, ...runWalk.map((b) => b.minutes ?? 0));
+	if (inOneGo) {
+		goals.push({ skill: 'endurance', group: '', level: inOneGo, reached: Math.max(...runWalk.map((b) => (b.done_reps === 0 ? 0 : Math.min(b.minutes ?? 0, b.done_minutes ?? Infinity)))) * share, label: duration(inOneGo * 60), unit: t('sans marcher') });
+	} else if (!runWalk.length && (type === 'Sortie longue' || type === 'EF') && planned) {
 		goals.push({ skill: 'endurance', group: '', level: planned, reached: planned * share, label: duration(planned * 60), unit: '' });
 	}
 	if (fuel?.planned_gh) {
@@ -83,7 +90,7 @@ export function computeSkills(entries: PlanEntry[], pauses: Pause[], date: strin
 		const steps: Goal[] = [];
 		for (const goal of sessions.flatMap((e) => e.goals).filter((g) => g.skill === key)) {
 			const before = highest.get(goal.group);
-			if (before !== undefined && goal.level < before + RISE[key]) continue;
+			if (before !== undefined && goal.level < before + riseFrom(key, before)) continue;
 			highest.set(goal.group, goal.level);
 			steps.push(goal);
 		}

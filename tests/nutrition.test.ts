@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetForTests, run as sql } from '#lib/server/db.js';
-import { bestRate, fuelsBetween, fuelTests, listProducts, nextLevel, productRecords, saveFuel, saveProduct } from '#lib/server/nutrition.js';
+import { bestRate, fuelsBetween, fuelTests, listProducts, needsFuel, nextLevel, productRecords, saveFuel, saveProduct } from '#lib/server/nutrition.js';
 import { addSession } from '#lib/server/plan.js';
 import { getSession, logFeedback } from '#lib/server/sessions.js';
 
@@ -15,6 +15,15 @@ describe('next level', () => {
 	it('names the second bad test in a row', () => expect(nextLevel([test(50, 50, 5), test(50, 50, 4)], 80).why).toContain('deux fois'));
 	it('ignores tests without a gut score', () => expect(nextLevel([test(50, 50, null)], 80).verdict).toBe('start'));
 	it('stops at the goal', () => expect(nextLevel([test(80, 82, 9)], 80)).toMatchObject({ gh: 80, verdict: 'goal' }));
+});
+
+it('only matters once an effort is long enough to eat during', () => {
+	addSession({ date: '2030-01-07', type: 'EF', title: 'Footing', planned_min: 34 });
+	addSession({ date: '2030-01-08', type: 'Renfo', title: 'Gainage', planned_min: 90 });
+	expect(needsFuel('2030-01-07')).toBe(false);
+	addSession({ date: '2030-03-07', type: 'Sortie longue', title: 'Longue', planned_min: 75 });
+	expect(needsFuel('2030-01-07')).toBe(true);
+	expect(needsFuel('2030-06-07')).toBe(false);
 });
 
 it('counts only well-tolerated tests in the best rate', () => {

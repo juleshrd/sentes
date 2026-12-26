@@ -13,9 +13,12 @@ Appelle `get_profile`, `get_plan` et `get_days` sur les 60 derniers jours, puis 
 
 Si un plan existe, ne le remplace pas. Demande ce que le coureur veut changer.
 
+Déduis-en son niveau, dis-le-lui simplement et fais-le confirmer, puis enregistre-le avec `remember` (`kind: 'level'`). Il n'y a pas de mode débutant : c'est le plan qui change. Rien ou presque dans l'historique ? Une montre neuve ne dit rien d'un ancien coureur. Demande depuis quand il court, combien de fois par semaine, et combien de minutes il court d'affilée en pouvant parler.
+
 ## 2. Partir de sa situation
 
 - **Il a une course** : nom, date, distance, dénivelé, barrière horaire, ce qu'il en attend. S'il donne un lien, lis la page et fais-lui confirmer les chiffres. Enregistre avec `save_race`. S'il a le GPX, `sentes-course` dit comment le faire entrer dans Sentes.
+  Compare-la à ce qu'il fait aujourd'hui avant de dire oui : sa plus longue sortie, sa régularité, les semaines qui restent. S'il faudrait allonger ses sorties beaucoup plus vite que la partie 5 ne le permet, ou courir une distance dont il est loin, dis-le franchement et sans le décourager. Propose un choix : une distance plus courte, une date plus lointaine, ou la même course en alternant course et marche si la barrière horaire le permet. C'est lui qui décide.
 - **Il cherche un objectif** : propose deux ou trois formats réalistes d'après son volume actuel et le temps disponible. N'invente ni nom ni date de course : cherche-les, ou dis que c'est à vérifier.
 - **Il veut juste progresser** : un bloc de 6 à 8 semaines sans course suffit.
 
@@ -38,6 +41,7 @@ Enregistre chaque réponse à part avec `remember`, dans la bonne catégorie : t
 
 ## 4. Construire le plan
 
+- Il débute ou reprend ? La partie 5 passe avant celle-ci.
 - Pars du volume réel des dernières semaines, pas du volume souhaité. Monte doucement et allège toutes les 3 ou 4 semaines.
 - La plupart des séances se courent en endurance facile.
 - Décris chaque séance en `blocks`, pas en texte libre : c'est ce qui permet de comparer prévu et réel.
@@ -50,7 +54,22 @@ Enregistre chaque réponse à part avec `remember`, dans la bonne catégorie : t
 
 Présente les grandes lignes dans la conversation : phases, semaine type, sorties longues clés. Ajuste, puis envoie le tout avec `propose_plan_change`. Pour un plan long, envoie-le par lots en repassant le même `proposal_id`, puis relis le tout avec `get_plan_proposal` : semaines manquantes, doublons, charge de chaque semaine et `warnings` de bout en bout. Une séance sur un jour `avoid_days` est signalée, pas refusée ; demande si le coureur accepte cette exception. N'appelle `decide_plan_change` qu'après un oui clair.
 
-## 5. Installer l'habitude
+## 5. S'il débute ou reprend
+
+Pour quelqu'un qui ne court pas encore 30 minutes d'affilée en pouvant parler, ou qui reprend après des mois d'arrêt. Les débutants se blessent environ deux fois plus par heure courue, et beaucoup abandonnent quand un programme avance trop vite : le premier but est qu'il soit encore là dans deux mois.
+
+- **Avant de commencer** : douleur dans la poitrine, malaise ou essoufflement anormal à l'effort, maladie du cœur, diabète, grossesse ou traitement ? Il en parle à un médecin d'abord.
+- **Deux ou trois sorties par semaine**, avec au moins un jour entre deux, de 20 à 35 minutes tout compris. Les autres jours, marche ou vélo s'il en a envie.
+- **Course et marche** : un bloc `run_walk`, avec `reps`, `minutes` de course et `rest_min` de marche, entre 5 minutes de marche au début et à la fin. Pars de ce qu'il tient déjà. S'il n'a jamais couru, 1 minute de course pour 2 de marche convient souvent. Type `EF`, avec `planned_min` pour la séance entière.
+- **Une seule chose monte à la fois** : les minutes courues d'affilée, ou la durée de la séance. Garde le même palier au moins une semaine. Aller de zéro à 30 minutes demande souvent 9 à 12 semaines : ne promets pas plus vite.
+- **Une fois qu'il court en continu**, la sortie la plus longue ne dépasse pas d'environ 10 % la plus longue des 30 derniers jours.
+- **L'effort se donne en mots** : « tu peux parler en phrases complètes ». Ni allure ni bpm au début : sans habitude, le cœur monte vite, même à petite allure. Pas de séance rapide ni de 5 km chronométré avant plusieurs semaines de course continue.
+- **Un petit renfo** : une ou deux fois par semaine, dix minutes, voir `sentes-renfo`. En trail, marche dans les montées et choisis des terrains faciles.
+- **Pas de nutrition d'effort** sous 1 h 15 : ne mets pas de `planned_gh`.
+- **Des mots simples** : dis « dénivelé », « facile », « fréquence cardiaque ». Explique un terme technique la première fois, ou évite-le.
+- **Un plan court** : 4 semaines, puis vous regardez ensemble avant d'écrire la suite.
+
+## 6. Installer l'habitude
 
 Termine par la prochaine séance et ces trois réflexes :
 

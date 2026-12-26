@@ -7,7 +7,7 @@ import { averageHr, easeOf, easyCap, isEasyType, zoneTimes, type Ease } from './
 import { listIssues } from './issues.js';
 import { daysBetweenDates, recoveryOn } from './recovery.js';
 import { listRaces } from './races.js';
-import { activitiesBetween, getWeek, isRated, isRun, isStrength, matchActivities, sessionsBetween } from './sessions.js';
+import { activitiesBetween, getWeek, isRated, isRun, isRunWalk, isStrength, matchActivities, sessionsBetween } from './sessions.js';
 
 /** Steps mean nothing on a day the watch stayed in a drawer. */
 export const wasWorn = (day: Pick<Day, 'rhr' | 'stress' | 'sleep_s'>) =>
@@ -19,7 +19,7 @@ export const knownSteps = (day: Day) => day.steps_manual ?? (wasWorn(day) && !da
 export interface SessionView extends Session {
 	activities: Activity[];
 	zones: number[] | null;
-	/** Easy sessions only. */
+	/** Easy sessions only, and not those broken up by walking: their average says nothing of the running. */
 	easy: Ease | null;
 	planned_gh: number | null;
 }
@@ -45,7 +45,7 @@ export function viewSessions(from: string, to: string) {
 			...s,
 			activities: matched,
 			zones: zoneTimes(matched),
-			easy: isEasyType(s.type) ? easeOf(averageHr(runs), cap) : null,
+			easy: isEasyType(s.type) && !isRunWalk(s) ? easeOf(averageHr(runs), cap) : null,
 			planned_gh: planned.get(s.id) ?? null
 		};
 	});

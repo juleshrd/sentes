@@ -61,6 +61,7 @@ Dictated examples:
 Short, concrete, in their tone, always in this order: what went well, what the session brought, one single thing to improve. Compare planned and actual. Look in particular at:
 
 - **Was the easy running really easy?** `easy` compares the average heart rate of the run (`hr`) with the runner's easy cap (`cap`), the same one as in the app. Above an agreed cap (`agreed`), tell them to slow down, with the figures. Without `agreed` it is only zone 2 of their watch: do not tell them to slow down, settle the cap with them first (part 5).
+- **Running and walking** (`run_walk`): no pace and no heart-rate cap, the averages mix the two. Look at whether they ran each part to the end and could talk. Put what they say they really did in `blocks` (`done_reps`, `done_minutes`). Walking more than planned is not a failure. The progress to show: the minutes run in one go, and the outings kept.
 - **Did the repetitions hold the pace?** `reps` in `get_activity` sets each one against the target. Look at the gap between the first and the last, then at the heart rate. Without `reps`, the watch gave no laps: do not work them out. To get them, they load the workout on the watch or press the lap button at each repetition.
 - **A flat run** (`ground: flat`) reads through the pace of each kilometre and the heart rate, a hilly one through effort and climbs.
 - A past injury in the profile: if the session worked that area, ask how it reacted.

@@ -49,6 +49,26 @@ describe('watch data', () => {
 		expect(getSession(strength)).toMatchObject({ actual_min: 24, km: null });
 	});
 
+	it('takes a walk for a session that alternates running and walking, not for a run', () => {
+		const blocks = [{ kind: 'run_walk' as const, label: 'Course et marche', reps: 8, minutes: 1, rest_min: 2 }];
+		const runWalk = run('2030-01-07', { planned_min: 34, blocks });
+		const easy = run('2030-01-08', { planned_min: 34 });
+		const later = run('2030-01-09', { planned_min: 34, blocks });
+		const both = run('2030-01-10', { planned_min: 34, blocks });
+		const walk = { sport: 'walking', distance_m: 3300, duration_s: 34 * 60, hr: 120 };
+		activity({ id: 'a', date: '2030-01-07', ...walk });
+		activity({ id: 'b', date: '2030-01-08', ...walk });
+		activity({ id: 'dog', date: '2030-01-09', ...walk, duration_s: 12 * 60 });
+		activity({ id: 'c', date: '2030-01-10', ...walk });
+		activity({ id: 'd', date: '2030-01-10', distance_m: 3500, duration_s: 33 * 60 });
+		for (const day of ['07', '08', '09', '10']) fillFromActivities(`2030-01-${day}`);
+		expect(getSession(runWalk)).toMatchObject({ done: 1, actual_min: 34, km: 3.3 });
+		expect(getSession(easy)!.done).toBe(0);
+		expect(getSession(later)!.done).toBe(0);
+		expect(getSession(both)).toMatchObject({ done: 1, actual_min: 33, km: 3.5 });
+		expect(weekSummary('2030-01-07')).toMatchObject({ done: 2, km: 6.8 });
+	});
+
 	it('leaves an unplanned strength session out of the planned run', () => {
 		const easy = run('2030-01-07');
 		activity({ id: 'run', date: '2030-01-07' });

@@ -12,7 +12,7 @@ export const dateSchema = z.string().refine(isDate, 'Expected YYYY-MM-DD').descr
 const text = (max: number) => z.string().trim().min(1).max(max);
 
 export const blockSchema = z.object({
-	kind: z.enum(BLOCK_KINDS).describe('climbs = stairs or hill repeats, strides = short accelerations, strength = a circuit'),
+	kind: z.enum(BLOCK_KINDS).describe('run_walk = running broken up by walking, for a beginner or a return: reps times minutes of running, rest_min of walking; climbs = stairs or hill repeats, strides = short accelerations, strength = a circuit'),
 	label: text(200),
 	circuit: text(80).optional().describe('For strength: name of a saved circuit. reps is then the number of rounds.'),
 	reps: z.number().int().min(1).max(200).optional().describe('Repetitions, climbs, or rounds of a circuit'),

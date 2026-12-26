@@ -30,19 +30,22 @@ export const getActivity = (id: string) =>
 
 export { isRun };
 export const isStrength = (sport: string) => /strength|cardio|yoga|pilates|core/.test(sport);
+const isWalk = (sport: string) => /walking/.test(sport);
 const isStairs = (sport: string) => /stair/.test(sport);
 /** A long trail is sometimes recorded as a hike. */
 const canBeHike = (type: Session['type']) => type === 'Sortie longue' || type === 'Course';
-/** Whether a recording of this sport adds its kilometres to a session of this type. */
-export const countsAsRun = (type: Session['type'], sport: string) =>
-	isRun(sport) || (type === 'Escaliers' && isStairs(sport)) || (canBeHike(type) && /hiking/.test(sport));
+export const isRunWalk = ({ blocks }: Pick<Session, 'blocks'>) => blocks.some((b) => b.kind === 'run_walk');
+/** Whether a recording of this sport adds its kilometres to this session. */
+export const countsAsRun = ({ type, blocks }: Pick<Session, 'type' | 'blocks'>, sport: string) =>
+	isRun(sport) || (isRunWalk({ blocks }) && isWalk(sport)) || (type === 'Escaliers' && isStairs(sport)) || (canBeHike(type) && /hiking/.test(sport));
 export const isTraining = (sport: string) => isRun(sport) || isStrength(sport) || /cycling|biking|hiking|swimming|rowing|elliptical|stair/.test(sport);
 
 /**
  * The activities of a day that belong to one of its sessions. Strength never goes into a run, nor a run into strength.
- * Without a run that day, a hike can stand for a long run or a race, and any gentle sport for a recovery session.
+ * Without a run that day, a hike can stand for a long run or a race, any gentle sport for a recovery session, and
+ * a walk of about the right length for a session that alternates running and walking.
  */
-export function matchActivities<A extends Pick<Activity, 'sport'>>(session: Pick<Session, 'id' | 'type'>, siblings: Pick<Session, 'id' | 'type'>[], activities: A[]): A[] {
+export function matchActivities<A extends Pick<Activity, 'sport' | 'duration_s'>>(session: Pick<Session, 'id' | 'type' | 'planned_min' | 'blocks'>, siblings: Pick<Session, 'id' | 'type'>[], activities: A[]): A[] {
 	const training = activities.filter((a) => isTraining(a.sport));
 	const active = siblings.filter((s) => s.type !== 'Repos');
 	if (session.type === 'Repos') return [];
@@ -52,7 +55,12 @@ export function matchActivities<A extends Pick<Activity, 'sport'>>(session: Pick
 	const withStairs = sameKind.some((s) => s.type === 'Escaliers');
 	let kind = training.filter((a) => (wantsStrength ? isStrength(a.sport) : isRun(a.sport) || (withStairs && isStairs(a.sport))));
 	if (!kind.length && !wantsStrength && sameKind.length === 1) {
-		kind = training.filter((a) => (session.type === 'Récup' ? !isStrength(a.sport) : countsAsRun(session.type, a.sport)));
+		kind = training.filter((a) => (session.type === 'Récup' ? !isStrength(a.sport) : countsAsRun(session, a.sport)));
+		if (!kind.length && isRunWalk(session)) {
+			// Shorter, it is a stroll of the same day.
+			const enough = (session.planned_min ?? 20) * 60 * 0.6;
+			kind = activities.filter((a) => isWalk(a.sport) && a.duration_s >= enough).sort((a, b) => b.duration_s - a.duration_s).slice(0, 1);
+		}
 	}
 	if (sameKind.length === 1) return kind;
 	const index = sameKind.findIndex((s) => s.id === session.id);
@@ -79,7 +87,7 @@ export function fillFromActivities(date: string) {
 			}
 			continue;
 		}
-		const runs = matched.filter((a) => a.distance_m && countsAsRun(session.type, a.sport));
+		const runs = matched.filter((a) => a.distance_m && countsAsRun(session, a.sport));
 		const sum = (pick: (a: Activity) => number | null) => runs.reduce((total, a) => total + (pick(a) ?? 0), 0);
 		run(
 			'update session set done = 1, actual_min = ?, km = ?, gain_m = ? where id = ?',

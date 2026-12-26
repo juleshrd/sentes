@@ -12,7 +12,7 @@ import { pickFacts, pickTip, summitPassed } from '#lib/server/rewards/facts.js';
 import { computeSkills, goalsOf } from '#lib/server/rewards/skills.js';
 import { computeStreak } from '#lib/server/rewards/streak.js';
 import { countWeek } from '#lib/server/rewards/week.js';
-import { levelsInView, upcoming } from '#lib/rewards.js';
+import { levelsInView, levelText, upcoming } from '#lib/rewards.js';
 import { fillFromActivities, getSession, logFeedback } from '#lib/server/sessions.js';
 import type { Block, SessionType } from '#lib/types.js';
 import { activity } from './helpers.js';
@@ -113,6 +113,21 @@ describe('levels', () => {
 		expect(reached({ gh: 30 })).toBe(0);
 		expect(reached({ gut: 5 })).toBe(0);
 		expect(reached({ symptoms: ['nausée'] })).toBe(0);
+	});
+	it('for a beginner, follow the minutes run without walking, up to a whole run', () => {
+		const runWalk = (day: number, minutes: number, done = false, over: Partial<Block> = {}) => entry(on(day), 'EF', {
+			done, minutes: done ? 34 : null, goals: goalsOf(session('EF', 34, done ? 34 : null, [{ kind: 'run_walk', label: '', reps: 5, minutes, rest_min: 2, ...over }]), null)
+		});
+		const whole = entry(on(12), 'EF', { done: false, minutes: null, goals: goalsOf(session('EF', 30), null) });
+		const plan = [runWalk(0, 1, true), runWalk(2, 2, true), runWalk(4, 3, true), runWalk(6, 5), runWalk(8, 8), runWalk(9, 3), runWalk(10, 10), whole];
+		const skills = computeSkills(plan, [], on(5));
+		expect(skills).toHaveLength(1);
+		expect(skills[0].levels.map((l) => [levelText(l), l.passed])).toEqual([
+			['1\u00a0min\u00a0sans marcher', true], ['2\u00a0min\u00a0sans marcher', true], ['3\u00a0min\u00a0sans marcher', true],
+			['5\u00a0min\u00a0sans marcher', false], ['8\u00a0min\u00a0sans marcher', false], ['30\u00a0min', false]
+		]);
+		expect(runWalk(0, 5, true, { done_minutes: 3 }).goals[0]).toMatchObject({ level: 5, reached: 3 });
+		expect(runWalk(0, 5, true, { done_reps: 0 }).goals[0].reached).toBe(0);
 	});
 	it('read climbs, intervals and strength rounds from the blocks', () => {
 		const stairs = goalsOf(session('Escaliers', 55, null, [{ kind: 'climbs', label: '', reps: 4 }, { kind: 'climbs', label: '', reps: 6 }]), null);

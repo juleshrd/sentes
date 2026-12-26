@@ -1,5 +1,5 @@
 import { addDays, daysBetween, today } from '#lib/dates.js';
-import { bestRate, fuelGoal, fuelTests, nextLevel } from '#lib/server/nutrition.js';
+import { bestRate, fuelGoal, fuelTests, needsFuel, nextLevel } from '#lib/server/nutrition.js';
 import { progressOn, readEntries, weekToShare } from '#lib/server/rewards/index.js';
 import { judge } from '#lib/server/race-estimate.js';
 import { courseOf, estimateFor, hasSheet } from '#lib/server/race-sheet.js';
@@ -18,5 +18,5 @@ export const load = () => {
 	const estimate = main && estimateFor(main, date);
 	const course = main && courseOf(main);
 	return { ...progressOn(date, source), shareable, main,
-		road: course?.road ?? false, stops_min: course?.stops_min ?? 0, verdict: main?.target_min && estimate ? judge(main.target_min, estimate) : null, estimate: estimate && { low: estimate.low, high: estimate.high, gain_known: estimate.gain_known }, best, next: nextLevel(tests, goal), others: coming.filter((r) => r !== main), past: races.filter((r) => r.in_days < 0).reverse() };
+		road: course?.road ?? false, stops_min: course?.stops_min ?? 0, verdict: main?.target_min && estimate ? judge(main.target_min, estimate) : null, estimate: estimate && { low: estimate.low, high: estimate.high, gain_known: estimate.gain_known }, best, next: tests.length || needsFuel(date) ? nextLevel(tests, goal) : null, others: coming.filter((r) => r !== main), past: races.filter((r) => r.in_days < 0).reverse() };
 };

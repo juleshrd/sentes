@@ -56,7 +56,7 @@
 				</div>
 				{#if from}<p class="small muted">{t('D’après « {name} », {km} km en {time} le {date}, et ton volume des dix dernières semaines. Tes footings ne disent pas ta vitesse.', { name: from.name, km: num(from.km, from.km % 1 >= 0.05 ? 1 : 0), time: exactTime(from.min), date: dayMonth(from.date) })}</p>{/if}
 			{:else}
-				<p class="muted">{t('Cours un 5 km aussi vite que tu peux, ou une course sur route : tes temps du 5 km au marathon apparaîtront ici. Une ancienne course compte aussi, donne-la à ton assistant.')}</p>
+				<p class="muted">{!data.five ? t('Rien ne presse : tes temps apparaîtront ici après ta première course sur route de 5 km ou plus. Une ancienne course compte aussi, donne-la à ton assistant.') : t('Cours un 5 km aussi vite que tu peux, ou une course sur route : tes temps du 5 km au marathon apparaîtront ici. Une ancienne course compte aussi, donne-la à ton assistant.')}</p>
 				{#if classics.some((c) => c.record)}
 					<div class="rows lines">{#each classics.filter((c) => c.record) as c (c.km)}<div class="row"><span><span class="strong">{c.name ? NAMES[c.name] : `${c.km} km`}</span><span class="small muted">{dayMonth(c.record!.date)}</span></span><span class="strong">{exactTime(c.record!.min)}</span></div>{/each}</div>
 				{/if}

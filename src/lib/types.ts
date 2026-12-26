@@ -106,7 +106,7 @@ export interface Track {
 export type LinePoint = [number, number, number];
 
 export const BLOCK_KINDS = [
-	'warmup', 'easy', 'interval', 'climbs', 'strides', 'strength', 'cooldown', 'other'
+	'warmup', 'easy', 'run_walk', 'interval', 'climbs', 'strides', 'strength', 'cooldown', 'other'
 ] as const;
 /** One part of a session. What was planned, then what was really done. */
 export interface Block {
@@ -121,6 +121,7 @@ export interface Block {
 	metres?: number;
 	/** `4:30` per kilometre. */
 	pace?: string;
+	/** Between two repetitions. Walked, in a run_walk block. */
 	rest_min?: number;
 	intensity?: string;
 	note?: string;

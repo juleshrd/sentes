@@ -6,7 +6,7 @@ import { getActivity } from '#lib/server/sessions.js';
 import { MIGRATIONS, open, resetForTests, run } from '#lib/server/db.js';
 import { bestTimes, saveRecording } from '#lib/server/recording.js';
 import { matchReps } from '#lib/server/reps.js';
-import { classicTimes, convert, roadHistory, setSurface, weeklyKm } from '#lib/server/road.js';
+import { classicTimes, convert, ranFiveKm, roadHistory, setSurface, weeklyKm } from '#lib/server/road.js';
 import { viewSheet, saveSheet, sheetSchema } from '#lib/server/race-sheet.js';
 import { raceTimes } from '#lib/server/race-times.js';
 import { saveRace } from '#lib/server/races.js';
@@ -144,6 +144,18 @@ describe('a road race', () => {
 		setSurface('road');
 		expect(viewSheet(id)).toMatchObject({ road: false, passages: [] });
 	});
+});
+
+it('says a block that alternates running and walking in full', () => {
+	expect(blockFigures({ kind: 'run_walk', label: '', reps: 5, minutes: 3, rest_min: 2 })).toBe('5 × 3 min, marche 2 min');
+});
+
+it('knows whether 5 km were covered lately', () => {
+	activity({ id: 'short', date: ago(3), distance_m: 3900 });
+	activity({ id: 'old', date: ago(300), distance_m: 8000 });
+	expect(ranFiveKm()).toBe(false);
+	activity({ id: 'long', date: ago(2), distance_m: 5020 });
+	expect(ranFiveKm()).toBe(true);
 });
 
 it('keeps the times of races when the database moves to seconds', () => {

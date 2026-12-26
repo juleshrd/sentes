@@ -109,6 +109,14 @@ describe('easy pace', () => {
 		saveEasyCap(null);
 		expect(easyRuns()).toMatchObject({ ceiling: 145, agreed: false });
 	});
+	it('leaves out runs broken up by walking: their averages mix the two', () => {
+		for (const back of [2, 6, 9]) {
+			outing(addDays(TODAY, -back), { hr: 150, speed: 1.9, gap_speed: 1.9 });
+			addSession({ date: addDays(TODAY, -back), type: 'EF', title: 'Course et marche', blocks: [{ kind: 'run_walk', label: '', reps: 5, minutes: 3, rest_min: 2 }] });
+		}
+		expect(easyRuns()).toMatchObject({ line: [], runs: [], total: 0 });
+		expect(viewSessions(addDays(TODAY, -2), TODAY).sessions[0]).toMatchObject({ easy: null, activities: [{ hr: 150 }] });
+	});
 	it('leaves out the treadmill, hills, short runs and hard efforts', () => {
 		outing(addDays(TODAY, -2), { sport: 'treadmill_running' });
 		outing(addDays(TODAY, -3), { gain_m: 400 });
