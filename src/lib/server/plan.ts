@@ -79,6 +79,9 @@ export const saveWeek = (week: z.infer<typeof weekSchema>) =>
 function updateSession(session: Session, { planned_gh, fuel_plan, blocks, ...set }: Partial<SessionInput>, reason: string) {
 	const row: Record<string, string | number> = { ...set, reason };
 	if (blocks) row.blocks = JSON.stringify(blocks satisfies Block[]);
+	if (set.date !== undefined && set.date !== session.date) {
+		row.position = get<{ n: number }>('select coalesce(max(position) + 1, 0) n from session where date = ?', set.date)!.n;
+	}
 	if (!session.original) {
 		const { date, type, title, planned_min } = session;
 		row.original = JSON.stringify({ date, type, title, planned_min });
