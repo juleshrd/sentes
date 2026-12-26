@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { refreshAll } from '$app/navigation';
 	import { t } from '#lib/i18n/index.js';
+	import { shouldRefreshOnReturn } from '#lib/visibility.js';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 
 	let { children } = $props();
@@ -13,7 +15,18 @@
 	];
 	const SETTINGS = { href: '/reglages', label: t('Réglages'), icon: 'settings' as IconName, also: undefined };
 	const path = $derived(page.url.pathname);
+
+	let hiddenAt = 0;
+	async function onVisibilityChange() {
+		if (document.hidden) return void (hiddenAt = Date.now());
+		// An open dialog, like the end of a session, keeps the screen as it is.
+		if (!shouldRefreshOnReturn(hiddenAt, Date.now(), path === '/') || document.querySelector('dialog[open]')) return;
+		// Without an answer, a refresh would replace the screen by an error, and lose what is being typed.
+		if ((await fetch('/sante').catch(() => null))?.ok) await refreshAll();
+	}
 </script>
+
+<svelte:document onvisibilitychange={onVisibilityChange} />
 
 {#snippet link(item: (typeof TABS)[number])}
 	<a href={item.href} aria-current={path === item.href ? 'page' : item.also?.test(path) ? 'true' : undefined}>
