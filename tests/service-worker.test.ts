@@ -3,42 +3,27 @@ import { isProtectedPage, pagesToDrop, staleMapPaths } from '#lib/service-worker
 
 const SHELL = ['/', '/plan', '/forme', '/course'];
 const SHEET = /^\/course\/\d+$/;
+const at = (path: string) => `https://sentes.example${path}`;
 
 describe('protected pages', () => {
-	it('keeps the four tabs and the race sheets', () => {
-		for (const path of ['/', '/plan', '/forme', '/course', '/course/12', '/course/3']) {
-			expect(isProtectedPage(path, SHELL, SHEET)).toBe(true);
-		}
-	});
-	it('does not protect other pages', () => {
-		for (const path of ['/seances', '/course/temps', '/course/12x', '/activite/5', '/carte']) {
-			expect(isProtectedPage(path, SHELL, SHEET)).toBe(false);
-		}
-	});
+	it.each(['/', '/plan', '/forme', '/course', '/course/12', '/__data.json', '/plan/__data.json', '/course/12/__data.json', '/plan/__data.json?x-sveltekit-invalidated=01'])(
+		'keeps %s', (path) => expect(isProtectedPage(at(path), SHELL, SHEET)).toBe(true));
+	it.each(['/seances', '/course/temps', '/course/12x', '/activite/5', '/carte', '/plan?semaine=2030-01-07', '/plan/__data.json?semaine=2030-01-07', '/activite/5/__data.json'])(
+		'does not protect %s', (path) => expect(isProtectedPage(at(path), SHELL, SHEET)).toBe(false));
 });
 
 describe('trimming saved pages', () => {
+	const others = (n: number) => Array.from({ length: n }, (_, i) => at(`/activite/${i}`));
 	it('drops nothing while the cache is under the limit', () => {
-		const paths = ['/', '/plan', '/seances', '/activite/1', '/course/4'];
-		expect(pagesToDrop(paths, SHELL, SHEET, 50)).toEqual([]);
+		expect(pagesToDrop(['/', '/plan', '/seances', '/activite/1', '/course/4'].map(at), SHELL, SHEET, 50)).toEqual([]);
 	});
-	it('never drops a tab or a race sheet, even beyond the limit', () => {
-		const others = Array.from({ length: 60 }, (_, i) => `/activite/${i}`);
-		const paths = [...SHELL, '/course/7', ...others];
-		const dropped = pagesToDrop(paths, SHELL, SHEET, 50);
-		expect(dropped).not.toContain('/');
-		expect(dropped).not.toContain('/plan');
-		expect(dropped).not.toContain('/course');
-		expect(dropped).not.toContain('/course/7');
+	it('drops the oldest others first, and never a tab or a race sheet', () => {
+		const saved = [...[...SHELL, '/plan/__data.json', '/course/7'].map(at), ...others(52)];
+		expect(pagesToDrop(saved, SHELL, SHEET, 50)).toEqual([at('/activite/0'), at('/activite/1')]);
 	});
-	it('drops the oldest others first, and keeps the last ones', () => {
-		const paths = Array.from({ length: 55 }, (_, i) => `/page/${i}`);
-		expect(pagesToDrop(paths, SHELL, SHEET, 50)).toEqual(['/page/0', '/page/1', '/page/2', '/page/3', '/page/4']);
-	});
-	it('counts only the unprotected pages against the limit', () => {
-		const others = Array.from({ length: 52 }, (_, i) => `/activite/${i}`);
-		const paths = [...SHELL, '/course/1', '/course/2', ...others];
-		expect(pagesToDrop(paths, SHELL, SHEET, 50)).toEqual(['/activite/0', '/activite/1']);
+	it('tells apart two addresses of one screen', () => {
+		const saved = [at('/carte?sortie=1'), ...others(49), at('/carte?sortie=2')];
+		expect(pagesToDrop(saved, SHELL, SHEET, 50)).toEqual([at('/carte?sortie=1')]);
 	});
 });
 

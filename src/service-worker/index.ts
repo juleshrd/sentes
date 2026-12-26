@@ -1,7 +1,7 @@
 /** Keeps the app's files, and the last version of each page seen, for when there is no network. */
 import { version } from '$app/env';
 import { immutable, assets } from '$app/manifest';
-import { pagesToDrop, staleMapPaths } from '#lib/service-worker.js';
+import { isProtectedPage, pagesToDrop, staleMapPaths } from '#lib/service-worker.js';
 
 const sw = globalThis.self as unknown as ServiceWorkerGlobalScope;
 const FILES = `files-${version}`;
@@ -100,9 +100,16 @@ async function map(request: Request): Promise<Response> {
 	return response;
 }
 
-/** Map library files no longer in this version's manifest are dropped. */
+/** Map library files no longer in this version's manifest are dropped. Earlier versions of the app kept them among the pages. */
 async function cleanMap() {
-	const saved = await caches.open(MAP);
+	const saved = await caches.open(MAP), pages = await caches.open(PAGES);
+	for (const request of await pages.keys()) {
+		const { pathname } = new URL(request.url);
+		if (!/maplibre/.test(pathname)) continue;
+		const copy = mapFiles.has(pathname) && (await pages.match(request));
+		if (copy) await saved.put(request, copy);
+		await pages.delete(request);
+	}
 	const keys = await saved.keys();
 	const stale = new Set(staleMapPaths(keys.map((request) => new URL(request.url).pathname), mapFiles));
 	for (const request of keys) if (stale.has(new URL(request.url).pathname)) await saved.delete(request);
@@ -112,8 +119,8 @@ async function cleanMap() {
 async function trimPages() {
 	const saved = await caches.open(PAGES);
 	const keys = await saved.keys();
-	const dropped = new Set(pagesToDrop(keys.map((request) => new URL(request.url).pathname), SHELL, SHEET, MAX_PAGES));
-	for (const request of keys) if (dropped.has(new URL(request.url).pathname)) await saved.delete(request);
+	const dropped = new Set(pagesToDrop(keys.map((request) => request.url), SHELL, SHEET, MAX_PAGES));
+	for (const request of keys) if (dropped.has(request.url)) await saved.delete(request);
 }
 
 /** A saved page that led straight back here did not work out: the next one comes from the network. */
@@ -177,7 +184,13 @@ async function keep(request: Request | string, response: Response) {
 	const copy = response.clone();
 	// Right after an update, the copy that opens at once stays until the new worker has everything it needs.
 	if (new URL(response.url).pathname === '/' && !isOurs(await response.clone().text())) return;
-	await (await caches.open(PAGES)).put(request, copy);
+	const pages = await caches.open(PAGES);
+	if (isProtectedPage(response.url, SHELL, SHEET)) return pages.put(request, copy);
+	// Deleted first, so that a page seen again counts among the last ones in every browser.
+	await pages.delete(request);
+	await pages.put(request, copy);
+	// The page being opened does not wait for this.
+	void trimPages().catch(() => {});
 }
 
 /** The copy, when the network takes too long. */
@@ -191,8 +204,6 @@ async function page(request: Request, preloaded?: Promise<Response | undefined>)
 	try {
 		const response = (await preloaded) ?? (await fetch(request));
 		await keep(request, response);
-		// Bound the cache between activations too, not only when a new version takes over.
-		await trimPages().catch(() => {});
 		return response;
 	} catch (error) {
 		const saved = await caches.match(request, { cacheName: PAGES });
