@@ -13,7 +13,7 @@ import { levelText, upcoming } from '#lib/rewards.js';
 import { runnerDay } from '#lib/server/runner-day.js';
 import { shapesOf } from '#lib/server/routes.js';
 import { t, tn } from '#lib/i18n/index.js';
-import { ISSUE_LABELS } from '#lib/labels.js';
+import { ISSUE_LABELS } from '#lib/labels-base.js';
 import { hasPlan, isRun, sessionsBetween } from '#lib/server/sessions.js';
 import { freshReview } from '#lib/server/week-review.js';
 import { versionNews } from '#lib/server/version.js';

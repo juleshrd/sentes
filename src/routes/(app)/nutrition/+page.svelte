@@ -2,7 +2,8 @@
 	import { t, tn } from '#lib/i18n/index.js';
 	import { capitalize, longDate, shortDate } from '#lib/dates.js';
 	import { exact as n, num } from '#lib/format.js';
-	import { PRODUCT_LABELS, symptomLabel } from '#lib/labels.js';
+	import { PRODUCT_LABELS } from '#lib/labels-base.js';
+	import { symptomLabel } from '#lib/labels.js';
 	import Ask from '#lib/components/Ask.svelte';
 	import Bars from '#lib/components/Bars.svelte';
 	import Header from '#lib/components/Header.svelte';

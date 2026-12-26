@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { t } from '#lib/i18n/index.js';
-	import { typeLabel, typeTone } from '#lib/labels.js';
+	import { typeLabel, typeTone } from '#lib/labels-base.js';
 	import { capitalize, weekdayDay } from '#lib/dates.js';
 	import { duration, exact, num } from '#lib/format.js';
 	import type { SessionView } from '#lib/server/overview.js';

@@ -2,7 +2,7 @@
 	import { t, tn } from '#lib/i18n/index.js';
 	import { dayMonth, shortDate } from '#lib/dates.js';
 	import { duration, num } from '#lib/format.js';
-	import { countdown } from '#lib/labels.js';
+	import { countdown } from '#lib/labels-base.js';
 	import Ask from '#lib/components/Ask.svelte';
 	import CalendarTabs from '#lib/components/CalendarTabs.svelte';
 	import Header from '#lib/components/Header.svelte';

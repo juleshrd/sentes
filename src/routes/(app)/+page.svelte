@@ -5,7 +5,7 @@
 	import { updated } from '$app/state';
 	import { addDays, capitalize, longDate, shortDate, weekdayDay } from '#lib/dates.js';
 	import { duration, num, percent as withPercent } from '#lib/format.js';
-	import { blockFigures, typeLabel } from '#lib/labels.js';
+	import { blockFigures, typeLabel } from '#lib/labels-base.js';
 	import Ask from '#lib/components/Ask.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import LinkRow from '#lib/components/LinkRow.svelte';

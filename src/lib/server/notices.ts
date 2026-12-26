@@ -1,7 +1,7 @@
 /** Tells the runner that a new activity has arrived, unless they already know. */
 import { addDays, today } from '../dates.js';
 import { t } from '../i18n/index.js';
-import { sportLabel, typeLabel } from '../labels.js';
+import { sportLabel, typeLabel } from '../labels-base.js';
 import type { Activity, Session } from '../types.js';
 import { all, deleteSetting, get, getSetting, run, setSetting } from './db.js';
 import { connectedClients } from './oauth.js';

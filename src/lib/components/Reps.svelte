@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { t } from '#lib/i18n/index.js';
 	import { clock } from '#lib/format.js';
-	import { blockFigures } from '#lib/labels.js';
+	import { blockFigures } from '#lib/labels-base.js';
 	import type { Block, RepSet } from '#lib/types.js';
 	/** Each repetition against the pace that was asked for: the higher the bar, the faster. */
 	let { set, block }: { set: RepSet; block: Block } = $props();

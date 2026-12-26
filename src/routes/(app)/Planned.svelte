@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { t, tn } from '#lib/i18n/index.js';
 	import { duration } from '#lib/format.js';
-	import { blockFigures, typeLabel } from '#lib/labels.js';
+	import { blockFigures, typeLabel } from '#lib/labels-base.js';
 	import type { Session } from '#lib/types.js';
 	/** A session to come, in short. `quiet` when it is not the main action of the screen. */
 	interface Props { label: string; session: Pick<Session, 'id' | 'type' | 'title' | 'detail' | 'planned_min' | 'blocks'>; quiet?: boolean; /** The levels it can pass. */ stake?: string }

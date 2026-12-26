@@ -2,7 +2,7 @@
 import { tn } from '../i18n/index.js';
 import { findExercise } from '../exercises.js';
 import { FILTERS, MAIN_FILTERS, type Filter, type JournalEntry, type JournalMonth } from '../journal.js';
-import { sportLabel, typeLabel } from '../labels.js';
+import { sportLabel, typeLabel } from '../labels-base.js';
 import type { Activity, Session, SessionTag, SessionType } from '../types.js';
 import { circuitsOf } from './circuits.js';
 import { samePerson } from './companions.js';

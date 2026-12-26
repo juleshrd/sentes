@@ -4,7 +4,8 @@
 	import { page } from '$app/state';
 	import { capitalize, longDate, shortDate } from '#lib/dates.js';
 	import { duration, exact as n, num } from '#lib/format.js';
-	import { blockFigures, EFFORT_LABELS, symptomLabel, TAG_LABELS, typeLabel, typeTone } from '#lib/labels.js';
+	import { blockFigures, typeLabel, typeTone } from '#lib/labels-base.js';
+	import { EFFORT_LABELS, symptomLabel, TAG_LABELS } from '#lib/labels.js';
 	import Ask from '#lib/components/Ask.svelte';
 	import Header from '#lib/components/Header.svelte';
 	import Recording from '#lib/components/Recording.svelte';

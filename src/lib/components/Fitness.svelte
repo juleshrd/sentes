@@ -3,7 +3,8 @@
 	import { shortDate } from '#lib/dates.js';
 	import { bucketLabel, DAILY_VIEWS, ticksOf, TRAINING_VIEWS } from '#lib/history.js';
 	import { change, clock, duration, exact, num, percent } from '#lib/format.js';
-	import { BODY_PART_LABELS, ISSUE_LABELS, SIDE_LABELS, TAG_LABELS } from '#lib/labels.js';
+	import { ISSUE_LABELS } from '#lib/labels-base.js';
+	import { BODY_PART_LABELS, SIDE_LABELS, TAG_LABELS } from '#lib/labels.js';
 	import { MEASURES, type Measure } from '#lib/measures.js';
 	import type { fitness, openMeasure } from '#lib/server/fitness.js';
 	import Ask from './Ask.svelte';

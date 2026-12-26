@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { FACT_LABELS } from '#lib/labels.js';
+	import { FACT_LABELS } from '#lib/labels-base.js';
 	import Ask from '#lib/components/Ask.svelte';
 	import ConnectWatch from '#lib/components/ConnectWatch.svelte';
 	import Copy from '#lib/components/Copy.svelte';
