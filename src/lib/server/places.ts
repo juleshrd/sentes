@@ -43,18 +43,39 @@ const looking = new Set<string>();
 let retryAt = 0, version = 0;
 /** Changes when new names have arrived. */
 export const placesVersion = () => version;
+/** The square itself is bad, not the service: the batch goes on without it. */
+class BadTile extends Error {}
+/** Answers that say so. Any other one, such as "too many requests", is about us or the service. */
+const BAD_SQUARE = [400, 404, 410, 422];
+/** Bad squares are left alone for a day: otherwise every visit would ask for them again, and sixty of them would fill a batch for good. */
+const SKIP_MS = 86_400_000;
+const skipped = new Map<string, number>();
 async function fetchTiles(table: 'place_tile' | 'way_tile', column: 'places' | 'ways', lines: Lines, read: (tile: Uint8Array, x: number, y: number) => unknown[]) {
 	if (looking.has(table) || Date.now() < retryAt) return;
 	const known = new Set(all<{ tile: string }>(`select tile from ${table}`).map((r) => r.tile));
-	const missing = [...tilesOf(lines.flat())].filter((tile) => !known.has(tile)).slice(0, BATCH);
+	const missing = [...tilesOf(lines.flat())].filter((tile) => !known.has(tile) && !((skipped.get(`${table} ${tile}`) ?? 0) > Date.now())).slice(0, BATCH);
 	if (!missing.length) return;
 	looking.add(table);
 	try {
 		const { tiles: [address] } = z.object({ tiles: z.array(z.url({ protocol: /^https$/ })).min(1) }).parse(await (await ask(SOURCE)).json());
 		for (const tile of missing) {
 			const [x, y] = tile.split('/');
-			const response = await ask(address.replace('{z}', String(ZOOM)).replace('{x}', x).replace('{y}', y));
-			upsert(table, 'tile', { tile, [column]: JSON.stringify(read(new Uint8Array(await response.arrayBuffer()), Number(x), Number(y))) });
+			let names: unknown[];
+			try {
+				const response = await ask(address.replace('{z}', String(ZOOM)).replace('{x}', x).replace('{y}', y));
+				const data = new Uint8Array(await response.arrayBuffer());
+				try {
+					names = read(data, Number(x), Number(y));
+				} catch (error) {
+					throw new BadTile(`Unreadable square: ${error instanceof Error ? error.message : error}`);
+				}
+			} catch (error) {
+				if (!(error instanceof BadTile)) throw error;
+				skipped.set(`${table} ${tile}`, Date.now() + SKIP_MS);
+				console.warn('[places]', error.message);
+				continue;
+			}
+			upsert(table, 'tile', { tile, [column]: JSON.stringify(names) });
 		}
 	} catch (error) {
 		retryAt = Date.now() + RETRY_MS;
@@ -67,7 +88,10 @@ async function fetchTiles(table: 'place_tile' | 'way_tile', column: 'places' | '
 
 async function ask(url: string) {
 	const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-	if (!response.ok) throw new Error(`OpenFreeMap answered ${response.status}`);
+	if (!response.ok) {
+		const message = `OpenFreeMap answered ${response.status}`;
+		throw BAD_SQUARE.includes(response.status) ? new BadTile(message) : new Error(message);
+	}
 	return response;
 }
 
