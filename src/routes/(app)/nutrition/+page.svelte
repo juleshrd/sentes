@@ -56,7 +56,7 @@
 					{#each data.products as p (p.id)}
 						<details>
 							<summary class="row">
-								<span><span class="strong">{p.name}</span><span class="small muted">{[t(PRODUCT_LABELS[p.kind]), p.brand, p.carbs_g !== null ? t('{n} g de glucides', { n: n(p.carbs_g) }) : t('glucides à compléter')].filter(Boolean).join(', ')}</span></span>
+								<span><span class="strong">{p.name}</span><span class="small muted">{[t(PRODUCT_LABELS[p.kind]), p.brand, p.carbs_g !== null ? t('{n} g de glucides', { n: n(p.carbs_g) }) : p.kind === 'electrolytes' ? '' : t('glucides à compléter')].filter(Boolean).join(', ')}</span></span>
 								<span class="right">
 									{#if p.gut !== null}<span class="pill food">{t('ventre {n}', { n: n(p.gut) })}</span>{:else}<span class="pill">{p.tests ? t('testé') : t('à tester')}</span>{/if}
 									{#if p.stock !== null}<span class="small muted">{p.stock ? t('reste {n}', { n: num(p.stock, p.stock % 1 ? 1 : 0) }) : t('épuisé')}</span>{/if}

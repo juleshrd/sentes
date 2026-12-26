@@ -166,7 +166,7 @@
 	.adapted { display: flex; flex-direction: column; gap: 3px; background: var(--soft); border-radius: 14px; padding: 12px 14px; }
 	.felt { display: flex; align-items: center; gap: 16px; }
 	.tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
-	.tags .pill { text-decoration: none; }
+	.tags .pill { padding-block: 8px; text-decoration: none; }
 	.company { font-weight: 550; }
 	.company a { padding-block: 12px; text-underline-offset: 3px; }
 	.score { flex: none; font-size: 44px; line-height: 1; font-weight: 700; letter-spacing: -0.04em; }

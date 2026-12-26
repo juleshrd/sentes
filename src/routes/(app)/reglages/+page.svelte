@@ -96,7 +96,7 @@
 					{/each}
 				</div>
 			{/if}
-			<Ask label={t('Ranger ce qui a déjà été dit')} text={t('Dans Sentes, relis mes séances déjà terminées avec get_plan, par périodes de 70 jours au maximum. Repère ce qui est clairement dit sur effort, tags, companions restés dans context, symptoms et body_part des anciennes douleurs. Montre-moi un court résumé et n’enregistre qu’après mon oui, sans remplacer feeling, context, coach, rating ni les chiffres de la montre.')} />
+			<Ask label={t('Ranger ce qui a déjà été dit')} text={t('Suis la méthode sentes-seance de Sentes pour relire mes séances passées et ranger ce que j’ai déjà raconté : effort, sensations, avec qui, ventre, douleurs. Montre-moi un court résumé et attends mon oui avant d’enregistrer.')} />
 			<p class="muted">{t('Blessures passées, matériel, jours libres, goûts : dis-les à ton assistant, il en tient compte dans le plan et le renfo.')}</p>
 		</Fold>
 		<Fold id="sauvegarde" title={t('Plan et sauvegarde')} open={form?.section === 'import'}>

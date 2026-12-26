@@ -35,7 +35,7 @@
 			<p>{p.summary}</p>
 			{#if p.adapted_to}<p class="adapted"><strong>{t('Adapté à toi.')}</strong> {p.adapted_to}</p>{/if}
 			{#each p.avoided as { fact, sessions, more }, i (i)}
-				<p class="adapted"><strong>{t('Jour à éviter.')}</strong> {t('{fact} : {list}.', { fact, list: list([...sessions.map(({ title, date }) => t('{title} le {date}', { title, date: shortDate(date) })), ...(more ? [tn(more, '{n} autre séance', '{n} autres séances')] : [])]) })}</p>
+				<p class="adapted"><strong>{t('Jour à éviter.')}</strong> {t('{fact} : {list}', { fact, list: list([...sessions.map(({ title, date }) => t('{title} le {date}', { title, date: shortDate(date) })), ...(more ? [tn(more, '{n} autre séance', '{n} autres séances')] : [])]) })}</p>
 			{/each}
 		</div>
 		{#if p.outline}

@@ -125,7 +125,7 @@ export async function seedDemo() {
 		saveProduct({ name: say('Électrolytes', 'Electrolytes'), kind: 'electrolytes', serving: say('1 comprimé', '1 tablet'), sodium_mg: 400, stock: 20 });
 		remember({ kind: 'history', text: say('Entorse de la cheville gauche', 'Left ankle sprain'), since: '2022' });
 		remember({ kind: 'terrain', text: say('Escaliers à 2 km, collines le week-end', 'Stairs 2 km away, hills at the weekend') });
-		remember({ kind: 'availability', text: say('Jamais le mardi', 'Never on Tuesdays'), avoid_days: [2] });
+		remember({ kind: 'availability', text: say('Jamais le vendredi', 'Never on Fridays'), avoid_days: [5] });
 		saveCircuit({ name: say('Gainage', 'Core'), rounds: 3, rest_s: 30, exercises: [{ name: say('Planche', 'Plank'), seconds: 45 }, { name: say('Planche latérale', 'Side plank'), seconds: 30, per_side: true }, { name: say('Pont fessier sur une jambe', 'Single-leg glute bridge'), reps: 12, per_side: true }, { name: 'Dead bug', reps: 10, per_side: true }] });
 		saveCircuit({ name: say('Jambes', 'Legs'), rounds: 3, rest_s: 60, exercises: [{ name: 'Squat', reps: 15 }, { name: say('Fentes', 'Lunges'), reps: 10, per_side: true }, { name: say('Mollets excentriques', 'Eccentric calf raise'), reps: 12, per_side: true }] });
 		for (let i = 44; i >= 0; i--) {
