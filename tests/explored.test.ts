@@ -1,7 +1,7 @@
-import { beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetForTests } from '#lib/server/db.js';
 import { discoveryOf, explored, exploredFully, exploreRoutes, forgetExplored, mapSummary, mapUpTo } from '#lib/server/explored.js';
-import { stepsFor } from '#lib/map/habits.js';
+import { stepsFor, usual } from '#lib/map/habits.js';
 import { readHabits } from '#lib/server/habits.js';
 import { readPlaces, readWays, tilesOf } from '#lib/server/places.js';
 import { saveRoute } from '#lib/server/routes.js';
@@ -79,6 +79,10 @@ const samples = (line: LinePoint[]) => Array.from({ length: 60 }, (_, i) => {
 	const at = i / 59, [a, b] = [line[0], line[1]];
 	return { time: i * 10, distance: at * b[2], altitude: 100, hr: 130, lon: a[0] + (b[0] - a[0]) * at, lat: a[1] + (b[1] - a[1]) * at };
 });
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
+});
 beforeEach(() => { resetForTests(); forgetExplored(); });
 
 it('starts empty', () => {
@@ -148,25 +152,33 @@ it('reads the streets in a square of the map', () => {
 	expect(readWays(tile('transportation', { name: 'Quai Gris' }, 2, lines), 8000, 5000)).toEqual([]);
 });
 
-it('sends only the busiest area to the habits view in lite mode', async () => {
-	// Three outings around the same start, one far away: the busiest area is the first.
+it('sends the habits screen only what it shows', async () => {
+	// Opening the map looks for place names: not on the real network, where an answer would come during another test.
+	vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')));
+	vi.spyOn(console, 'warn').mockImplementation(() => {});
+	// Never twice on the same path: there is only an area to show, and not the one of a day far away.
 	for (let i = 0; i < 3; i++) {
 		activity({ id: `home ${i}`, date: `2026-12-0${i + 1}` });
-		saveRoute(`home ${i}`, samples(route([0, i * 30], [3000, i * 30])));
+		saveRoute(`home ${i}`, samples(route([0, i * 300], [3000, i * 300])));
 	}
 	activity({ id: 'holiday', date: '2026-12-04' });
-	saveRoute('holiday', samples(route([0, 50_000], [3000, 50_000])));
-	await exploredFully();
+	saveRoute('holiday', samples(route([0, 80_000], [3000, 80_000])));
+	const screen = () => mapUpTo(null, { habits: true, lite: true });
+	const latitudes = (lines: [number, number][][]) => lines.flat().map(([, lat]) => lat);
+	let all = (await mapUpTo(null, { habits: true }))!.known, few = (await screen())!.known;
+	expect(few.length).toBeGreaterThan(0);
+	expect(few.length).toBeLessThan(all.length);
+	expect(Math.max(...latitudes(few))).toBeLessThan(Math.max(...latitudes(all)) - 0.5);
 
-	const full = await mapUpTo(null, { habits: true });
-	const lite = await mapUpTo(null, { habits: true, lite: true });
-	const discovery = await mapUpTo(null, { lite: true });
-
-	expect(full!.known.length).toBeGreaterThan(lite!.known.length);
-	expect(lite!.known.length).toBeGreaterThan(0);
-	// Lite mode only applies to the habits view: the discovery view keeps every path.
-	expect(discovery!.known.length).toBe(full!.known.length);
-	// The busiest area is still framed: its points are all close to the home outings.
-	const flat = lite!.known.flat();
-	expect(Math.max(...flat.map(([lon]) => lon)) - Math.min(...flat.map(([lon]) => lon))).toBeLessThan(0.1);
+	// Back several times: the habits say where to look, and the paths already found are left out.
+	for (let i = 0; i < 6; i++) {
+		activity({ id: `again ${i}`, date: `2026-12-1${i}` });
+		saveRoute(`again ${i}`, samples(route([0, 0], [3000, 0])));
+	}
+	forgetExplored();
+	expect(usual((await screen())!.habits!).length).toBeGreaterThan(0);
+	expect((await screen())!.known).toEqual([]);
+	// The other view and the sharing screen keep them all.
+	expect((await mapUpTo(null, { lite: true }))!.known).toEqual((await mapUpTo(null, { habits: true }))!.known);
+	expect((await mapUpTo(null))!.known.length).toBeGreaterThan(0);
 });
