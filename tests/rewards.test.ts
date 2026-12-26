@@ -283,73 +283,58 @@ describe('levels from the log', () => {
 	});
 });
 
-describe('quick read matches full read', () => {
+describe('Today, which reads less than the recap', () => {
 	beforeEach(resetForTests);
 
-	it('gives identical levels, streak, week and pending over several made-up years', () => {
-		// Three years of plan, with a main race each spring and summer.
-		for (let year = 0; year < 3; year++) {
-			const base = on(year * 365);
-			saveRace({ date: addDays(base, 120), name: `Printemps ${year}`, main: true });
-			saveRace({ date: addDays(base, 240), name: `Été ${year}` });
-			for (let week = 0; week < 52; week++) {
-				WEEK.forEach((type, i) => {
-					if (type === 'Repos') return;
-					const date = addDays(base, week * 7 + i);
-					const id = addSession({ date, type, title: type, planned_min: type === 'Sortie longue' ? 60 + week : 40 });
-					// Most sessions done, a few missed (jokers), some shortened.
-					if ((week * 7 + i + year) % 11 === 0) return;
-					if ((week + i) % 7 === 0) activity({ id: `${year}-${week}-${i}`, date, duration_s: 1200 });
-					else activity({ id: `${year}-${week}-${i}`, date });
-					fillFromActivities(date);
-					if ((week * 7 + i) % 13 === 0) logFeedback(getSession(id)!, { rating: 7 }, 'Claude');
-				});
+	/** Three years of plan, two races a year, and what goes with it: missed days, short ones, two sessions a day, illness, outings. */
+	function years() {
+		activity({ id: 'before', date: on(-20) });
+		for (let day = 0; day < 3 * 364; day++) {
+			const date = on(day), type = WEEK[day % 7], week = Math.floor(day / 7) % 26;
+			if (day % 182 === 170) {
+				saveRace({ date, name: `Course ${day}`, main: true });
+				addSession({ date, type: 'Course', title: 'Course', planned_min: 240 });
+			} else if (type === 'Renfo') {
+				addSession({ date, type, title: type, planned_min: 30, blocks: [{ kind: 'strength', label: 'A', circuit: 'A', reps: 2 + Math.floor(week / 9) }] as Block[] });
+			} else {
+				const blocks = day % 21 === 1 ? [{ kind: 'interval', label: 'Seuil', reps: 3 + (week % 6), minutes: 4 }] : [];
+				addSession({ date, type: blocks.length ? 'Qualité' : type, title: type, planned_min: type === 'Repos' ? undefined : type === 'Sortie longue' ? 60 + week * 3 : 40, blocks: blocks as Block[] });
 			}
+			if (day % 45 === 3) addSession({ date, type: 'Renfo', title: 'En plus', planned_min: 20 });
+			if (day % 35 === 4) activity({ id: `ride${day}`, date, sport: 'cycling', duration_s: day % 2 ? 300 : 5400 });
+			if (type === 'Repos' || day % 17 === 5 || (day > 400 && day < 412)) continue;
+			activity({ id: `run${day}`, date, sport: type === 'Renfo' ? 'strength_training' : 'running', duration_s: day % 23 === 0 ? 400 : 3600 + (week * 180), distance_m: 7000 + day });
+			fillFromActivities(date);
 		}
-		// An illness that freezes the streak, reported afterwards.
-		openIssue('illness', 'Grippe', on(200), on(210));
-		// Outings outside the plan.
-		activity({ id: 'extra-1', date: on(500), sport: 'running' });
-		activity({ id: 'extra-2', date: on(700), sport: 'strength_training', distance_m: null, duration_s: 1800 });
-		activity({ id: 'extra-3', date: on(900), sport: 'hiking', distance_m: 12000, duration_s: 14400 });
+		saveRace({ date: on(3 * 364 + 90), name: 'Prochaine', main: true });
+		openIssue('illness', 'Grippe', on(401), on(410));
+		openIssue('pain', 'Genou', on(700), on(702));
+	}
+	/** What the whole history gives. */
+	function whole(date: string) {
+		const { entries, pauses } = readEntries(date);
+		return { skills: progressOn(date).skills, count: countWeek(entries, pauses, date, date), streak: computeStreak(entries, pauses, date) };
+	}
 
-		const date = on(1000);
-		const quick = readEntries(date, true);
-		const full = readEntries(date, false);
-
-		// Same entries, same order.
-		expect(quick.entries.map((e) => e.key)).toEqual(full.entries.map((e) => e.key));
-		// Every field that levels, streak, week count and the pending filter read is identical.
-		for (const [i, q] of quick.entries.entries()) {
-			const f = full.entries[i];
-			expect(q.date).toBe(f.date);
-			expect(q.at).toBe(f.at);
-			expect(q.type).toBe(f.type);
-			expect(q.done).toBe(f.done);
-			expect(q.minutes).toBe(f.minutes);
-			expect(q.goals).toEqual(f.goals);
-			expect(q.activities.length).toBe(f.activities.length);
-			expect(q.fuel).toEqual(f.fuel);
+	it('gives the levels, the week, the streak and the recap of the whole history', () => {
+		years();
+		const dates = [0, 6, 169, 170, 171, 173, 200, 352, 353, 405, 411, 413, 701, 900, 1090, 1091, 1095].map(on);
+		for (const date of dates) {
+			const { reward, ...shown } = rewardsOn(date);
+			expect(shown, date).toEqual(whole(date));
+			if (reward) expect(reward, date).toEqual(rewardFor(reward.key, date));
 		}
-		expect(quick.pauses).toEqual(full.pauses);
-
-		// The computations that the Day screen does on the quick source give the same results.
-		expect(computeStreak(quick.entries, quick.pauses, date)).toEqual(computeStreak(full.entries, full.pauses, date));
-		expect(countWeek(quick.entries, quick.pauses, date, date)).toEqual(countWeek(full.entries, full.pauses, date, date));
-
-		// rewardsOn (which reads quick) agrees with what the full source gives for streak and week.
-		const result = rewardsOn(date);
-		expect(result.streak).toEqual(computeStreak(full.entries, full.pauses, date));
-		expect(result.count).toEqual(countWeek(full.entries, full.pauses, date, date));
+		// The cases above are not empty ones.
+		const last = rewardsOn(on(1091));
+		expect(last.streak!.best).toBeGreaterThan(last.streak!.count);
+		expect(last.skills.map((s) => s.key)).toEqual(expect.arrayContaining(['endurance', 'strength', 'pace']));
+		expect(last.reward).not.toBeNull();
 	});
 
-	it('still builds the full recap when a fresh session is pending', () => {
-		const ids = WEEK.map((type, i) => type === 'Repos' ? 0 : addSession({ date: on(i), type, title: type, planned_min: 40 }));
-		activity({ id: '1', date: on(1) });
-		fillFromActivities(on(1));
-		const { reward } = rewardsOn(on(1));
-		expect(reward).toMatchObject({ key: `s${ids[1]}`, type: 'EF', km: 8, rated: false });
-		expect(reward!.facts.length).toBeGreaterThan(0);
-		expect(reward!.skills.length).toBeGreaterThan(0);
+	it('gives the same without a plan, and with outings alone', () => {
+		activity({ id: 'a', date: on(0) });
+		const { reward, ...shown } = rewardsOn(on(1));
+		expect(shown).toEqual(whole(on(1)));
+		expect(reward).toEqual(rewardFor('aa', on(1)));
 	});
 });

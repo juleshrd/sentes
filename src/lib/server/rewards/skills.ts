@@ -7,7 +7,7 @@ import { t, tn } from '../../i18n/index.js';
 import type { Skill, SkillKey } from '../../rewards.js';
 import type { Block, Fuel, Session } from '../../types.js';
 import { GUT_OK } from '../nutrition.js';
-import { isDone, isPaused, isPlanned, type Entry, type Pause } from './entry.js';
+import { isDone, isPaused, isPlanned, type Pause, type PlanEntry } from './entry.js';
 
 export const SKILLS: SkillKey[] = ['endurance', 'fuel', 'climb', 'pace', 'strength'];
 /** The smallest rise worth a level: minutes, g/h, climbs, minutes of effort, rounds. */
@@ -75,7 +75,7 @@ export function goalsOf(session: Pick<Session, 'type' | 'planned_min' | 'actual_
  * Every skill as it stands on `date`, in the sessions of the current preparation. A level missed
  * waits for the next session that reaches it, and goes away when the plan has none.
  */
-export function computeSkills(entries: Entry[], pauses: Pause[], date: string): Skill[] {
+export function computeSkills(entries: PlanEntry[], pauses: Pause[], date: string): Skill[] {
 	// Seen from a past day, what came later is still to do.
 	const sessions = entries.filter(isPlanned).map((e) => (e.date > date ? { ...e, done: false } : e)).sort((a, b) => a.at.localeCompare(b.at));
 	return SKILLS.flatMap((key) => {
@@ -87,7 +87,7 @@ export function computeSkills(entries: Entry[], pauses: Pause[], date: string): 
 			highest.set(goal.group, goal.level);
 			steps.push(goal);
 		}
-		const reaching = (step: Goal, of: 'level' | 'reached') => (e: Entry) =>
+		const reaching = (step: Goal, of: 'level' | 'reached') => (e: PlanEntry) =>
 			e.goals.some((g) => g.skill === key && g.group === step.group && g[of] >= step.level);
 		const levels = steps.flatMap((step) => {
 			const passed = sessions.find((e) => isDone(e) && reaching(step, 'reached')(e));

@@ -9,6 +9,7 @@
 	import Stats from '#lib/components/Stats.svelte';
 	import type { Base } from '#lib/map/style.js';
 	import { isInFrance } from '#lib/route.js';
+	import { isRun } from '#lib/sports.js';
 	import type { Climb } from '#lib/types.js';
 
 	let { data } = $props();
@@ -25,7 +26,7 @@
 		{ value: num((a.distance_m ?? data.line.at(-1)![2]) / 1000, 2), unit: 'km', label: t('distance') },
 		{ value: clock(a.duration_s), label: t('durée') },
 		...(a.gain_m !== null ? [{ value: num(a.gain_m), unit: 'm', label: t('D+') }] : []),
-		...(/run/.test(a.sport) && a.speed ? [{ value: pace(a.speed), unit: '/km', label: t('allure') }] : []),
+		...(isRun(a.sport) && a.speed ? [{ value: pace(a.speed), unit: '/km', label: t('allure') }] : []),
 		...(a.hr ? [{ value: num(a.hr), unit: 'bpm', label: t('FC moyenne') }] : []),
 		...(a.loss_m !== null ? [{ value: num(a.loss_m), unit: 'm', label: t('D−') }] : [])
 	]);

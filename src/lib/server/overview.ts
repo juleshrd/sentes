@@ -25,7 +25,7 @@ export interface SessionView extends Session {
 }
 
 /** Sessions of a period with their recordings, and the recordings that match no session. */
-export function viewSessions(from: string, to: string, quick = false) {
+export function viewSessions(from: string, to: string) {
 	const sessions = sessionsBetween(from, to);
 	const activities = activitiesBetween(from, to);
 	const sessionsByDay = Map.groupBy(sessions, (s) => s.date);
@@ -35,7 +35,7 @@ export function viewSessions(from: string, to: string, quick = false) {
 		from, to
 	);
 	const planned = new Map(targets.map((f) => [f.session_id, f.planned_gh]));
-	const cap = quick ? null : easyCap();
+	const cap = easyCap();
 	const used = new Set<string>();
 	const views = sessions.map((s): SessionView => {
 		const matched = matchActivities(s, sessionsByDay.get(s.date)!, activitiesByDay.get(s.date) ?? []);
@@ -44,8 +44,8 @@ export function viewSessions(from: string, to: string, quick = false) {
 		return {
 			...s,
 			activities: matched,
-			zones: quick ? null : zoneTimes(matched),
-			easy: quick ? null : (isEasyType(s.type) ? easeOf(averageHr(runs), cap) : null),
+			zones: zoneTimes(matched),
+			easy: isEasyType(s.type) ? easeOf(averageHr(runs), cap) : null,
 			planned_gh: planned.get(s.id) ?? null
 		};
 	});

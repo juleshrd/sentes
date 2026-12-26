@@ -1,3 +1,4 @@
+import { isRun } from '../sports.js';
 import type { Activity, Session, Week } from '../types.js';
 import { tidyCompanions } from './companions.js';
 import { all, get, run } from './db.js';
@@ -26,7 +27,7 @@ export const activitiesBetween = (from: string, to: string) =>
 export const getActivity = (id: string) =>
 	get<Activity & { track: string | null }>(`select ${ACTIVITY_COLUMNS}, track from activity where id = ?`, id);
 
-export const isRun = (sport: string) => /running|run$/.test(sport);
+export { isRun };
 export const isStrength = (sport: string) => /strength|cardio|yoga|pilates|core/.test(sport);
 const isStairs = (sport: string) => /stair/.test(sport);
 /** A long trail is sometimes recorded as a hike. */
@@ -40,7 +41,7 @@ export const isTraining = (sport: string) => isRun(sport) || isStrength(sport) |
  * The activities of a day that belong to one of its sessions. Strength never goes into a run, nor a run into strength.
  * Without a run that day, a hike can stand for a long run or a race, and any gentle sport for a recovery session.
  */
-export function matchActivities(session: Session, siblings: Session[], activities: Activity[]): Activity[] {
+export function matchActivities<A extends Pick<Activity, 'sport'>>(session: Pick<Session, 'id' | 'type'>, siblings: Pick<Session, 'id' | 'type'>[], activities: A[]): A[] {
 	const training = activities.filter((a) => isTraining(a.sport));
 	const active = siblings.filter((s) => s.type !== 'Repos');
 	if (session.type === 'Repos') return [];

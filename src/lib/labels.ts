@@ -1,5 +1,6 @@
 import { exact, metres } from './format.js';
 import { locale, t, tn, type Message } from './i18n/index.js';
+import { isIndoor, isRun } from './sports.js';
 import type { Block, Fact, Issue, Product, SessionType } from './types.js';
 
 const TYPES: Record<SessionType, [Message, '' | 'rec' | 'sleep' | 'effort']> = {
@@ -16,12 +17,12 @@ export const typeLabel = (type: SessionType) => t(TYPES[type][0]);
 export const typeTone = (type: SessionType) => TYPES[type][1];
 
 const SPORTS: [RegExp, Message][] = [
-	[/treadmill|indoor_running/, 'Course sur tapis'], [/trail/, 'Trail'], [/running|run$/, 'Course à pied'],
 	[/strength/, 'Renforcement'], [/yoga/, 'Yoga'], [/pilates/, 'Pilates'], [/stair/, 'Escaliers'],
 	[/hiking/, 'Randonnée'], [/walking/, 'Marche'], [/swimming/, 'Natation'], [/cycling|biking/, 'Vélo'], [/rowing/, 'Rameur'], [/elliptical/, 'Elliptique']
 ];
 /** From a Garmin sport key. Undefined for a sport we have no word for. */
 export const sportLabel = (sport: string) => {
+	if (isRun(sport)) return t(isIndoor(sport) ? 'Course sur tapis' : /trail/.test(sport) ? 'Trail' : 'Course à pied');
 	const label = SPORTS.find(([known]) => known.test(sport))?.[1];
 	return label && t(label);
 };
