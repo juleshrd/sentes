@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from 'vitest';
 import { resetForTests } from '#lib/server/db.js';
-import { discoveryOf, explored, exploredFully, exploreRoutes, forgetExplored, mapSummary } from '#lib/server/explored.js';
+import { discoveryOf, explored, exploredFully, exploreRoutes, forgetExplored, mapSummary, mapUpTo } from '#lib/server/explored.js';
 import { stepsFor } from '#lib/map/habits.js';
 import { readHabits } from '#lib/server/habits.js';
 import { readPlaces, readWays, tilesOf } from '#lib/server/places.js';
@@ -146,4 +146,27 @@ it('reads the streets in a square of the map', () => {
 	expect(ways[0].line[1][0]).toBeGreaterThan(ways[0].line[0][0]);
 	expect(ways[0].line[2][1]).toBeLessThan(ways[0].line[1][1]);
 	expect(readWays(tile('transportation', { name: 'Quai Gris' }, 2, lines), 8000, 5000)).toEqual([]);
+});
+
+it('sends only the busiest area to the habits view in lite mode', async () => {
+	// Three outings around the same start, one far away: the busiest area is the first.
+	for (let i = 0; i < 3; i++) {
+		activity({ id: `home ${i}`, date: `2026-12-0${i + 1}` });
+		saveRoute(`home ${i}`, samples(route([0, i * 30], [3000, i * 30])));
+	}
+	activity({ id: 'holiday', date: '2026-12-04' });
+	saveRoute('holiday', samples(route([0, 50_000], [3000, 50_000])));
+	await exploredFully();
+
+	const full = await mapUpTo(null, { habits: true });
+	const lite = await mapUpTo(null, { habits: true, lite: true });
+	const discovery = await mapUpTo(null, { lite: true });
+
+	expect(full!.known.length).toBeGreaterThan(lite!.known.length);
+	expect(lite!.known.length).toBeGreaterThan(0);
+	// Lite mode only applies to the habits view: the discovery view keeps every path.
+	expect(discovery!.known.length).toBe(full!.known.length);
+	// The busiest area is still framed: its points are all close to the home outings.
+	const flat = lite!.known.flat();
+	expect(Math.max(...flat.map(([lon]) => lon)) - Math.min(...flat.map(([lon]) => lon))).toBeLessThan(0.1);
 });

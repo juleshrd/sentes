@@ -2,6 +2,7 @@
  * The map that uncovers itself: which paths each outing was the first to follow.
  * Everything is worked out from the routes, so an older outing that arrives late falls into place.
  */
+import { busiest } from '../map/fog.js';
 import { mercatorY, pointAt, simplify, slice, projection } from '../route.js';
 import type { Discovery, ExploredMap, LinePoint, Place } from '../types.js';
 import { all, get } from './db.js';
@@ -328,7 +329,8 @@ export function mapSummary() {
 }
 
 /** The whole map, or as it stood when an outing ended, with what that one added. */
-export async function mapUpTo(activityId: string | null, withHabits = false): Promise<ExploredMap | null> {
+export async function mapUpTo(activityId: string | null, options: { habits?: boolean; lite?: boolean } = {}): Promise<ExploredMap | null> {
+	const { habits: withHabits = false, lite = false } = options;
 	const map = await exploredFully();
 	const { discoveries, pieces } = map;
 	nameNewPaths();
@@ -338,15 +340,18 @@ export async function mapUpTo(activityId: string | null, withHabits = false): Pr
 	const until = now ? discoveries.slice(0, last + 1) : discoveries;
 	const session = now && viewSessions(now.date, now.date).sessions.find((s) => s.activities.some((a) => a.id === now.id));
 	const row = now && get<{ name: string; line: string }>('select name, line from activity join route on activity_id = id where id = ?', now.id)!;
+	const showHabits = withHabits && !now;
+	const known = pieces.filter((p) => p.outing < last).map((p) => p.line);
 	return {
-		known: pieces.filter((p) => p.outing < last).map((p) => p.line),
+		// The habits view draws trodden paths, not known ones: only the busiest area is sent for framing.
+		known: lite && showHabits ? busiest(known) : known,
 		/** Starts and finishes, rounded to a few metres: what to hide in a shared picture. */
 		ends: endsOf(until.map((d) => d.id)),
 		total_m: until.reduce((sum, d) => sum + d.fresh_m, 0),
 		places: until.flatMap((d) => d.places.map((p) => ({ ...p, outing: d.id }))).reverse(),
 		months: [...Map.groupBy(until, (d) => d.date.slice(0, 7))].map(([month, list]) => ({ month, fresh_m: list.reduce((sum, d) => sum + d.fresh_m, 0) })).reverse(),
 		outing: now && row ? { ...now, title: session?.title ?? row.name, line: JSON.parse(row.line) as LinePoint[] } : null,
-		habits: withHabits && !now ? habits(map) : null
+		habits: showHabits ? habits(map) : null
 	};
 }
 
