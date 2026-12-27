@@ -80,4 +80,14 @@ for (const [screen, sources] of Object.entries(SCREENS)) {
 	if (over) failed = true;
 	console.log(`${screen.padEnd(8)} ${kb(raw).padStart(6)} kB raw  ${kb(gz).padStart(5)} kB gzip  ${String(files).padStart(2)} files${over ? `  OVER BUDGET (${BUDGET_KB} kB)` : ''}`);
 }
+
+/** The language catalogues: the root layout waits for the one in use before hydrating, so a
+ * first open in a language other than French downloads it in series, on top of its screen.
+ * Reported for visibility, not budgeted: French, the default, never downloads them. */
+for (const [key, node] of Object.entries(manifest)) {
+	const match = /^src\/lib\/i18n\/(\w+)\.ts$/.exec(node.src ?? '');
+	if (!match || match[1] === 'index') continue;
+	const { files, raw, gz } = weigh([key]);
+	console.log(`${`lang ${match[1]}`.padEnd(8)} ${kb(raw).padStart(6)} kB raw  ${kb(gz).padStart(5)} kB gzip  ${String(files).padStart(2)} files  waited for before hydration`);
+}
 process.exit(failed ? 1 : 0);
