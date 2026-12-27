@@ -21,7 +21,10 @@
 	const morning = $derived(morningMessage(time || '08:00'));
 </script>
 
-<svelte:head><title>{t('Bienvenue')} · Sentes</title></svelte:head>
+<svelte:head>
+	<title>{t('Bienvenue')} · Sentes</title>
+	<meta name="description" content={t('Ton entraînement, sur ton serveur')} />
+</svelte:head>
 
 {#snippet title(heading: string, sub: string)}
 	<header><h1>{heading}</h1><p class="muted">{sub}</p></header>
@@ -163,7 +166,7 @@
 	.alone { padding: 4px; text-wrap: pretty; }
 	.files { display: flex; gap: 4px; }
 	.files a { padding: 12px 8px; }
-	summary { cursor: pointer; min-height: 28px; }
+	summary { cursor: pointer; min-height: 44px; padding-block: 11px; }
 	details.small p { margin-bottom: 8px; }
 	.habit { padding: 12px 0; }
 	@media (min-width: 900px) and (min-height: 500px) {

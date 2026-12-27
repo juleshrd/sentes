@@ -12,6 +12,11 @@ export default defineConfig({
 			},
 			adapter: adapter({ precompress: true }),
 			serviceWorker: { register: false },
+			// Small stylesheets travel inside the HTML rather than as separate render-blocking
+			// requests: on a phone's first open, each saved round trip counts. The HTML is
+			// no-store and the pages the service worker saves carry their styles, so nothing
+			// is lost offline; the CSP already allows inline styles.
+			inlineStyleThreshold: 4096,
 			// Maps are the only thing the browser fetches elsewhere. No form-action: signing an
 			// assistant in ends with a redirect to that assistant.
 			csp: {

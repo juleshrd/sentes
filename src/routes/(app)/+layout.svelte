@@ -56,7 +56,7 @@
 		z-index: 3;
 		display: flex;
 		justify-content: center;
-		padding: 4px 6px max(6px, env(safe-area-inset-bottom));
+		padding: 4px max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
 		background: var(--tab);
 		border-top: 1px solid var(--line);
 	}

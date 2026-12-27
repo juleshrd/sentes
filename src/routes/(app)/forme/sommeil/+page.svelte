@@ -116,14 +116,17 @@
 
 {#if nights.length}
 	<section class="card full-width">
-		<h2>{data.view === 'tout' ? t('Année par année') : data.view === 'annee' ? t('Mois par mois') : data.view === 'semestre' ? t('Semaine par semaine') : t('Nuit par nuit')}</h2>
-		<table>
-			<thead><tr><th>{data.byDay ? t('Jour') : t('Moyenne par nuit')}</th><th>{t('Sommeil')}</th><th>{t('Coucher')}</th><th>{t('Lever')}</th><th>{t('Score')}</th></tr></thead>
-			<tbody>
-				{#each nights as b (b.from)}
-					<tr><th>{rowLabel(data.view, b)}</th><td>{duration(b.sleep!)}</td><td>{b.bed === null ? '–' : clockTime(b.bed)}</td><td>{b.wake === null ? '–' : clockTime(b.wake)}</td><td>{b.score === null ? '–' : num(b.score)}</td></tr>
-				{/each}
-			</tbody>
-		</table>
+		<h2 id="history-heading">{data.view === 'tout' ? t('Année par année') : data.view === 'annee' ? t('Mois par mois') : data.view === 'semestre' ? t('Semaine par semaine') : t('Nuit par nuit')}</h2>
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex (the scrolling table needs a keyboard target) -->
+		<div class="table-scroll" role="region" aria-labelledby="history-heading" tabindex="0">
+			<table>
+				<thead><tr><th>{data.byDay ? t('Jour') : t('Moyenne par nuit')}</th><th>{t('Sommeil')}</th><th>{t('Coucher')}</th><th>{t('Lever')}</th><th>{t('Score')}</th></tr></thead>
+				<tbody>
+					{#each nights as b (b.from)}
+						<tr><th>{rowLabel(data.view, b)}</th><td>{duration(b.sleep!)}</td><td>{b.bed === null ? '–' : clockTime(b.bed)}</td><td>{b.wake === null ? '–' : clockTime(b.wake)}</td><td>{b.score === null ? '–' : num(b.score)}</td></tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
 	</section>
 {/if}

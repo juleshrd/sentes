@@ -55,6 +55,6 @@
 	.brands [aria-pressed='true'] { border: 2px solid var(--ink); }
 	form { display: flex; flex-direction: column; gap: 14px; }
 	ol { padding-left: 22px; display: flex; flex-direction: column; gap: 8px; }
-	summary { min-height: 28px; cursor: pointer; }
+	summary { min-height: 44px; padding-block: 11px; cursor: pointer; }
 	select { width: 100%; min-height: 50px; margin-top: 8px; padding: 0 14px; border: 1px solid var(--field); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-size: 17px; }
 </style>
