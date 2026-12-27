@@ -346,6 +346,15 @@ describe('Today, which reads less than the recap', () => {
 		expect(last.reward).not.toBeNull();
 	});
 
+	it('drops the history and reward caches when the database is replaced', () => {
+		activity({ id: 'a', date: on(0) });
+		expect(rewardsOn(on(1)).reward?.key).toBe('aa');
+		expect(readEntries(on(1)).entries).toHaveLength(1);
+		resetForTests();
+		expect(rewardsOn(on(1)).reward).toBeNull();
+		expect(readEntries(on(1)).entries).toHaveLength(0);
+	});
+
 	it('gives the same without a plan, and with outings alone', () => {
 		activity({ id: 'a', date: on(0) });
 		const { reward, ...shown } = rewardsOn(on(1));

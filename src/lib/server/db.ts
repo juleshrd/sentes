@@ -301,7 +301,19 @@ function prepare(sql: string): StatementSync {
 type Params = SQLInputValue[];
 export const all = <T>(sql: string, ...params: Params) => prepare(sql).all(...params) as T[];
 export const get = <T>(sql: string, ...params: Params) => prepare(sql).get(...params) as T | undefined;
-export const run = (sql: string, ...params: Params) => prepare(sql).run(...params);
+
+let version = 0;
+
+/** A cache may reuse committed reads until either this connection or another writer changes the database. */
+export function dataVersion(): string | undefined {
+	if (instance?.isTransaction) return undefined;
+	const external = get<{ data_version: number }>('pragma data_version')!.data_version;
+	return `${version}:${external}`;
+}
+export const run = (sql: string, ...params: Params) => {
+	version++;
+	return prepare(sql).run(...params);
+};
 
 /** Runs `fn` in a transaction, or in the one already open. `fn` must be synchronous. */
 export function transaction<T>(fn: () => T): T {
@@ -335,6 +347,7 @@ export const deleteSetting = (key: string) => run('delete from setting where key
 
 /** Tests only: starts again from an empty in-memory database. */
 export function resetForTests() {
+	version++;
 	instance?.close();
 	statements = new Map();
 	instance = open(':memory:');

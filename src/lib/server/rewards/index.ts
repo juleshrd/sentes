@@ -1,10 +1,11 @@
 /** What makes the end of a session satisfying. See docs/recompenses.md for the choices behind it. */
 import { addDays, daysBetween, today, weekStart } from '../../dates.js';
+import { locale } from '../../i18n/index.js';
 import type { FactKind, Reward, Skill, Streak, WeekCount } from '../../rewards.js';
 import type { Total } from '../../share/figures.js';
 import { isIndoor } from '../../sports.js';
 import type { Activity, Session, Track } from '../../types.js';
-import { all, get, run } from '../db.js';
+import { all, dataVersion, get, run } from '../db.js';
 import { averageHr } from '../effort.js';
 import { syncStatus } from '../watch/sync.js';
 import { listIssues } from '../issues.js';
@@ -24,13 +25,31 @@ import { countWeek } from './week.js';
 const FRESH_DAYS = 3;
 const PROFILE_POINTS = 60;
 
+/**
+ * Keeps the last result of a read derived from the database, as long as no write has moved it.
+ * The whole history is re-read only when something changed, not on every visit.
+ * A calculation inside a transaction, or across a change, must never populate the cache.
+ */
+function memo<A extends unknown[], R>(compute: (...args: A) => R, key: (...args: A) => string) {
+	let held: { version: string; key: string; value: R } | undefined;
+	return (...args: A): R => {
+		const version = dataVersion();
+		if (version === undefined) return compute(...args);
+		const k = key(...args);
+		if (held?.version === version && held.key === k) return held.value;
+		const value = compute(...args);
+		if (version === dataVersion()) held = { version, key: k, value };
+		return value;
+	};
+}
+
 export interface RecordedEntry extends Entry { session: Session | null; activities: Activity[] }
 export interface Source { entries: RecordedEntry[]; pauses: Pause[] }
 
 const readPauses = (): Pause[] => listIssues().filter((i) => i.kind === 'illness' || i.kind === 'pain');
 
 /** The whole plan, with what was done outside it. */
-export function readEntries(date: string): Source {
+function computeEntries(date: string): Source {
 	// The plan's first day, or the watch's for someone who has no plan yet.
 	const first = get<{ date: string | null }>('select coalesce((select min(date) from session), (select min(date) from activity)) date')!.date;
 	const last = get<{ date: string | null }>('select max(date) date from session')!.date ?? date;
@@ -69,6 +88,9 @@ export function readEntries(date: string): Source {
 	source.entries.sort((a, b) => a.at.localeCompare(b.at));
 	return source;
 }
+
+/** The whole plan, with what was done outside it. Kept while the data does not move. */
+export const readEntries = memo(computeEntries, (date: string) => `${locale()} ${date}`);
 
 /** The same, with only what levels, streak and week look at: Today opens often, and each year makes the plan longer. */
 function readPlan(since = ''): (PlanEntry & { recorded: boolean })[] {
@@ -163,7 +185,7 @@ function buildReward(entry: RecordedEntry, { entries, pauses }: Source): Reward 
 }
 
 /** For the Day screen: the levels, the streak, and a recent session not celebrated yet. */
-export function rewardsOn(date: string): { skills: Skill[]; count: WeekCount; streak: Streak | null; reward: Reward | null } {
+function computeRewardsOn(date: string): { skills: Skill[]; count: WeekCount; streak: Streak | null; reward: Reward | null } {
 	const from = addDays(date, -FRESH_DAYS);
 	const recent = readPlan(from);
 	const seen = new Set(all<{ key: string }>('select key from reward').map((r) => r.key));
@@ -184,6 +206,9 @@ export function rewardsOn(date: string): { skills: Skill[]; count: WeekCount; st
 		reward: source ? buildReward(source.entries.find((e) => e.key === fresh.key)!, source) : null
 	};
 }
+
+/** The same, kept while the data does not move: Today opens often, and the history only changes on a write. */
+export const rewardsOn = memo(computeRewardsOn, (date: string) => `${locale()} ${date}`);
 
 /** The reward of one session, to see it again. */
 export function rewardFor(key: string, date: string): Reward | null {

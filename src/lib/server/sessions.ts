@@ -4,12 +4,14 @@ import { tidyCompanions } from './companions.js';
 import { all, get, run } from './db.js';
 
 type Row = Omit<Session, 'blocks' | 'companions' | 'original' | 'tags'> & { blocks: string; companions: string; original: string | null; tags: string };
+/** The empty list is the default of these columns: no parse needed for it. */
+const list = (json: string) => (json === '[]' ? [] : JSON.parse(json));
 const parse = (row: Row): Session => ({
 	...row,
-	blocks: JSON.parse(row.blocks),
-	companions: JSON.parse(row.companions),
+	blocks: list(row.blocks),
+	companions: list(row.companions),
 	original: row.original && JSON.parse(row.original),
-	tags: JSON.parse(row.tags)
+	tags: list(row.tags)
 });
 
 export const sessionsBetween = (from: string, to: string) =>
