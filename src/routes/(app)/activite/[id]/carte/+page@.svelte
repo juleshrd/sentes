@@ -80,7 +80,7 @@
 	.icon-btn[aria-pressed='true'] { background: var(--ink); color: var(--card); }
 	.back { position: absolute; z-index: 2; left: max(12px, env(safe-area-inset-left)); top: calc(12px + env(safe-area-inset-top)); }
 	.tools { position: absolute; z-index: 2; right: max(12px, env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 8px; }
-	main { flex: 0 1 auto; z-index: 1; overflow-y: auto; overscroll-behavior: contain; gap: 16px; padding: 18px 18px max(18px, env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; background: var(--card); --profile-height: 84px; }
+	main { flex: 0 1 auto; z-index: 1; overflow-y: auto; overscroll-behavior: contain; gap: 16px; padding: 18px max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); border-radius: 22px 22px 0 0; background: var(--card); --profile-height: 84px; }
 	h1 { font-size: 22px; line-height: 1.2; }
 	.climbs { flex: none; display: flex; gap: 8px; margin: 0 -18px; padding: 0 18px; overflow-x: auto; scrollbar-width: none; }
 	.climbs button { flex: none; display: flex; gap: 18px; justify-content: space-between; min-height: 52px; padding: 8px 14px; border: 1.5px solid transparent; border-radius: 14px; background: var(--soft); color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -95,7 +95,7 @@
 		.screen { flex-direction: row-reverse; }
 		.map { margin: 0; min-height: 0; }
 		.map :global(.credit) { bottom: 0; }
-		main { flex: 0 0 min(400px, 44%); border-radius: 0; padding: 24px; border-right: 1px solid var(--line); --profile-height: 130px; }
+		main { flex: 0 0 min(400px, 44%); border-radius: 0; padding: 24px max(24px, env(safe-area-inset-right)) 24px max(24px, env(safe-area-inset-left)); border-right: 1px solid var(--line); --profile-height: 130px; }
 		h1 { font-size: 22px; }
 		.climbs { flex-direction: column; margin: 0; padding: 0; overflow: visible; }
 	}

@@ -163,7 +163,7 @@
 	.alone { padding: 4px; text-wrap: pretty; }
 	.files { display: flex; gap: 4px; }
 	.files a { padding: 12px 8px; }
-	summary { cursor: pointer; min-height: 28px; }
+	summary { cursor: pointer; min-height: 44px; padding-block: 11px; }
 	details.small p { margin-bottom: 8px; }
 	.habit { padding: 12px 0; }
 	@media (min-width: 900px) and (min-height: 500px) {

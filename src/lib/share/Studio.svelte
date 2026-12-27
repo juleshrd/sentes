@@ -320,7 +320,7 @@
 <style>
 	:global(.page:has(.screen)) { max-width: none; }
 	.screen { min-height: 100dvh; display: flex; flex-direction: column; }
-	header { display: flex; align-items: center; gap: 4px; padding: calc(8px + env(safe-area-inset-top)) 16px 4px 6px; }
+	header { display: flex; align-items: center; gap: 4px; padding: calc(8px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 4px max(6px, env(safe-area-inset-left)); }
 	header .icon-btn { background: none; }
 	h1 { font-size: 20px; }
 	.stage { display: grid; place-items: center; height: min(50dvh, 560px); padding: 6px 16px 10px; }
@@ -334,13 +334,13 @@
 	.stage.clear.bright canvas { background-image: conic-gradient(#dfe5e9 25%, #eff2f4 0 50%, #dfe5e9 0 75%, #eff2f4 0); }
 	.movable { cursor: grab; touch-action: none; }
 	.movable:active { cursor: grabbing; }
-	main { gap: 18px; padding: 8px 16px 0; }
+	main { gap: 18px; padding: 8px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
 	fieldset { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
 	legend, label { font-size: 14px; font-weight: 600; }
 	legend { padding: 0 0 8px; }
 	legend span { font-weight: 450; margin-left: 4px; }
 	.tabs { display: flex; gap: 3px; padding: 3px; border-radius: 13px; background: var(--soft); }
-	.tabs button { flex: 1; min-height: 42px; border: 0; border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+	.tabs button { flex: 1; min-height: 44px; border: 0; border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 	.tabs [aria-pressed='true'] { background: var(--card); color: var(--ink); box-shadow: 0 1px 4px #0000001c; }
 	.looks { flex: none; display: flex; gap: 10px; margin: 0 -16px; padding: 4px 16px; overflow-x: auto; scrollbar-width: none; }
 	.looks button { flex: none; display: grid; justify-items: center; gap: 7px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
@@ -359,7 +359,7 @@
 	.switch input::after { content: ''; display: block; width: 24px; height: 24px; margin: 3px; border-radius: 50%; background: #fff; transition: transform 0.18s; }
 	.switch input:checked { background: var(--rec); }
 	.switch input:checked::after { transform: translateX(20px); }
-	footer { position: sticky; bottom: 0; z-index: 1; margin: auto -16px 0; padding: 10px 16px max(14px, env(safe-area-inset-bottom)); background: var(--bg); }
+	footer { position: sticky; bottom: 0; z-index: 1; margin: auto -16px 0; padding: 10px max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: var(--bg); }
 	footer p:not(:empty) { padding-bottom: 8px; }
 	footer div { display: flex; gap: 8px; }
 	footer .btn { flex: 1; }
@@ -367,13 +367,13 @@
 
 	@media (min-width: 860px), (orientation: landscape) and (max-height: 500px) {
 		.screen { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) min(420px, 46%); height: 100dvh; }
-		header { grid-area: 1 / 2; padding: 20px 24px 8px 12px; background: var(--card); }
+		header { grid-area: 1 / 2; padding: 20px max(24px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left)); background: var(--card); }
 		h1 { font-size: 26px; }
 		.stage { grid-area: 1 / 1 / 3 / 2; height: 100dvh; padding: 36px; }
-		main { grid-area: 2 / 2; overflow-y: auto; gap: 22px; padding: 14px 24px 0; background: var(--card); }
+		main { grid-area: 2 / 2; overflow-y: auto; gap: 22px; padding: 14px max(24px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left)); background: var(--card); }
 		.looks { flex-wrap: wrap; margin: 0; padding: 0; gap: 12px 9px; overflow: visible; }
 		.looks canvas { width: 54px; }
-		footer { margin-inline: -24px; padding: 12px 24px 24px; background: var(--card); }
+		footer { margin-inline: -24px; padding: 12px max(24px, env(safe-area-inset-right)) 24px max(24px, env(safe-area-inset-left)); background: var(--card); }
 	}
 	@media (prefers-reduced-motion: reduce) { .switch input, .switch input::after { transition: none; } }
 </style>

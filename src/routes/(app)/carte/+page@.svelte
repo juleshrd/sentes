@@ -173,16 +173,16 @@
 	.icon-btn { position: absolute; z-index: 2; top: calc(12px + env(safe-area-inset-top)); border: 0; color: var(--ink); box-shadow: 0 1px 8px #00000026; cursor: pointer; }
 	.back { left: max(12px, env(safe-area-inset-left)); }
 	.frame { right: max(12px, env(safe-area-inset-right)); }
-	main { flex: 0 1 auto; z-index: 1; overflow-y: auto; overscroll-behavior: contain; gap: 14px; padding: 18px 18px max(18px, env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; background: var(--card); }
+	main { flex: 0 1 auto; z-index: 1; overflow-y: auto; overscroll-behavior: contain; gap: 14px; padding: 18px max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); border-radius: 22px 22px 0 0; background: var(--card); }
 	h1 { font-size: 22px; line-height: 1.2; }
 	h2 { font-size: 15px; }
 	ul { padding: 0; list-style: none; }
 	li, li a { display: flex; align-items: center; gap: 10px; }
-	li, li a { min-height: 40px; }
+	li, li a { min-height: 44px; }
 	li a { flex: 1; min-width: 0; text-decoration: none; }
 	.name { flex: 1; min-width: 0; font-weight: 600; line-height: 1.3; }
 	nav { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 13px; background: var(--soft); }
-	nav a { display: flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 10px; color: var(--muted); font-weight: 560; text-decoration: none; }
+	nav a { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 10px; color: var(--muted); font-weight: 560; text-decoration: none; }
 	nav [aria-current] { background: var(--card); color: var(--ink); box-shadow: var(--surface); }
 	li button { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 52px; margin: 0 -10px; padding: 4px 10px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 	li button[aria-pressed='true'] { background: var(--soft); }
@@ -209,7 +209,7 @@
 		.screen { flex-direction: row-reverse; }
 		.map { min-height: 0; margin: 0; }
 		.map :global(.credit) { bottom: 0; }
-		main { flex: 0 0 min(400px, 44%); gap: 20px; padding: 24px; border-right: 1px solid var(--line); border-radius: 0; }
+		main { flex: 0 0 min(400px, 44%); gap: 20px; padding: 24px max(24px, env(safe-area-inset-right)) 24px max(24px, env(safe-area-inset-left)); border-right: 1px solid var(--line); border-radius: 0; }
 		li { border-top: 1px solid var(--line); }
 		li:first-child { border: 0; }
 	}
