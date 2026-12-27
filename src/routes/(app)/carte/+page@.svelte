@@ -209,7 +209,7 @@
 		.screen { flex-direction: row-reverse; }
 		.map { min-height: 0; margin: 0; }
 		.map :global(.credit) { bottom: 0; }
-		main { flex: 0 0 min(400px, 44%); gap: 20px; padding: 24px max(24px, env(safe-area-inset-right)) 24px max(24px, env(safe-area-inset-left)); border-right: 1px solid var(--line); border-radius: 0; }
+		main { flex: 0 0 min(400px, 44%); gap: 20px; padding: 24px 24px max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); border-right: 1px solid var(--line); border-radius: 0; }
 		li { border-top: 1px solid var(--line); }
 		li:first-child { border: 0; }
 	}

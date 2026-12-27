@@ -114,10 +114,7 @@ main {
 .row > :first-child > * { display: block; }
 
 table { width: 100%; border-collapse: collapse; }
-/* On a phone, a table wider than the screen scrolls inside its card, instead of pushing the page sideways. */
-@media (max-width: 479.98px) {
-	.card:has(table) { overflow-x: auto; }
-}
+.table-scroll { overflow-x: auto; }
 th { font-weight: 550; text-align: left; }
 tbody th { white-space: nowrap; }
 td, thead th:not(:first-child) { text-align: right; white-space: nowrap; }

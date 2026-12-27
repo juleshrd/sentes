@@ -323,7 +323,7 @@
 	header { display: flex; align-items: center; gap: 4px; padding: calc(8px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 4px max(6px, env(safe-area-inset-left)); }
 	header .icon-btn { background: none; }
 	h1 { font-size: 20px; }
-	.stage { display: grid; place-items: center; height: min(50dvh, 560px); padding: 6px 16px 10px; }
+	.stage { display: grid; place-items: center; height: min(50dvh, 560px); padding: 6px max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left)); }
 	canvas { display: block; }
 	.stage canvas { max-width: 100%; max-height: 100%; min-height: 0; border-radius: 18px; box-shadow: 0 0 0 1px #0000000f, 0 10px 34px #172f4726; }
 	/* A stand-in for the picture underneath. */
@@ -334,7 +334,12 @@
 	.stage.clear.bright canvas { background-image: conic-gradient(#dfe5e9 25%, #eff2f4 0 50%, #dfe5e9 0 75%, #eff2f4 0); }
 	.movable { cursor: grab; touch-action: none; }
 	.movable:active { cursor: grabbing; }
-	main { gap: 18px; padding: 8px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
+	main {
+		--panel-left: max(16px, env(safe-area-inset-left));
+		--panel-right: max(16px, env(safe-area-inset-right));
+		gap: 18px;
+		padding: 8px var(--panel-right) 0 var(--panel-left);
+	}
 	fieldset { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
 	legend, label { font-size: 14px; font-weight: 600; }
 	legend { padding: 0 0 8px; }
@@ -342,7 +347,7 @@
 	.tabs { display: flex; gap: 3px; padding: 3px; border-radius: 13px; background: var(--soft); }
 	.tabs button { flex: 1; min-height: 44px; border: 0; border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 	.tabs [aria-pressed='true'] { background: var(--card); color: var(--ink); box-shadow: 0 1px 4px #0000001c; }
-	.looks { flex: none; display: flex; gap: 10px; margin: 0 -16px; padding: 4px 16px; overflow-x: auto; scrollbar-width: none; }
+	.looks { flex: none; display: flex; gap: 10px; margin: 0 calc(-1 * var(--panel-right)) 0 calc(-1 * var(--panel-left)); padding: 4px var(--panel-right) 4px var(--panel-left); overflow-x: auto; scrollbar-width: none; }
 	.looks button { flex: none; display: grid; justify-items: center; gap: 7px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
 	.looks canvas { width: 66px; max-width: none; max-height: none; border-radius: 11px; box-shadow: inset 0 0 0 1px #0000001a; background-size: 14px 14px; }
 	.looks [aria-pressed='true'] { color: var(--ink); font-weight: 650; }
@@ -359,7 +364,7 @@
 	.switch input::after { content: ''; display: block; width: 24px; height: 24px; margin: 3px; border-radius: 50%; background: #fff; transition: transform 0.18s; }
 	.switch input:checked { background: var(--rec); }
 	.switch input:checked::after { transform: translateX(20px); }
-	footer { position: sticky; bottom: 0; z-index: 1; margin: auto -16px 0; padding: 10px max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: var(--bg); }
+	footer { position: sticky; bottom: 0; z-index: 1; margin: auto calc(-1 * var(--panel-right)) 0 calc(-1 * var(--panel-left)); padding: 10px var(--panel-right) max(14px, env(safe-area-inset-bottom)) var(--panel-left); background: var(--bg); }
 	footer p:not(:empty) { padding-bottom: 8px; }
 	footer div { display: flex; gap: 8px; }
 	footer .btn { flex: 1; }
@@ -367,13 +372,13 @@
 
 	@media (min-width: 860px), (orientation: landscape) and (max-height: 500px) {
 		.screen { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) min(420px, 46%); height: 100dvh; }
-		header { grid-area: 1 / 2; padding: 20px max(24px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left)); background: var(--card); }
+		header { grid-area: 1 / 2; padding: 20px max(24px, env(safe-area-inset-right)) 8px 12px; background: var(--card); }
 		h1 { font-size: 26px; }
-		.stage { grid-area: 1 / 1 / 3 / 2; height: 100dvh; padding: 36px; }
-		main { grid-area: 2 / 2; overflow-y: auto; gap: 22px; padding: 14px max(24px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left)); background: var(--card); }
+		.stage { grid-area: 1 / 1 / 3 / 2; height: 100dvh; padding: 36px 36px max(36px, env(safe-area-inset-bottom)) max(36px, env(safe-area-inset-left)); }
+		main { --panel-left: 24px; --panel-right: max(24px, env(safe-area-inset-right)); grid-area: 2 / 2; overflow-y: auto; gap: 22px; padding-top: 14px; background: var(--card); }
 		.looks { flex-wrap: wrap; margin: 0; padding: 0; gap: 12px 9px; overflow: visible; }
 		.looks canvas { width: 54px; }
-		footer { margin-inline: -24px; padding: 12px max(24px, env(safe-area-inset-right)) 24px max(24px, env(safe-area-inset-left)); background: var(--card); }
+		footer { padding-block: 12px max(24px, env(safe-area-inset-bottom)); background: var(--card); }
 	}
 	@media (prefers-reduced-motion: reduce) { .switch input, .switch input::after { transition: none; } }
 </style>

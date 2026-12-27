@@ -137,17 +137,20 @@
 
 {#if past.length}
 	<section class="card full-width">
-		<h2>{data.view === 'tout' ? t('Année par année') : data.view === 'annee' ? t('Mois par mois') : data.view === 'semestre' ? t('Semaine par semaine') : t('Jour par jour')}</h2>
-		<table>
-			<thead><tr><th>{data.byDay ? t('Jour') : summed ? t('Total') : t('Moyenne par jour')}</th><th>{t('Pas')}</th><th>{t('Distance')}</th><th>{t('Courus')}</th></tr></thead>
-			<tbody>
-				{#each past as b (b.from)}
-					{const total = $derived(summed ? data.totals[data.bars.indexOf(b)] : null)}
-					<tr><th>{rowLabel(data.view, b)}</th>{#if total}<td>{num(total.steps)}</td><td>{num(total.distance / 1000)} km</td><td>{num(total.run / 1000)} km</td>
-						{:else}<td>{b.steps === null ? '–' : num(b.steps)}</td><td>{b.distance === null ? '–' : `${km(b.distance)} km`}</td><td>{b.run ? `${km(b.run)} km` : '–'}</td>{/if}</tr>
-				{/each}
-			</tbody>
-		</table>
+		<h2 id="history-heading">{data.view === 'tout' ? t('Année par année') : data.view === 'annee' ? t('Mois par mois') : data.view === 'semestre' ? t('Semaine par semaine') : t('Jour par jour')}</h2>
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex (the scrolling table needs a keyboard target) -->
+		<div class="table-scroll" role="region" aria-labelledby="history-heading" tabindex="0">
+			<table>
+				<thead><tr><th>{data.byDay ? t('Jour') : summed ? t('Total') : t('Moyenne par jour')}</th><th>{t('Pas')}</th><th>{t('Distance')}</th><th>{t('Courus')}</th></tr></thead>
+				<tbody>
+					{#each past as b (b.from)}
+						{const total = $derived(summed ? data.totals[data.bars.indexOf(b)] : null)}
+						<tr><th>{rowLabel(data.view, b)}</th>{#if total}<td>{num(total.steps)}</td><td>{num(total.distance / 1000)} km</td><td>{num(total.run / 1000)} km</td>
+							{:else}<td>{b.steps === null ? '–' : num(b.steps)}</td><td>{b.distance === null ? '–' : `${km(b.distance)} km`}</td><td>{b.run ? `${km(b.run)} km` : '–'}</td>{/if}</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
 	</section>
 {/if}
 

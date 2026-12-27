@@ -95,7 +95,7 @@
 		.screen { flex-direction: row-reverse; }
 		.map { margin: 0; min-height: 0; }
 		.map :global(.credit) { bottom: 0; }
-		main { flex: 0 0 min(400px, 44%); border-radius: 0; padding: 24px max(24px, env(safe-area-inset-right)) 24px max(24px, env(safe-area-inset-left)); border-right: 1px solid var(--line); --profile-height: 130px; }
+		main { flex: 0 0 min(400px, 44%); border-radius: 0; padding: 24px 24px max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); border-right: 1px solid var(--line); --profile-height: 130px; }
 		h1 { font-size: 22px; }
 		.climbs { flex-direction: column; margin: 0; padding: 0; overflow: visible; }
 	}
