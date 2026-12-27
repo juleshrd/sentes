@@ -8,6 +8,8 @@
 	onMount(() => { void globalThis.caches?.delete('pages'); });
 </script>
 
+<svelte:head><meta name="description" content={t('Ton entraînement, sur ton serveur')} /></svelte:head>
+
 <Welcome>
 	<div class="center">
 		<Header title={t('Content de te revoir')} sub="Sentes" />

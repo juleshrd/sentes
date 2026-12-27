@@ -61,7 +61,7 @@ main {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
-	padding: calc(20px + env(safe-area-inset-top)) 16px 20px;
+	padding: calc(20px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 20px max(16px, env(safe-area-inset-left));
 }
 .card {
 	background: var(--card);
@@ -114,6 +114,7 @@ main {
 .row > :first-child > * { display: block; }
 
 table { width: 100%; border-collapse: collapse; }
+.table-scroll { overflow-x: auto; }
 th { font-weight: 550; text-align: left; }
 tbody th { white-space: nowrap; }
 td, thead th:not(:first-child) { text-align: right; white-space: nowrap; }

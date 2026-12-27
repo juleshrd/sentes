@@ -271,7 +271,7 @@
 	.together { --glow: #63172d; --ground: #150b0e; }
 	.share { --glow: #3a1d10; }
 	.muted { color: #fff6ecad; }
-	header { padding: calc(10px + env(safe-area-inset-top)) 16px 0; }
+	header { padding: calc(10px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
 	.bars { display: flex; gap: 4px; }
 	.bars span { flex: 1; height: 3px; border-radius: 2px; background: #ffffff30; }
 	.bars .seen { background: #fff6ec; }
@@ -280,9 +280,9 @@
 	.brand img { border-radius: 7px; }
 	.round { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #ffffff1a; color: inherit; cursor: pointer; }
 	.round:disabled { opacity: 0.25; cursor: default; }
-	footer { display: flex; align-items: center; justify-content: space-between; padding: 6px 16px max(12px, env(safe-area-inset-bottom)); }
+	footer { display: flex; align-items: center; justify-content: space-between; padding: 6px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
 
-	main { flex: 1; min-height: 0; width: 100%; max-width: 1200px; margin: 0 auto; padding: 14px 20px; gap: 22px; overflow-y: auto; }
+	main { flex: 1; min-height: 0; width: 100%; max-width: 1200px; margin: 0 auto; padding: 14px max(20px, env(safe-area-inset-right)) 14px max(20px, env(safe-area-inset-left)); gap: 22px; overflow-y: auto; }
 	main > * { animation: rise 0.55s both cubic-bezier(0.2, 0.7, 0.2, 1); }
 	main > :nth-child(2) { animation-delay: 0.12s; }
 	main > :nth-child(3) { animation-delay: 0.24s; }
