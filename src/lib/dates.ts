@@ -51,6 +51,7 @@ export const shortDateYear = format({ day: 'numeric', month: 'short', year: 'num
 export const shortMonth = format({ month: 'short' });
 export const shortMonthYear = format({ month: 'short', year: 'numeric' });
 export const monthLetter = format({ month: 'narrow' });
+export const weekdayLong = format({ weekday: 'long' });
 export const weekdayName = format({ weekday: 'short' });
 export const weekdayDay = format({ weekday: 'short', day: 'numeric' });
 export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

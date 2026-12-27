@@ -357,7 +357,20 @@ export async function mapUpTo(activityId: string | null, options: { habits?: boo
 	};
 }
 
-function endsOf(ids: string[]): [number, number][] {
+/** A map of these outings alone, as if nothing had been run before them. */
+export async function exploreOnly(ids: string[]): Promise<Explored> {
+	const only = new Builder();
+	let turn = performance.now();
+	for (const id of ids) {
+		only.add(read(id));
+		if (performance.now() - turn < TURN_MS) continue;
+		await pause(0);
+		turn = performance.now();
+	}
+	return only.result([]);
+}
+
+export function endsOf(ids: string[]): [number, number][] {
 	const ends = all<{ a: string; b: string }>(
 		`select json_extract(line, '$[0]') as a, json_extract(line, '$[#-1]') as b from route where activity_id in (select value from json_each(?))`, JSON.stringify(ids)
 	).flatMap(({ a, b }) => [a, b].map((p) => (JSON.parse(p) as LinePoint).slice(0, 2).map((v) => Number(v.toFixed(4))) as [number, number]));

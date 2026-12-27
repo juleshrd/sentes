@@ -382,3 +382,36 @@ export interface Habits {
 	/** The paths taken most, busiest first. */
 	favourites: { /** A street or a trail. */ name: string | null; near: string | null; passes: number; length_m: number; lines: [number, number][][] }[];
 }
+
+export interface WrappedOuting { id: string; date: string; place: string | null; distance_m: number | null; duration_s: number; gain_m: number | null }
+export interface Wrapped {
+	year: number;
+	/** First day with something recorded: the year may start late. */
+	from: string;
+	sessions: number; outings: number; seconds: number; run_m: number; walk_m: number; gain_m: number;
+	kinds: { kind: 'run' | 'walk' | 'strength' | 'ride' | 'swim' | 'other'; count: number }[];
+	days: { date: string; seconds: number }[];
+	streak: { length: number; from: string; to: string };
+	weeks: { length: number; from: string; to: string };
+	months: { run_m: number; seconds: number; sessions: number }[];
+	weekdays: number[];
+	times: number[];
+	earliest: string | null;
+	towns: { name: string; count: number }[];
+	town_count: number;
+	longest: WrappedOuting | null; climb: WrappedOuting | null; endurance: WrappedOuting | null; fastest: WrappedOuting | null;
+	people: { name: string; count: number }[];
+	rating: { average: number; count: number; great: number } | null;
+	races: { title: string; date: string }[];
+}
+export interface WrappedMap {
+	habits: Habits;
+	view: [number, number][];
+	/** Starts and finishes, to hide in a shared picture. */
+	ends: [number, number][];
+	/** Never run before this year. */
+	fresh_m: number | null;
+	/** Different paths, each counted once. */
+	distinct_m: number;
+	places: string[];
+}

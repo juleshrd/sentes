@@ -69,13 +69,13 @@ const TYPE_COLORS: Record<SessionType, string> = {
 type Ctx = CanvasRenderingContext2D;
 type View = ReturnType<typeof frame> & { cx: number; cy: number };
 
-function font(ctx: Ctx, size: number, weight: number, tight = 0.03) {
+export function font(ctx: Ctx, size: number, weight: number, tight = 0.03) {
 	ctx.font = `${weight} ${size}px 'Inter Variable', system-ui, sans-serif`;
 	// Older Safari ignores it: the text is only a little wider.
 	ctx.letterSpacing = `${(-tight * size).toFixed(1)}px`;
 }
 
-function wrap(ctx: Ctx, text: string, width: number, most: number): string[] {
+export function wrap(ctx: Ctx, text: string, width: number, most: number): string[] {
 	const lines = [''];
 	for (const word of text.trim().split(/\s+/)) {
 		const longer = `${lines.at(-1)} ${word}`.trim();
@@ -301,7 +301,7 @@ function picture(url: string, width: number, height: number) {
 	if (!pictures.has(url)) pictures.set(url, load().catch((error) => { pictures.delete(url); throw error; }));
 	return pictures.get(url)!;
 }
-const icon = () => picture('/icon.svg', 128, 128);
+export const icon = () => picture('/icon.svg', 128, 128);
 const RIDGES = { width: 1920, height: 720 };
 const ridges = () => picture('/cretes.svg', RIDGES.width, RIDGES.height);
 
@@ -310,7 +310,7 @@ function brandWidth(ctx: Ctx) {
 	font(ctx, 38, 680, 0.035);
 	return BRAND + 14 + ctx.measureText('Sentes').width;
 }
-function brand(ctx: Ctx, image: HTMLImageElement, x: number, y: number, ink: string) {
+export function brand(ctx: Ctx, image: HTMLImageElement, x: number, y: number, ink: string) {
 	ctx.save();
 	ctx.beginPath();
 	ctx.roundRect(x, y - BRAND / 2, BRAND, BRAND, 14);

@@ -58,6 +58,10 @@
 {/if}
 
 {#if data.total}
+	<a class="card wrap" href="/wrapped">
+		<span><span class="strong">{t('Mon année en images')}</span><span class="small muted">{t('Kilomètres, records, chemins fétiches : à revivre et à partager.')}</span></span>
+		<Icon name="next" size={19} />
+	</a>
 	<nav class="filters" aria-label={t('Filtrer les séances')}>
 		{@render chip(null, t('Toutes'), data.total)}
 		{#if data.companion}{@render chip(null, t('Avec {names}', { names: data.companion }), data.matching, data.companion)}{/if}
@@ -96,6 +100,9 @@
 {#if data.next}<a class="btn plain" href={address(data.filter, data.next, data.companion, data.note)} data-sveltekit-noscroll data-sveltekit-replacestate>{t('Voir plus')}</a>{/if}
 
 <style>
+	.wrap { flex-direction: row; align-items: center; gap: 14px; padding: 12px 14px; text-decoration: none; }
+	.wrap > span { flex: 1; min-width: 0; }
+	.wrap span span { display: block; }
 	.atlas { flex-direction: row; align-items: center; gap: 14px; padding: 8px 14px 8px 8px; text-decoration: none; }
 	.atlas > span { flex: 1; min-width: 0; }
 	.atlas span span { display: block; }

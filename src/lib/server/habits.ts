@@ -119,12 +119,13 @@ function linesOf(points: Point[]): [number, number][][] {
 
 let memory: { explored: Explored; version: number; result: Habits } | undefined;
 export function habits(explored: Explored): Habits {
-	if (memory?.explored !== explored || memory.version !== placesVersion()) memory = { explored, version: placesVersion(), result: workOut(explored) };
+	if (memory?.explored !== explored || memory.version !== placesVersion()) memory = { explored, version: placesVersion(), result: habitsOf(explored) };
 	void findWays(memory.result.favourites.flatMap((f) => f.lines));
 	return memory.result;
 }
 
-function workOut(explored: Explored): Habits {
+/** Without the memory: for a map that is not the whole one. */
+export function habitsOf(explored: Explored): Habits {
 	const { paths, favourites, steps } = readHabits(explored);
 	const lines = favourites.map((f) => linesOf(f.points));
 	const ways = knownWays(tilesOf(lines.flat(2))), places = knownPlaces();
