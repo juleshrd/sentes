@@ -45,5 +45,5 @@ export default defineConfig({
 		// Report compressed sizes so regressions are visible in CI logs.
 		reportCompressedSize: true
 	},
-	test: { include: ['tests/**/*.test.ts'], environment: 'node', isolate: false }
+	test: { include: ['tests/**/*.test.ts'], environment: 'node' }
 });
