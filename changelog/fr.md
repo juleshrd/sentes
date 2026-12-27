@@ -2,6 +2,9 @@
 
 Une section par version publiée, la plus récente en premier, et une ligne par changement visible pour le coureur. L'app affiche ces lignes après une mise à jour : des phrases courtes et simples, sans lien ni mise en forme. Chaque langue de ce dossier contient les mêmes versions.
 
+## 1.4
+- Sentes Wrapped : revis ton année en quelques écrans, des kilomètres aux chemins que tu as le plus empruntés, avec trois images à partager. On le trouve dans Calendrier > Fait, et aussi sur Aujourd’hui en décembre et en janvier.
+
 ## 1.3
 - Ce que tu racontes à ton assistant devient utile dans l’app : effort, sensations, symptômes au ventre et douleurs sont rangés, et tes mots restent.
 - Avant une séance, tu revois la dernière du même type, avec l’alerte qui revient souvent.

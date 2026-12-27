@@ -2,6 +2,9 @@
 
 One section per published version, newest first, and one line per change that a runner will notice. The app shows these lines after an update, so keep them short and plain: no links, no formatting. Every language in this folder has the same versions.
 
+## 1.4
+- Sentes Wrapped: relive your year in a few screens, from the kilometres to the paths you took most, with three pictures to share. Find it in Calendar > Done, and also on Today in December and January.
+
 ## 1.3
 - What you tell your assistant becomes useful in the app: effort, feelings, gut symptoms and pains are sorted, and your own words stay.
 - Before a session, you see the last one of its kind, with the warning that keeps coming back.
