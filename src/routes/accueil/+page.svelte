@@ -21,7 +21,10 @@
 	const morning = $derived(morningMessage(time || '08:00'));
 </script>
 
-<svelte:head><title>{t('Bienvenue')} · Sentes</title></svelte:head>
+<svelte:head>
+	<title>{t('Bienvenue')} · Sentes</title>
+	<meta name="description" content={t('Ton entraînement, sur ton serveur')} />
+</svelte:head>
 
 {#snippet title(heading: string, sub: string)}
 	<header><h1>{heading}</h1><p class="muted">{sub}</p></header>
