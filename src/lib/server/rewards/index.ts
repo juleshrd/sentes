@@ -28,17 +28,17 @@ const PROFILE_POINTS = 60;
 /**
  * Keeps the last result of a read derived from the database, as long as no write has moved it.
  * The whole history is re-read only when something changed, not on every visit.
- * `compute` runs without awaiting, so nothing can write between its reads and the version kept.
+ * A calculation inside a transaction, or across a change, must never populate the cache.
  */
 function memo<A extends unknown[], R>(compute: (...args: A) => R, key: (...args: A) => string) {
-	let held: { version: number; key: string; value: R } | undefined;
+	let held: { version: string; key: string; value: R } | undefined;
 	return (...args: A): R => {
 		const version = dataVersion();
+		if (version === undefined) return compute(...args);
 		const k = key(...args);
 		if (held?.version === version && held.key === k) return held.value;
 		const value = compute(...args);
-		// A read can write (filling old best times): keep the version as it stands after.
-		held = { version: dataVersion(), key: k, value };
+		if (version === dataVersion()) held = { version, key: k, value };
 		return value;
 	};
 }

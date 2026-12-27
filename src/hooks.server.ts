@@ -1,11 +1,9 @@
 import { redirect } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
-import { today } from '#lib/dates.js';
 import { locale } from '#lib/i18n/index.js';
 import { hasPassword, isLoggedIn, setupCode } from '#lib/server/auth.js';
 import { seedDemo } from '#lib/server/demo.js';
 import { refill } from '#lib/server/plan.js';
-import { rewardsOn } from '#lib/server/rewards/index.js';
 import { startSchedule } from '#lib/server/watch/sync.js';
 import { appSeen } from '#lib/server/notices.js';
 import { guessLocale, startLocale } from '#lib/server/locale.js';
@@ -22,7 +20,6 @@ export const init: ServerInit = async () => {
 	startVersionCheck();
 	// Ready before the first visit.
 	explored();
-	rewardsOn(today());
 };
 
 /** Reached by assistants, without a cookie: they check their own token. */
