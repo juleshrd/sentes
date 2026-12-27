@@ -29,7 +29,14 @@ export async function setLocale(next: Locale) {
 }
 
 /** French keeps its double punctuation on the same line as the word before it. */
-const spaced = (text: string) => text.replace(/ (?=[:;?!%»])/g, '\u00a0').replaceAll('« ', '«\u00a0');
+const spacedText = (text: string) => text.replace(/ (?=[:;?!%»])/g, '\u00a0').replaceAll('« ', '«\u00a0');
+/** The same French text always spaces the same way: worked out once per message. */
+const spacedCache = new Map<string, string>();
+const spaced = (text: string) => {
+	let result = spacedCache.get(text);
+	if (result === undefined) spacedCache.set(text, (result = spacedText(text)));
+	return result;
+};
 
 /**
  * The text in the language of the app, with its `{names}` filled in.
@@ -40,9 +47,14 @@ export function t(message: Message, values?: Record<string, string | number>): s
 	return values ? text.replace(/\{(\w+)\}/g, (hole, name: string) => String(values[name] ?? hole)) : text;
 }
 
+/** Plural rules are expensive to build: one per language, kept. */
+const plurals = new Map<Locale, Intl.PluralRules>();
+
 /** One form or the other, by the rules of the language: 0 is singular in French, plural in English. `{n}` is the count. */
 export function tn(count: number, one: Message, other: Message, values?: Record<string, string | number>): string {
-	return t(new Intl.PluralRules(current).select(count) === 'one' ? one : other, { n: count, ...values });
+	let rules = plurals.get(current);
+	if (!rules) plurals.set(current, (rules = new Intl.PluralRules(current)));
+	return t(rules.select(count) === 'one' ? one : other, { n: count, ...values });
 }
 
 /** The best match for a browser's `Accept-Language`. English for everyone who does not read French. */

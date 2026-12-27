@@ -301,7 +301,14 @@ function prepare(sql: string): StatementSync {
 type Params = SQLInputValue[];
 export const all = <T>(sql: string, ...params: Params) => prepare(sql).all(...params) as T[];
 export const get = <T>(sql: string, ...params: Params) => prepare(sql).get(...params) as T | undefined;
-export const run = (sql: string, ...params: Params) => prepare(sql).run(...params);
+
+/** Grows at every write. Reads derived from the database can be kept as long as it does not move. */
+let version = 0;
+export const dataVersion = () => version;
+export const run = (sql: string, ...params: Params) => {
+	version++;
+	return prepare(sql).run(...params);
+};
 
 /** Runs `fn` in a transaction, or in the one already open. `fn` must be synchronous. */
 export function transaction<T>(fn: () => T): T {

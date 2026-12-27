@@ -2,15 +2,29 @@ import { locale, region, t } from './i18n/index.js';
 
 const NBSP = '\u00a0';
 
+/** Number formats are expensive to build: one per region and precision, kept. */
+const formats = new Map<string, Intl.NumberFormat>();
+const format = (digits: number) => {
+	const key = `${region()}${digits}`;
+	let formed = formats.get(key);
+	if (!formed) formats.set(key, (formed = new Intl.NumberFormat(region(), { minimumFractionDigits: digits, maximumFractionDigits: digits })));
+	return formed;
+};
+
 export const num = (value: number, digits = 0) =>
 	// The narrow space French uses between thousands all but disappears on a phone.
-	value.toLocaleString(region(), { minimumFractionDigits: digits, maximumFractionDigits: digits }).replace(/\u202f/g, NBSP);
+	format(digits).format(value).replace(/\u202f/g, NBSP);
 
 /** A figure as it was entered: `8.5` → `8,5` in French. */
 export const exact = (value: number) => (locale() === 'fr' ? String(value).replace('.', ',') : String(value));
 
 /** `Léa, Tom et Zoé` */
-export const list = (names: string[]) => new Intl.ListFormat(region()).format(names);
+const lists = new Map<string, Intl.ListFormat>();
+export const list = (names: string[]) => {
+	let formed = lists.get(region());
+	if (!formed) lists.set(region(), (formed = new Intl.ListFormat(region())));
+	return formed.format(names);
+};
 
 export const percent = (value: number | string) => (locale() === 'fr' ? `${value}${NBSP}%` : `${value}%`);
 
