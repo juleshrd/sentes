@@ -131,7 +131,7 @@
 {#if celebrating && End}<End reward={celebrating} onclose={() => (celebrating = null)} />{/if}
 
 {#snippet attention()}
-	{#if data.proposals || data.review || waiting || data.issues.length}
+	{#if data.proposals || data.review || waiting || data.issues.length || data.wrapped}
 		<section class="card see" style="--o: {data.moment === 'day' ? 0 : 2}">
 			<h2>{t('À voir')}</h2>
 			<div class="rows lines">
@@ -144,6 +144,7 @@
 					<LinkRow onclick={() => open(r)} icon={r.raceReplay ? 'flag' : 'layers'} tone="rec" title={r.raceReplay ? t('Revivre ma course') : t('Découvrir mon bilan')} sub="{shortDate(r.date)} · {r.title}{r.km ? ` · ${num(r.km, 1)} km` : ''}" />
 				{/if}
 				{#if data.review}<LinkRow href="/plan?semaine={data.review.start}#bilan" icon="plan" tone="rec" title={t('Bilan de la semaine')} sub={data.review.text} />{/if}
+				{#if data.wrapped}<LinkRow href="/wrapped" icon="flag" tone="effort" title="Sentes Wrapped {data.wrapped}" sub={t('Mon année en images')} />{/if}
 			</div>
 		</section>
 	{/if}

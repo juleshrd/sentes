@@ -48,6 +48,14 @@ function latestOf(sessions: ReturnType<typeof overview>['sessions'], extra: Acti
 	};
 }
 
+/** In December and January, the year to look back on, when something was recorded in it. */
+function yearToRelive(date: string): number | null {
+	const month = date.slice(5, 7);
+	if (month !== '12' && month !== '01') return null;
+	const year = Number(date.slice(0, 4)) - (month === '01' ? 1 : 0);
+	return get('select 1 from activity where date between ? and ?', `${year}-01-01`, `${year}-12-31`) ? year : null;
+}
+
 export const load = () => {
 	const { date, minutes: now } = runnerDay();
 	syncIfStale(2);
@@ -105,6 +113,7 @@ export const load = () => {
 		proposals: pendingProposals().length,
 		review: freshReview(date),
 		sync: syncStatus(),
-		version: versionNews()
+		version: versionNews(),
+		wrapped: yearToRelive(date)
 	};
 };
